@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#100e14" />
+    <title>COASTLINE GT</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff2b41' d='M0 32L15 8H24L9 32ZM14 32L29 8H38L23 32Z'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body data-phase="intro">
+    <canvas id="scene" aria-label="AUREX V12 on the coastal suspension bridge"></canvas>
+    <main>
+      <div id="shade"></div>
+      <div class="utilities">
+        <button id="sound" title="Mute (M)" aria-label="Mute">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path id="wave" d="M16 8q3 4 0 8m3-11q5 7 0 14" />
+            <path id="quiet" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button id="fullscreen" title="Full screen" aria-label="Full screen">
+          <svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg>
+        </button>
+      </div>
+      <section id="start">
+        <h1>COASTLINE <em>GT</em></h1>
+        <p>Experience the open road.</p>
+        <button class="primary" id="ignite">
+          <svg viewBox="0 0 24 24"><path d="M12 2v10M7.2 5.1a9 9 0 1 0 9.6 0" /></svg>Start engine
+        </button>
+      </section>
+      <div id="model"><i></i>AUREX <b>V12</b></div>
+      <button id="controls">
+        <svg viewBox="0 0 28 20">
+          <rect x="1" y="2" width="26" height="16" rx="3" />
+          <path d="M5 7h1m3 0h1m3 0h1m3 0h1m3 0h1M5 10h1m3 0h1m3 0h1m3 0h1m3 0h1M9 14h10" /></svg
+        >Controls
+      </button>
+      <section id="overlay">
+        <h2 id="heading"></h2>
+        <div id="bindings">
+          <span>Accelerate</span><kbd>W / ↑</kbd> <span>Brake & reverse</span><kbd>S / ↓</kbd>
+          <span>Steer</span><kbd>A D / ← →</kbd> <span>Handbrake</span><kbd>Space</kbd> <span>Camera</span
+          ><kbd>C</kbd> <span>Restart</span><kbd>R</kbd> <span>Pause</span><kbd>Esc</kbd> <span>Mute</span
+          ><kbd>M</kbd> <span>Performance</span><kbd>F3</kbd>
+        </div>
+        <button id="resume" class="primary">Resume</button>
+      </section>
+      <div id="hud">
+        <svg id="dial" viewBox="0 0 240 240"></svg>
+        <div id="speed">0</div>
+        <div id="units">km/h</div>
+        <div id="gear">1</div>
+      </div>
+      <pre id="debug" hidden></pre>
+    </main>
+    <div id="boot"><i></i><span>COASTLINE GT</span></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

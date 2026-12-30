@@ -1,0 +1,28 @@
+COASTLINE GT | Foundation 1.1
+
+The AUREX V12 mesh, bridge, city, shaders, interface and synthesised engine
+and driving effects were created for this game. No music or footage from
+the reference recordings is included.
+
+Environment and surface assets
+------------------------------
+Industrial Sunset 02 (Pure Sky), 2K HDR
+Sergej Majboroda (original) and Jarod Guest (sky edits), Poly Haven
+https://polyhaven.com/a/industrial_sunset_02_puresky
+Local filename public/environment/pacific.hdr
+
+Asphalt Track, 1K diffuse
+Dimitrios Savva, Poly Haven
+https://polyhaven.com/a/asphalt_track
+Local filename public/textures/track.jpg
+
+Both assets are released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Type and software
+-----------------
+Orbitron, The Orbitron Project Authors, SIL Open Font License 1.1
+Barlow and Barlow Condensed, The Barlow Project Authors, SIL Open Font License 1.1
+Distributed locally using Fontsource. Full font licences are in public/licenses.
+Three.js, three.js authors, MIT licence. See public/licenses/Three.txt.
+Vite, Evan You and contributors, MIT licence. Used at build time.

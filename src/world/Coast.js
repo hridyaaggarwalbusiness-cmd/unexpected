@@ -1,0 +1,216 @@
+import * as T from 'three'
+import { bridge as B } from '../config.js'
+
+const skyVertex = `
+varying vec3 ray;
+void main(){
+  ray=position;
+  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*ray,1.);
+  gl_Position.z=gl_Position.w;
+}`
+
+const skyFragment = `
+uniform sampler2D pano;
+uniform vec3 sun;
+varying vec3 ray;
+void main(){
+  vec3 d=normalize(ray);
+  float h=max(0., d.y);
+  vec2 uv=vec2(fract(0.5996+(atan(d.x,-d.z)-atan(sun.x,-sun.z))/6.2831853),
+               0.5+asin(clamp(h,0.,1.))/3.14159265-0.029*smoothstep(0.,.12,h));
+  vec3 hdr=texture2D(pano,uv).rgb;
+  float glow=max(0., dot(d,sun));
+  float horizon=exp(-h*5.4);
+  vec3 color=pow(hdr,vec3(1.23))*mix(vec3(0.046,0.11,0.243), vec3(1.08,0.229,0.047),horizon);
+  color+=vec3(1.0,0.42,0.127)*(0.42+pow(glow,9.)*0.12)*horizon;
+  color+=vec3(1.,0.44,0.1)*(2.5*pow(glow,240.)+6.*pow(glow,1450.));
+  color+=vec3(8.,6.,3.)*(1.-smoothstep(.019,.0205,distance(d,sun)));
+  gl_FragColor=vec4(color,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+
+function skyline(scene) {
+  const rand = T.MathUtils.seededRandom
+  rand(370)
+  // The window grid is generated in building space so floors stay the same
+  // height on the low waterfront blocks and the taller glass towers.
+  const facade = new T.MeshStandardMaterial({ metalness: 0.38, roughness: 0.29 })
+  facade.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 facade;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      facade=position.xyz*vec3(instanceMatrix[0][0],instanceMatrix[1][1],instanceMatrix[2][2])+instanceMatrix[3].xyz;
+    `,
+      )
+    shader.fragmentShader =
+      'varying vec3 facade;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      vec2 wall=vec2((facade.x+facade.z)/3.,facade.y/3.9);
+      vec2 id=floor(wall);
+      float lit=fract(sin(dot(id,vec2(21.7,53.5)))*412.72);
+      float glass=step(.085,fract(wall.x))*step(.22,fract(wall.y));
+      float fade=1.-smoothstep(450.,1350.,distance(cameraPosition, facade));
+      diffuseColor.rgb*=.39+glass*(.28+.28*lit);
+      diffuseColor.rgb*=.76+smoothstep(0.,260.,facade.y)*.52;
+      totalEmissiveRadiance+=vec3(.87,.46,.21)*step(.944,lit)*glass*fade;
+    `,
+      )
+  }
+  const blocks = []
+  const cube = new T.BoxGeometry()
+  const mesh = new T.InstancedMesh(cube, facade, 3600)
+  const dummy = new T.Object3D()
+  const color = new T.Color()
+  let cell = -Infinity
+  function block(x, z, h, w, depth, c) {
+    dummy.position.set(x, h / 2, z)
+    dummy.scale.set(w, h, depth)
+    dummy.updateMatrix()
+    blocks.push({ s: -z, mat: dummy.matrix.clone(), color: c.clone() })
+  }
+  function tower(x, z, h, w) {
+    const depth = w * (0.55 + rand() * 0.61)
+    color.setHSL(0.59 + rand() * 0.05, 0.13 + rand() * 0.19, 0.18 + rand() * 0.38)
+    block(x, z, h, w, depth, color)
+    if (rand() < 0.64) block(x, z, h + 3 + rand() * h * 0.14, w * 0.72, depth * 0.63, color)
+    if (h > 166) {
+      block(x, z, h * 1.18, w * 0.45, depth * 0.5, color)
+      block(x, z, h * 1.35, 1.68, 1.68, color)
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 375; i++) {
+      const x = side * (415 + rand() * 490)
+      const s = rand() * (B.length + 950) - 475
+      const downtown = Math.exp(-(((s - 625) / 168) ** 2)) + Math.exp(-(((s - 3110) / 330) ** 2))
+      const h = 30 + rand() ** 2 * (64 + 150 * downtown)
+      tower(x, -s, h, 19 + rand() * 39)
+    }
+  }
+  for (const end of [0, -B.length]) {
+    for (let i = 0; i < 245; i++) {
+      const x = (rand() - 0.5) * 1380
+      tower(x, end + (end ? -1 : 1) * (125 + rand() * 615), 39 + rand() ** 2 * 240, 19 + rand() * 39)
+    }
+  }
+  blocks.sort((a, b) => a.s - b.s)
+  const streamCity = (s) => {
+    const next = Math.floor(s / 80)
+    if (next === cell) return
+    cell = next
+    let count = 0
+    for (const item of blocks) {
+      if (item.s < s - 220) continue
+      if (item.s > s + 1920) break
+      mesh.setMatrixAt(count, item.mat)
+      mesh.setColorAt(count++, item.color)
+    }
+    mesh.count = count
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }
+  scene.add(mesh)
+  // Continuous quays form the two shores, below the building clusters.
+  const banks = new T.InstancedMesh(cube, new T.MeshStandardMaterial({ color: 0x41464a, roughness: 1 }), 4)
+  function quay(i, x, z, w, d) {
+    dummy.position.set(x, 0, z)
+    dummy.scale.set(w, 19, d)
+    dummy.updateMatrix()
+    banks.setMatrixAt(i, dummy.matrix)
+  }
+  quay(0, 710, -1600, 690, 4500)
+  quay(1, -710, -1600, 690, 4500)
+  quay(2, 0, 473, 900, 800)
+  quay(3, 0, -B.length - 473, 900, 800)
+  scene.add(banks)
+  const vertices = [],
+    indices = []
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= 360; i++) {
+      const z = 2400 - i * 22
+      const x = side * (1150 + 78 * Math.sin(i * 0.09))
+      const h = 137 + 59 * Math.sin(0.088 * i) + 35 * Math.sin(i * 0.188) + rand() * 13
+      const k = vertices.length / 3
+      vertices.push(x, -1, z, x, h, z)
+      if (i) indices.push(k - 2, k - 1, k, k - 1, k + 1, k)
+    }
+  }
+  const hills = new T.BufferGeometry()
+  hills.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  hills.setIndex(indices)
+  scene.add(new T.Mesh(hills, new T.MeshBasicMaterial({ color: 0x404760, side: T.DoubleSide })))
+  return streamCity
+}
+export function makeCoast(scene, pano) {
+  const sun = new T.Vector3(0.679, 0.162, -1).normalize()
+  pano.mapping = T.EquirectangularReflectionMapping
+  scene.environment = pano
+  scene.environmentIntensity = 0.53
+  scene.environmentRotation.y = -1.25
+  scene.fog = new T.FogExp2(0xf4b592, 0.00115)
+  const sky = new T.Mesh(
+    new T.SphereGeometry(1, 32, 16),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      uniforms: { pano: { value: pano }, sun: { value: sun } },
+      vertexShader: skyVertex,
+      fragmentShader: skyFragment,
+    }),
+  )
+  sky.frustumCulled = false
+  sky.renderOrder = 10
+  scene.add(sky)
+  const key = new T.DirectionalLight(0xffc088, 3.35)
+  key.castShadow = true
+  key.shadow.normalBias = 0.023
+  key.shadow.bias = -0.00026
+  key.shadow.radius = 2.5
+  Object.assign(key.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 175 })
+  key.shadow.camera.updateProjectionMatrix()
+  scene.add(key, key.target, new T.HemisphereLight(0xffede8, 0x988494, 0.59))
+  const streamCity = skyline(scene)
+  const water = new T.Mesh(
+    new T.PlaneGeometry(8800, 8800),
+    new T.ShaderMaterial({
+      uniforms: { sun: { value: sun }, t: { value: 0 } },
+      vertexShader: `varying vec3 p;
+      void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: `uniform vec3 sun; uniform float t; varying vec3 p;
+    float rand(vec2 q){
+      vec3 t3=fract(vec3(q.xyx)*.1031);
+      t3+=dot(t3,t3.yzx+33.33);
+      return fract((t3.x+t3.y)*t3.z);
+    }
+    float ripple(vec2 q) {
+      vec2 i=floor(q),f=fract(q);
+      f=f*f*(3.-2.*f);
+      return mix(mix(rand(i),rand(i+vec2(1.,0.)),f.x),
+                 mix(rand(i+vec2(0.,1.)),rand(i+1.),f.x),f.y);
+    }
+    void main(){
+      vec3 d=normalize(p-cameraPosition);
+      vec2 q=vec2(p.x*.29+p.z*.12,p.z*.61-p.x*.36);
+      float wave=1.4*ripple(q+vec2(.1,t*.45))+.72*ripple(q*2.-t*.3)-1.06;
+      float f=pow(max(dot(normalize(d.xz),normalize(sun.xz)),0.),42.);
+      vec3 c=mix(vec3(.012,.061,.095),vec3(.35,.37,.427),exp(d.y*8.));
+      c+=vec3(1.,.44,.12)*f*pow(max(0.,1.+wave*.55),3.)+wave*.022;
+      gl_FragColor=vec4(mix(c,vec3(.92,.52,.32),smoothstep(600.,2200.,length(cameraPosition-p))),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+    }),
+  )
+  water.rotation.x = -Math.PI / 2
+  water.position.z = -B.length / 2
+  scene.add(water)
+  return { key, water, streamCity }
+}

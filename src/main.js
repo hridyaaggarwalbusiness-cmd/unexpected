@@ -1,0 +1,142 @@
+import { createSpray } from './effects/Spray.js'
+import { Engine } from './audio/Engine.js'
+import './ui/style.css'
+import { Input } from './core/Input.js'
+import { Renderer } from './rendering/Renderer.js'
+import { Rig } from './rendering/Camera.js'
+import { Game } from './gameplay/Game.js'
+import { Road } from './world/Road.js'
+import { createWorld } from './world/World.js'
+import { makeAurex } from './vehicle/Aurex.js'
+import { Instruments, el } from './ui/Instruments.js'
+
+async function init() {
+  const renderer = new Renderer(el('scene'))
+  const input = new Input()
+  const audio = new Engine()
+  const road = new Road()
+  const game = new Game(road, input)
+  const rig = new Rig(renderer.camera, road)
+  const ui = new Instruments(game)
+  const model = makeAurex(renderer.scene)
+  const spray = createSpray(model.root)
+  const world = await createWorld(renderer, road)
+  let dirty = true
+  let lastPhysics = 0
+  const simulate = (time) => {
+    if (time <= lastPhysics) return
+    if (lastPhysics) game.advance((time - lastPhysics) * 0.001)
+    lastPhysics = time
+  }
+  // Long GPU waits can space presentation callbacks further apart than the
+  // catch-up budget. Keep the same accumulator moving on slow displays.
+  const fallback = setInterval(() => {
+    if (game.phase !== 'driving' || !renderer.economy || renderer.fps >= 15) return
+    const now = performance.now()
+    if (now - lastPhysics > 32) {
+      simulate(now)
+      audio.update(game.car)
+    }
+  }, 20)
+  const start = () => {
+    game.change('driving')
+    rig.reset()
+  }
+  const mute = () => {
+    audio.toggle()
+    const button = el('sound')
+    button.title = audio.muted ? 'Unmute (M)' : 'Mute (M)'
+    button.setAttribute('aria-label', button.title)
+    button.classList.toggle('muted', audio.muted)
+  }
+  window.addEventListener('pointerdown', () => audio.start(), { once: true })
+  game.addEventListener('phase', () => {
+    lastPhysics = 0
+    audio.driving = game.phase === 'driving'
+    audio.volume()
+    dirty = true
+  })
+  game.addEventListener('collision', () => audio.hit(game.car.crash))
+  el('sound').onclick = mute
+  el('ignite').onclick = () => {
+    audio.start()
+    start()
+  }
+  input.bind(
+    (code) => {
+      audio.start()
+      if (code === 'KeyM') mute()
+      dirty = true
+      if (code === 'F3') el('debug').hidden = !el('debug').hidden
+      if (ui.help) {
+        if (code === 'Escape' || code === 'Enter') ui.close()
+        return
+      }
+      if (code === 'KeyR') {
+        input.held.clear()
+        game.restart()
+        rig.reset()
+      }
+      if (code === 'KeyC' && game.phase === 'driving') rig.switch()
+      if (game.phase === 'intro' && ['Enter', 'KeyW', 'ArrowUp'].includes(code)) start()
+      else if (code === 'Escape') game.pause()
+      else if (code === 'Enter' && game.phase !== 'driving') ui.close()
+    },
+    () => {
+      if (game.phase === 'driving') game.pause()
+    },
+  )
+  window.addEventListener('resize', () => {
+    renderer.resize()
+    dirty = true
+  })
+  let last = 0
+  function render(time) {
+    const dt = last ? Math.max(0, (time - last) * 0.001) : 0
+    last = time
+    if (dirty || game.phase === 'driving') {
+      simulate(time)
+      audio.update(game.car)
+      const car = game.view
+      model.update(car)
+      if (game.phase === 'intro') rig.intro(car)
+      else rig.update(car, Math.min(0.1, dt))
+      renderer.measure(dt, game.phase === 'driving')
+      spray(game.car, Math.min(0.066, dt), renderer.size.y)
+      renderer.draw(world, car)
+      ui.tick(renderer)
+      dirty = false
+    }
+    requestAnimationFrame(render)
+  }
+  if (import.meta.env.DEV)
+    window.gt = {
+      game,
+      renderer,
+      model,
+      world,
+      rig,
+      input,
+      audio,
+      renderOnce: () => {
+        dirty = true
+      },
+    }
+  await document.fonts.ready
+  requestAnimationFrame((time) => {
+    render(time)
+    el('boot').remove()
+  })
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) {
+      clearInterval(fallback)
+      audio.dispose()
+      world.dispose()
+      renderer.dispose()
+    }
+  })
+}
+init().catch((e) => {
+  console.error(e)
+  el('boot').textContent = e.message
+})

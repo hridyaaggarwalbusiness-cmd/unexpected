@@ -1,0 +1,84 @@
+import * as T from 'three'
+import { graphics as G } from '../config.js'
+
+export class Renderer {
+  scene = new T.Scene()
+  camera = new T.PerspectiveCamera(56, 1, G.cameraNear, G.cameraFar)
+  scale = 1
+  economy = false
+  frames = 0
+  time = 0
+  slow = 0
+  fps = 0
+  ms = 0
+  size = new T.Vector2()
+  constructor(canvas) {
+    const gl = canvas.getContext('webgl2', {
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    if (!gl) throw new Error('WebGL 2 is required. Enable hardware acceleration and reload.')
+    const r = (this.gl = new T.WebGLRenderer({ canvas, context: gl, antialias: true }))
+    r.outputColorSpace = T.SRGBColorSpace
+    r.toneMapping = T.ACESFilmicToneMapping
+    r.toneMappingExposure = G.exposure
+    r.shadowMap.enabled = true
+    r.shadowMap.type = T.PCFShadowMap
+    this.camera.layers.enable(1)
+    r.info.autoReset = false
+    this.resize()
+  }
+  resize() {
+    const dpr = Math.min(devicePixelRatio, G.maxPixelRatio) * this.scale
+    this.gl.setDrawingBufferSize(innerWidth, innerHeight, dpr)
+    this.gl.getDrawingBufferSize(this.size)
+    this.camera.aspect = innerWidth / innerHeight
+    this.camera.updateProjectionMatrix()
+  }
+  measure(dt, driving) {
+    if (dt <= 0) return
+    this.time += dt
+    this.frames++
+    if (this.time < 0.8) return
+    this.fps = this.frames / this.time
+    this.ms = 1000 / this.fps
+    this.time = this.frames = 0
+    if (!driving || !G.adaptiveResolution) return
+    let next = this.scale
+    if (this.fps < G.targetFPS * 0.8) {
+      next -= this.fps < G.minimumFPS ? 0.16 : 0.07
+      this.slow = 0
+    } else if (this.fps > G.targetFPS * 0.96 && ++this.slow >= 3) {
+      next += 0.04
+      this.slow = 0
+    }
+    next = T.MathUtils.clamp(next, G.minRenderScale, 1)
+    if (next <= 0.73 && this.fps < G.minimumFPS) this.economy = true
+    if (next > 0.9) this.economy = false
+    if (next !== this.scale) {
+      this.scale = next
+      this.resize()
+    }
+  }
+  draw(world, car) {
+    this.gl.info.reset()
+    this.camera.updateMatrixWorld()
+    world.update(car, this)
+    this.gl.render(this.scene, this.camera)
+  }
+  dispose() {
+    const resources = new Set()
+    this.scene.traverse((o) => {
+      if (o.isInstancedMesh) resources.add(o)
+      if (o.shadow) resources.add(o.shadow)
+      if (o.geometry) resources.add(o.geometry)
+      if (o.material) {
+        resources.add(o.material)
+        if (o.material.map) resources.add(o.material.map)
+      }
+    })
+    for (const r of resources) r.dispose()
+    this.gl.dispose()
+  }
+}

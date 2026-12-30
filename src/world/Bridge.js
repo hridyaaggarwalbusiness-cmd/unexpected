@@ -1,0 +1,194 @@
+import * as T from 'three'
+import { bridge as B } from '../config.js'
+
+const up = new T.Vector3(0, 1, 0)
+// Matrices are baked once, sorted along the route, then streamed into a small
+// visible instance pool when the car changes cells.
+class Instances {
+  records = []
+  cell = -Infinity
+  constructor(geometry, material, range, cast = false) {
+    Object.assign(this, { geometry, material, range, cast })
+  }
+  add(transform, color) {
+    transform.updateMatrix()
+    this.records.push({ s: -transform.position.z, m: transform.matrix.clone(), c: new T.Color(color) })
+  }
+  build(scene) {
+    this.records.sort((a, b) => a.s - b.s)
+    this.mesh = new T.InstancedMesh(this.geometry, this.material, this.records.length)
+    this.mesh.castShadow = this.cast
+    this.mesh.receiveShadow = this.cast
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(this.mesh)
+    this.show(0)
+  }
+  show(s) {
+    const cell = Math.floor(s / 40)
+    if (this.cell === cell) return
+    this.cell = cell
+    const min = cell * 40 - 70,
+      max = cell * 40 + this.range + 40
+    let n = 0
+    for (const r of this.records) {
+      if (r.s < min) continue
+      if (r.s > max) break
+      this.mesh.setMatrixAt(n, r.m)
+      this.mesh.setColorAt(n++, r.c)
+    }
+    this.mesh.count = n
+    this.mesh.instanceMatrix.needsUpdate = true
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+    this.mesh.computeBoundingSphere()
+  }
+}
+export function makeBridge(scene, road, texture) {
+  const metal = new T.MeshStandardMaterial({ metalness: 0.38, roughness: 0.44 })
+  const stone = new T.MeshStandardMaterial({ roughness: 0.88 })
+  stone.onBeforeCompile = (shader) => {
+    shader.uniforms.grit = { value: texture }
+    shader.vertexShader =
+      'varying vec3 local;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      local=vec3((instanceMatrix*vec4(position,1.)).z,position.y*instanceMatrix[1][1],position.y);
+    `,
+      )
+    shader.fragmentShader =
+      'varying vec3 local;uniform sampler2D grit;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      float fine=texture2D(grit,local.xy/3.5).r;
+      float dirt=texture2D(grit,local.xy/vec2(1.65,11.)).r;
+      diffuseColor.rgb*=clamp(.13+2.4*fine+1.87*dirt,.3,1.2);
+      diffuseColor.rgb*=.59+.35*smoothstep(-.5,.15,local.z);
+    `,
+      )
+  }
+  const lamp = new T.MeshBasicMaterial({ color: new T.Color(5, 2.6, 1.0) })
+  const cube = new T.BoxGeometry()
+  const cylinder = new T.CylinderGeometry(1, 1, 1, 8)
+  const towers = new Instances(cube, metal, 2150)
+  const cables = new Instances(cylinder, metal, 1500)
+  const rails = new Instances(cube, stone, 1020)
+  const fine = new Instances(cube, metal, 310, true)
+  const lamps = new Instances(cylinder, metal, 740, true)
+  const bright = new Instances(cube, lamp, 670)
+  const pools = [towers, cables, rails, fine, lamps, bright]
+  const tmp = new T.Object3D(),
+    v = new T.Vector3()
+  const red = 0xb74629,
+    rust = 0x782823,
+    steel = 0x435367,
+    concrete = 0x9d9a94
+  function box(pool, x, y, s, w, h, l, color, rz = 0, rx = 0) {
+    tmp.position.set(x, y, -s)
+    tmp.scale.set(w, h, l)
+    tmp.rotation.set(rx, 0, rz)
+    pool.add(tmp, color)
+  }
+  function rod(pool, x, y, s, x2, y2, s2, r, color) {
+    v.set(x2 - x, y2 - y, s - s2)
+    tmp.position.set((x + x2) / 2, (y + y2) / 2, -(s + s2) / 2)
+    tmp.scale.set(r, v.length(), r)
+    tmp.quaternion.setFromUnitVectors(up, v.normalize())
+    pool.add(tmp, color)
+  }
+  const span = (B.length - 2 * B.towerInset) / (B.towerCount - 1)
+  for (let side of [-1, 1]) {
+    const edge = B.edge * side
+    for (let i = -2; i <= road.segments.length + 3; i++) {
+      const s = i * B.segmentLength,
+        mid = s + B.segmentLength / 2
+      const y = road.elevation(mid),
+        pitch = Math.atan((road.elevation(s + B.segmentLength) - road.elevation(s)) / B.segmentLength)
+      const x = edge + side * 0.29
+      box(rails, x, y + 0.26, mid, 0.58, 0.62, B.segmentLength + 0.01, concrete, 0, pitch)
+      box(rails, x, y + 0.68, mid, 0.36, 0.32, B.segmentLength + 0.01, 0xb9b5a9, 0, pitch)
+      box(rails, x, y + 0.87, mid, 0.4, 0.07, B.segmentLength + 0.01, steel, 0, pitch)
+      box(rails, x, y + 1.13, mid, 0.18, 0.097, B.segmentLength + 0.01, steel, 0, pitch)
+      box(rails, side * 10.2, y - 0.5, mid, 1.65, 1.08, B.segmentLength + 0.01, rust, 0, pitch)
+      for (let j = 0; j < B.segmentLength / 4; j++) {
+        const d = s + j * 4,
+          h = road.elevation(d)
+        box(fine, x, h + 1, d, 0.11, 0.3, 0.13, steel)
+        box(fine, edge, h + 0.27, d, 0.02, 0.6, 0.03, 0x5a5651)
+        for (const height of [0.18, 0.43])
+          box(fine, edge - side * 0.004, h + height, d + 0.18, 0.015, 0.038, 0.038, 0x4a4441)
+        if (j % 2 === 0) {
+          box(fine, edge + side * 0.09, h + 0.68, d, 0.035, 0.15, 0.43, 0x262931)
+          box(bright, edge + side * 0.068, h + 0.7, d, 0.018, 0.075, 0.32, 0xff7422)
+        }
+      }
+    }
+    for (let s = 0; s < B.length + 50; s += B.streetLightSpacing) {
+      const x = side * 9.79,
+        y = road.elevation(s)
+      rod(lamps, x, y, s, x, y + 8.35, s, 0.092, steel)
+      rod(lamps, x, y + 8.3, s, x - side * 0.32, y + 8.87, s, 0.084, steel)
+      rod(lamps, x - side * 0.32, y + 8.87, s, x - side * 2.47, y + 9.35, s, 0.064, steel)
+      box(fine, x - side * 2.72, y + 9.36, s, 1.28, 0.15, 0.36, steel, -side * 0.09)
+      box(bright, x - side * 2.74, y + 9.27, s, 1.1, 0.045, 0.32, 0xfff5d9, -side * 0.09)
+    }
+    const top = B.towerHeight - B.waterClearance
+    const points = [0]
+    for (let i = 0; i < B.towerCount; i++) {
+      const s = B.towerInset + i * span,
+        y = road.elevation(s)
+      points.push(s)
+      const x = side * 13.3
+      box(towers, x, (y + top) / 2 - 2, s, 4.4, y + top + 4, 7.7, red, side * 0.008)
+      box(towers, x, 4, s, 9, 12, 14, concrete)
+      for (let face of [-1, 1]) {
+        box(towers, x, y + top * 0.48, s + face * 3.88, 2.95, top + 1, 0.14, rust)
+        for (let a of [-1, 1])
+          box(towers, x + a * 1.8, y + top * 0.47, s + face * 3.98, 0.64, top + 3, 0.27, 0xc55031)
+      }
+      for (let h of [0, 30, 68, 105, top]) {
+        box(towers, x, y + h, s, 5.18, h === top ? 2 : 1.28, 8.8, red)
+        box(towers, x, y + h - 0.8, s, 5.18, 0.34, 8.8, rust)
+      }
+      box(bright, x, y + top + 1.4, s, 0.6, 0.7, 1, 0xff230a)
+      if (side === 1) {
+        for (let h of [-4, 30, 68, 105]) {
+          box(towers, 0, y + h, s, 23, 4.25, 6.7, red)
+          box(towers, 0, y + h, s - 3.41, 22.5, 2.8, 0.18, rust)
+          for (let k of [-1, 1]) {
+            box(towers, 0, y + h + k * 1.8, s - 3.49, 23, 0.42, 0.35, 0xd96039)
+            box(towers, k * 9.25, y + h - 2.85, s, 6, 1.86, 6.38, red, -k * 0.69)
+          }
+          for (let j = -10; j <= 10; j += 2) box(towers, j, y + h, s - 3.55, 0.15, 3.25, 0.22, red)
+        }
+      }
+    }
+    points.push(B.length)
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1],
+        b = points[i],
+        count = Math.round((b - a) / B.hangerSpacing)
+      const height = (t) =>
+        road.elevation(a + (b - a) * t) +
+        8 +
+        (top - 8) * (a === 0 ? t * t : b === B.length ? (1 - t) ** 2 : (2 * t - 1) ** 2)
+      for (let j = 0; j < count; j++) {
+        const s = a + ((b - a) * j) / count,
+          next = a + ((b - a) * (j + 1)) / count
+        const y = height(j / count),
+          ny = height((j + 1) / count),
+          x = side * 10.69
+        rod(cables, x, y, s, x, ny, next, 0.37, red)
+        rod(cables, x, road.elevation(s), s, x, y, s, 0.086, rust)
+        box(towers, x, y, s, 0.83, 0.88, 0.58, rust)
+      }
+    }
+  }
+  for (const pool of pools) pool.build(scene)
+  fine.mesh.layers.set(1)
+  return (s) => {
+    for (const pool of pools) pool.show(s)
+  }
+}
