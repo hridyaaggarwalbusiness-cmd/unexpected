@@ -1,3 +1,4 @@
+import { Patrol } from './Patrol.js'
 import { DisasterAudio } from '../disaster/DisasterAudio.js'
 import { car } from '../config.js'
 
@@ -88,6 +89,7 @@ export class Engine {
     const data = buffer.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     this.fx = new DisasterAudio(ctx, master, buffer, this.director)
+    this.patrol = new Patrol(this, buffer, pipe)
     const noise = (type, frequency, q) => {
       const n = ctx.createBufferSource(),
         filter = ctx.createBiquadFilter(),
@@ -131,6 +133,7 @@ export class Engine {
     this.lastGear = 1
     if (!this.fx) return
     this.fx.reset()
+    this.patrol.reset()
     this.mix.cancelScheduledValues(0)
     this.mix.value = 1
     this.submerge.frequency.cancelScheduledValues(0)
@@ -151,6 +154,7 @@ export class Engine {
     }
   }
   volume() {
+    if (!this.driving) this.patrol?.pause()
     if (this.ctx)
       this.master.gain.setTargetAtTime(!this.muted && this.driving ? 0.72 : 0, this.ctx.currentTime, 0.035)
   }
@@ -183,6 +187,7 @@ export class Engine {
       0.075,
     )
     this.fx.update(c)
+    this.patrol.update(c)
     const speedMix = d.scale ?? 1
     const tyre = v * (1 - air) * (1 - sub)
     this.deck.gain.setTargetAtTime(c.s < 3200 ? tyre * 0.54 : 0, t, 0.15)

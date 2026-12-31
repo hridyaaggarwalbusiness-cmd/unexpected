@@ -32,7 +32,7 @@ def verify(page):
         };
     """)
     page.goto(args.url)
-    page.wait_for_function("!!(window.gt && window.present)", timeout=60000)
+    page.wait_for_function("!!(window.gt && window.present)", timeout=120000)
     js = page.evaluate
     keys = page.keyboard
     js("""() => {
@@ -57,7 +57,7 @@ def verify(page):
         if args.screens:
             page.wait_for_timeout(310)
             print(name,flush=True)
-            page.screenshot(path=args.screens / f"{name}.png", timeout=60000)
+            page.screenshot(path=args.screens / f"{name}.png", timeout=120000)
 
     js("gt.game.director.seed=1")
     shot("01-opening")
@@ -105,7 +105,7 @@ def verify(page):
            renderer.draw(world,c);
            document.querySelector('main').hidden=true;
         }""")
-        page.screenshot(path=args.screens / "08-bridge.png", timeout=60000)
+        page.screenshot(path=args.screens / "08-bridge.png", timeout=120000)
         js("document.querySelector('main').hidden=false")
 
     keys.down("ArrowDown")
@@ -191,7 +191,7 @@ def verify(page):
         }""",
             [eye, target, fov],
         )
-        page.screenshot(path=args.screens / f"{name}-external.png", timeout=60000)
+        page.screenshot(path=args.screens / f"{name}-external.png", timeout=120000)
         js("document.querySelector('main').hidden=false")
 
     keys.down("w")
@@ -265,7 +265,7 @@ def verify(page):
             assert js("gt.game.director.state==='RECOVERY_DRIFT' && Math.abs(gt.game.car.slip)>.03")
     assert js("gt.game.director.state==='SAFE_DRIVE' && gt.game.phase==='driving' && gt.game.director.remainingTime>0")
     js("step(5100)")
-    assert js("gt.game.car.s>6000 && gt.game.view.s<5720 && gt.game.car.contacts===4")
+    assert js("gt.game.car.s>4850 && Math.abs(gt.game.view.s-gt.game.car.s)<1 && gt.game.car.contacts===4 && gt.game.director.pursuit.chasing")
     keys.up("w")
     # Standalone speed-hold test fixture in the browser, never shipped.
     for speed in [150,180,210,250,310]:

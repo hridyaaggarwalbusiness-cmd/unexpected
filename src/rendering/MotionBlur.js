@@ -125,8 +125,16 @@ export class MotionBlur {
     const { gl, scene, camera, size } = renderer
     const speed = Math.abs(c.speed),
       t = d.clock
-    if (this.cut !== d.cinema?.cut || this.flight !== !!d.flight || Math.abs(c.s - this.station) > 100)
+    const breach = d.pursuit?.events.breach ?? -1
+    const shot = breach < 0 || breach >= 0.91 ? 0 : breach < 0.41 ? 1 : 2
+    if (
+      this.shot !== shot ||
+      this.cut !== d.cinema?.cut ||
+      this.flight !== !!d.flight ||
+      Math.abs(c.s - this.station) > 100
+    )
       this.reset()
+    this.shot = shot
     this.cut = d.cinema?.cut
     this.station = c.s
     this.flight = !!d.flight
@@ -153,16 +161,32 @@ export class MotionBlur {
           : 0
       u.shutter.value = ((d.scale ?? 1) * 0.0095) / Math.max(0.001, dt)
       let index = 0
-      for (const a of d.traffic.list) {
-        if (index === 4) break
-        if (Math.abs(a.s - c.s) < 85)
+      // Compensate nearby patrols and traffic using their actual world
+      // positions on the curved road, including side-street headings.
+      if (d.pursuit?.active) {
+        for (const a of d.pursuit.fleet.cars) {
+          if (index === 4) break
+          if (!a.active || Math.abs(a.s - c.s) > 85 || Math.abs(a.x - c.x) > 35) continue
+          place(this.anchor, a.x, d.game.road.elevation(a.s) + 1, a.s)
+          const closing = 1 - (a.speed * Math.cos(a.yaw - c.yaw)) / Math.max(1, speed)
           u.traffic.value[index++].set(
-            a.x,
-            a.y + 1,
-            -a.s,
-            T.MathUtils.clamp(1 - a.speed / Math.max(1, speed), 0.08, 1),
+            this.anchor.x,
+            this.anchor.y,
+            this.anchor.z,
+            T.MathUtils.clamp(closing, 0.08, 1),
           )
-      }
+        }
+      } else
+        for (const a of d.traffic.list) {
+          if (index === 4) break
+          if (Math.abs(a.s - c.s) < 85)
+            u.traffic.value[index++].set(
+              a.x,
+              a.y + 1,
+              -a.s,
+              T.MathUtils.clamp(1 - a.speed / Math.max(1, speed), 0.08, 1),
+            )
+        }
       while (index < 4) u.traffic.value[index++].set(0, -999, 0, 1)
       gl.setRenderTarget(target)
       gl.render(scene, camera)

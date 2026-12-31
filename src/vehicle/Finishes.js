@@ -1,8 +1,12 @@
+export const reflection = { road: { value: null }, amount: { value: 0 } }
 // Add local reflections to the distant HDR environment. A ray projected onto
 // either side of the deck gives parallax without a six-face capture per frame.
 export function spanReflections(material, glass = false) {
   material.customProgramCacheKey = () => (glass ? 'glass' : 'paint')
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.streetMirror = reflection.road
+    shader.uniforms.inCity = reflection.amount
+    shader.fragmentShader = 'uniform sampler2D streetMirror;uniform float inCity;\n' + shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <roughnessmap_fragment>',
@@ -35,6 +39,12 @@ export function spanReflections(material, glass = false) {
       outgoingLight+=vec3(.71,.47,.24)*edge*${glass ? '.21' : '.15'};
       outgoingLight+=glint*vec3(1.,.63,.36)*${glass ? '.22' : '.39'};
       ${glass ? '' : 'outgoingLight.r+=.054*(1.-abs(R.y))*(1.-rail*.5); outgoingLight.gb*=.74;'}
+      if(inCity>0.){
+        vec3 dir=mat3(viewMatrix)*R;
+        vec2 sampleAt=clamp(vec2(.5+dir.x*.49,.48-dir.y*.51),.02,.98);
+        vec3 nearby=min(texture2D(streetMirror,sampleAt).rgb,vec3(2.));
+        outgoingLight=mix(outgoingLight,nearby,inCity*(.065+.28*facing*facing));
+      }
       #include <opaque_fragment>
     `,
       )

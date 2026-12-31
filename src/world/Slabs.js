@@ -71,8 +71,8 @@ export function buildSlabs(scene, road) {
   }
   for (const seg of road.segments) for (let side = 0; side < 2; side++) slab(seg, side, seg.start, seg.end)
   for (let s = B.length; s < B.cityEnd; s += 100) {
-    const seg = { ...road.segments.at(-1), start: s, end: s + 100, city: true }
-    for (let side = 0; side < 2; side++) slab(seg, side, s, s + 100)
+    const seg = { ...road.segments.at(-1), start: s, end: Math.min(s + 100, B.cityEnd), city: true }
+    for (let side = 0; side < 2; side++) slab(seg, side, s, seg.end)
   }
   const attr = (n, d) => new T.BufferAttribute(new Float32Array(n * d), d).setUsage(T.DynamicDrawUsage)
   const pos = attr(points.length, 3),

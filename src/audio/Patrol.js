@@ -1,0 +1,179 @@
+import { clamp } from '../city/Network.js'
+
+// Reuse a fixed number of voices. Transient radio samples are scheduled
+// against mission time, including resumption in the middle of a call.
+export class Patrol {
+  clips = {}
+  layers = []
+  constructor(engine, noise, pipe) {
+    this.engine = engine
+    const ctx = (this.ctx = engine.ctx),
+      p = (this.p = engine.director.pursuit)
+    const master = engine.master
+    const layer = (type, hz) => {
+      const filter = ctx.createBiquadFilter(),
+        pan = ctx.createStereoPanner(),
+        amp = ctx.createGain()
+      let source
+      if (type === 'noise') {
+        source = ctx.createBufferSource()
+        source.buffer = noise
+        source.loop = true
+        filter.type = 'bandpass'
+        filter.Q.value = 1.4
+        filter.frequency.value = hz
+      } else {
+        source = ctx.createOscillator()
+        source.type = type
+        source.frequency.value = hz
+        filter.frequency.value = 3600
+      }
+      amp.gain.value = 0
+      source.connect(filter).connect(amp).connect(pan).connect(master)
+      source.start()
+      const v = { amp: amp.gain, pan: pan.pan, freq: source.frequency ?? filter.frequency, node: pan }
+      this.layers.push(v)
+      return v
+    }
+    this.sirens = [layer('triangle', 870), layer('sine', 1370)]
+    this.rotor = layer('sawtooth', 37)
+    this.chop = layer('noise', 123)
+    const mod = ctx.createOscillator(),
+      gain = ctx.createGain()
+    mod.frequency.value = 17
+    gain.gain.value = 0.56
+    const gate = ctx.createGain()
+    mod.connect(gain).connect(gate.gain)
+    mod.start()
+    for (const a of [this.chop, this.rotor]) {
+      a.node.disconnect()
+      a.node.connect(gate)
+    }
+    gate.connect(master)
+    this.wave = layer('noise', 790)
+    this.gull = layer('sine', 1290)
+    this.pass = layer('noise', 580)
+    this.horn = layer('triangle', 390)
+    this.static = layer('noise', 2210)
+    this.ptt = layer('sine', 1640)
+    const delay = ctx.createDelay(0.5),
+      echo = ctx.createGain(),
+      wet = ctx.createGain()
+    delay.delayTime.value = 0.147
+    echo.gain.value = 0.38
+    wet.gain.value = 0
+    pipe.connect(delay)
+    for (const v of this.sirens) v.node.connect(delay)
+    delay.connect(echo).connect(delay)
+    delay.connect(wet).connect(master)
+    this.wet = wet.gain
+    this.radio = ctx.createGain()
+    this.radio.gain.value = 1.55
+    this.radio.connect(master)
+    for (const id of ['alert', 'quay', 'hills', 'market', 'clear'])
+      fetch('/audio/' + id + '.mp3')
+        .then((r) => r.arrayBuffer())
+        .then((b) => ctx.decodeAudioData(b))
+        .then((clip) => {
+          this.clips[id] = clip
+        })
+        .catch(() => {}) // Subtitle remains available offline.
+    p.sound = (type, force) => {
+      engine.hit(force)
+      if (type === 'fire') engine.pulse(engine.thud.gain, 4.3, 1.35)
+      if (type === 'glass' || type === 'sparks') engine.pulse(engine.skid.gain, 1.1, 0.39)
+    }
+  }
+  pause() {
+    this.source?.stop()
+    this.source = null
+    this.current = ''
+  }
+  reset() {
+    this.pause()
+    this.wet.cancelScheduledValues(0)
+    this.wet.value = 0
+    for (const { amp } of this.layers) {
+      amp.cancelScheduledValues(0)
+      amp.value = 0
+    }
+  }
+  update(c) {
+    const { engine, ctx, p } = this
+    if (!p.active) return
+    const t = ctx.currentTime
+    const set = (v, amp, pan = 0, freq = 0) => {
+      v.amp.setTargetAtTime(amp, t, 0.064)
+      v.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.12)
+      if (freq) v.freq.setTargetAtTime(freq, t, 0.06)
+    }
+    const clear = p.radio === 2
+    const age = clear ? p.evaded : p.alert
+    const speaking = p.radio && age < (clear ? 4.64 : 7.94)
+    const clip = clear ? 'clear' : age < 4.8 ? 'alert' : p.voice
+    const offset = clear || age < 4.8 ? age : age - 4.8
+    if (speaking && this.current !== clip && this.clips[clip]) {
+      this.pause()
+      const src = (this.source = ctx.createBufferSource())
+      src.buffer = this.clips[clip]
+      src.connect(this.radio)
+      src.start(t, Math.min(offset, src.buffer.duration))
+      this.current = clip
+    }
+    const end = clear ? 4.5 : 7.79
+    const click = p.radio && (age < 0.15 || Math.abs(end - age) < 0.09)
+    set(this.ptt, click ? 0.105 : 0, 0, age < 1 ? 1580 : 1080)
+    set(this.static, click ? 0.28 : speaking ? 0.038 : 0)
+    engine.mix.setTargetAtTime((speaking ? 0.38 : 1) * (1 - p.events.crash * 0.43), t, 0.096)
+    this.wet.setTargetAtTime(0.43 * p.tunnel, t, 0.17)
+    let nearest = Infinity,
+      pan = 0,
+      closing = 0,
+      horn = false
+    for (const v of p.fleet.cars) {
+      if (!v.active) continue
+      const x = v.x - c.x,
+        s = v.s - c.s,
+        d = Math.hypot(x, s)
+      const stereo = (x * Math.cos(c.yaw) - s * Math.sin(c.yaw)) / Math.max(7, d)
+      const rate =
+        ((c.vx - v.speed * Math.sin(v.yaw)) * x + (c.vs - v.speed * Math.cos(v.yaw)) * s) / Math.max(1, d)
+      if (v.police) {
+        if (v.id > 1) continue
+        const pitch = (v.id ? 1240 : 884) + Math.sin(p.time * (v.id ? 8 : 2.8)) * 273
+        set(
+          this.sirens[v.id],
+          ((speaking ? 0.074 : 0.153) * p.fade) / (1 + d / 59),
+          stereo,
+          (pitch * 343) / (343 - clamp(rate, -85, 85)),
+        )
+      } else if (d < nearest) {
+        nearest = d
+        pan = stereo
+        closing = rate
+        horn = d < 14 && v.braking && v.id % 3 === 0
+      }
+    }
+    const h = p.heli
+    const rotor = h.active
+      ? (p.fade * (1 - p.tunnel * 0.96)) / (1 + Math.hypot(c.s - h.s, c.x - h.x) / 75)
+      : 0
+    const pitch = h.active ? 343 / (343 - clamp((c.vs - h.v) * Math.sign(h.s - c.s), -65, 65)) : 1
+    set(this.rotor, 0.089 * rotor, h.x / 75, 39 * pitch * p.d.scale)
+    set(this.chop, 0.68 * rotor, h.x / 75, 163 * pitch)
+    set(
+      this.wave,
+      ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x) / 61),
+      -0.56,
+    )
+    const call = p.time % 11.3
+    set(
+      this.gull,
+      call < 0.83 ? 0.017 * Math.sin(call * 3.76) * (1 - p.tunnel) : 0,
+      -0.72,
+      1140 + 340 * Math.sin(call * 4),
+    )
+    set(this.pass, 0.63 / (1 + nearest / 4), pan, (490 * 343) / (343 - clamp(closing, -130, 130)))
+    set(this.horn, horn && p.time % 3.77 < 0.31 ? 0.088 : 0, pan)
+  }
+}

@@ -55,6 +55,7 @@
         </div>
         <p id="cause"></p>
         <button id="resume" class="primary">Resume</button>
+        <button id="retry" hidden>Replay pursuit</button>
         <button id="again">Restart drive</button>
       </section>
       <section id="incident" hidden>
@@ -81,8 +82,28 @@
       </section>
       <section id="escaped" hidden role="status">
         <strong>BRIDGE ESCAPED</strong>
-        <span>You made it across.<br />The road ahead is clear.</span>
+        <span>You made it across.<br />The city is yours to explore.</span>
       </section>
+      <aside id="route" hidden>
+        <div id="directions">
+          <div id="district"></div>
+          <div id="guide" hidden>
+            <b id="arrow"></b>
+            <div>
+              <strong id="destination"></strong>
+              <div id="turn"></div>
+            </div>
+          </div>
+        </div>
+        <canvas id="chart" width="400" height="400" aria-label="Street map and route"></canvas>
+        <div id="callout" role="status" hidden>
+          <strong id="objective"></strong><span id="message"></span>
+        </div>
+        <div id="capture" hidden>
+          Capture imminent <i><b id="arrest"></b></i>
+        </div>
+        <div id="subtitle" hidden><b>Dispatch</b> <span id="transmission"></span></div>
+      </aside>
       <div id="hud">
         <svg id="dial" viewBox="0 0 240 240"></svg>
         <div id="speed">0</div>

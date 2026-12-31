@@ -25,6 +25,7 @@ function pose() {
   return { wheels: new Float64Array(4) }
 }
 function capture(out, c) {
+  out.city = c.city
   for (const k of keys) out[k] = c[k]
   for (let i = 0; i < 4; i++) out.wheels[i] = c.suspension.wheels[i].y
 }
@@ -60,7 +61,21 @@ export class Game extends EventTarget {
     if (this.phase === 'driving') this.change('paused')
     else if (this.phase === 'paused') this.change('driving')
   }
+  retryPursuit() {
+    this.road.reset()
+    this.car.reset()
+    const d = this.director
+    d.reset(false)
+    Object.assign(this.car, { city: true, s: 3850, x: 1.8, speed: 24, vs: 24, gear: 2 })
+    this.car.suspension.sample(this.road, this.car, 0, true)
+    Object.assign(d, { active: true, won: true, furthest: 3850, time: 46, coast: 10 })
+    d.cinema.finished = true
+    d.cinema.real = 12
+    d.pursuit.begin(true)
+    this.change('driving')
+  }
   restart(retry = false) {
+    if (retry && this.director?.pursuit.failed) return this.retryPursuit()
     this.road.reset()
     this.car.reset()
     if (retry && this.director) {
@@ -96,10 +111,6 @@ export class Game extends EventTarget {
     if (this.phase !== 'driving') return
     const f = this.clock.advance(dt, this.tick, this.director)
     for (const k of keys) this.view[k] = MathUtils.lerp(this.previous[k], this.car[k], f)
-    // Rebase only the render pose, after interpolation, in the repeated
-    // city district. Dynamics and distance remain in absolute metres.
-    if (this.view.s >= bridge.cityLoopStart + bridge.cityPeriod)
-      this.view.s = bridge.cityLoopStart + ((this.view.s - bridge.cityLoopStart) % bridge.cityPeriod)
     for (let i = 0; i < 4; i++)
       this.view.wheels[i] = MathUtils.lerp(this.previous.wheels[i], this.car.suspension.wheels[i].y, f)
   }

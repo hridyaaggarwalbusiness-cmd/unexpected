@@ -16,7 +16,7 @@ async function init() {
   const audio = new Engine()
   const road = new Road()
   const game = new Game(road, input, Math.floor(Math.random() * 10000))
-  const rig = new Rig(renderer.camera, road)
+  const rig = new Rig(renderer.camera, road, game.director.pursuit.fleet)
   const ui = new Instruments(game)
   const model = makeAurex(renderer.scene)
   const spray = createSpray(model.root)
@@ -100,7 +100,7 @@ async function init() {
         code === 'KeyC' &&
         !d.flight &&
         !d.reason &&
-        !(d.won && d.state !== 'SAFE_DRIVE') &&
+        (!d.won || d.pursuit.active) &&
         game.phase === 'driving'
       ) {
         renderer.blur.reset()
@@ -201,12 +201,39 @@ async function init() {
     gl.render(blur.quad, blur.cam)
   } else gl.render(scene, camera)
 
+  // The city is still over 30 driving seconds away. Compile each variant
+  // between frames and restore the previous target before yielding control.
+  scene.add(world.city)
+  let stopped = false
+  const idle = () =>
+    new Promise((resolve) => {
+      if (window.requestIdleCallback) requestIdleCallback(resolve, { timeout: 1200 })
+      else setTimeout(resolve, 64)
+    })
+  async function warmCity() {
+    for (const target of [null, blur.target]) {
+      await idle()
+      if (stopped || (target && !blur.supported)) return
+      const previous = gl.getRenderTarget()
+      let pending
+      try {
+        gl.setRenderTarget(target)
+        if (parallel) pending = gl.compileAsync(world.city, camera, scene)
+        else gl.compile(world.city, camera, scene)
+      } finally {
+        gl.setRenderTarget(previous)
+      }
+      await pending
+    }
+  }
   requestAnimationFrame((time) => {
     render(time)
     el('boot').remove()
+    warmCity().catch((error) => console.warn('City shader warm-up deferred to first draw', error))
   })
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
+      stopped = true
       if (submitted) gpu.deleteSync(submitted)
       clearInterval(fallback)
       audio.dispose()

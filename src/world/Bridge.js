@@ -143,7 +143,7 @@ export function makeBridge(scene, road, texture) {
   for (let side of [-1, 1]) {
     const edge = B.edge * side
     for (const pool of pools) pool.kind = 'road'
-    for (let i = -2; i <= B.cityEnd / B.segmentLength; i++) {
+    for (let i = -2; i < Math.floor(B.cityEnd / B.segmentLength); i++) {
       const s = i * B.segmentLength,
         mid = s + B.segmentLength / 2
       const y = road.elevation(mid),

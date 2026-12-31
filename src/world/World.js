@@ -1,3 +1,8 @@
+import { reflection } from '../vehicle/Finishes.js'
+import { Group, Vector4 } from 'three'
+import { loadKit } from '../city/Materials.js'
+import { scenery } from '../city/Scenery.js'
+import { actors } from '../city/Actors.js'
 import { place } from '../world/Path.js'
 import { landing } from './Landing.js'
 import { TextureLoader } from 'three'
@@ -13,30 +18,47 @@ import { graphics } from '../config.js'
 export async function createWorld(renderer, road, d) {
   const { scene } = renderer
   const cargo = cargoMaterial()
-  const [pano, texture, ship] = await Promise.all([
+  const [pano, texture, ship, kit] = await Promise.all([
     new HDRLoader().loadAsync('/environment/pacific.hdr'),
     new TextureLoader().loadAsync('/textures/track.jpg'),
     makeShip(scene, cargo),
+    loadKit(renderer),
   ])
-  const { key, water, streamCity } = makeCoast(scene, pano)
+  const { key, water, streamCity, lighting } = makeCoast(scene, pano, kit.sky)
   key.shadow.mapSize.setScalar(graphics.shadowMapSize)
   const show = makeBridge(scene, road, texture)
   const vehicles = makeVehicles(scene, cargo)
   const shore = landing(scene, road)
   const effects = new Effects(scene, water)
   effects.reset(d)
-  const deck = new Deck(scene, road, texture)
+  const deck = new Deck(scene, road, texture, kit)
+  kit.light = { value: new Vector4() }
+  reflection.road.value = deck.reflection.texture
+  // Keep the city out of the critical path of both bridge shader passes.
+  // Three traverses children even when their group is invisible in compile().
+  const city = new Group()
+  const district = scenery(city, road, kit)
+  const traffic = actors(city, road, d.pursuit, kit, deck.uniforms)
   return {
+    city,
     preloadCity: streamCity.preload,
     deck,
     effects,
     director: d,
     update(car, renderer) {
       place(key.target.position, car.x, car.y, car.s)
-      key.position.copy(key.target.position)
-      key.position.x += 35
-      key.position.y += 28
-      key.position.z -= 66
+      const p = d.pursuit
+      reflection.amount.value = Math.min(1, Math.max(0, (car.s - 3400) / 180)) * (1 - p.tunnel)
+      p.low = renderer.low
+      const incident = p.events.active
+      const dip =
+        incident?.kind === 'tunnel' && incident.fired
+          ? 0.07 * Math.max(0, 1 - Math.abs(car.s - incident.s) / 38)
+          : 0
+      lighting(car.s, p.tunnel + dip)
+      district(car, renderer.low, d.clock, renderer.camera)
+      traffic(car, renderer.camera)
+      water.visible = car.s < 3900
       ship(d)
       effects.update(renderer)
       vehicles(d)
@@ -55,7 +77,7 @@ export async function createWorld(renderer, road, d) {
     dispose() {
       road.onSegmentChange = null
       streamCity.dispose()
-      pano.dispose()
+      for (const map of [pano, kit.sky, kit.rough, kit.normal, kit.rockNormal, kit.concrete]) map.dispose()
       texture.dispose()
       deck.reflection.dispose()
     },

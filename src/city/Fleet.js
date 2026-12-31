@@ -1,0 +1,298 @@
+import { MathUtils as M } from 'three'
+import {
+  roads,
+  nearest,
+  path,
+  station,
+  green,
+  clamp,
+  delta,
+  MOTORWAY,
+  BORDER,
+  BLOCK,
+  START,
+  random,
+} from './Network.js'
+
+const roles = ['pursuer', 'interceptor', 'flanker', 'blocker', 'pursuer', 'flanker']
+const models = ['sedan', 'van', 'suv', 'hatch', 'bus', 'sedan', 'suv', 'truck', 'hatch']
+const lane = (road, forward) => (forward ? road.a : road.b).lanes.find((l) => l.road === road)
+function place(v, l, u, speed) {
+  Object.assign(v, {
+    lane: l,
+    next: null,
+    u: clamp(u, 1, l.road.length - 1),
+    speed,
+    active: true,
+    braking: false,
+    indicator: 0,
+    damage: 0,
+    spin: 0,
+    roll: 0,
+    pitch: 0,
+    lift: 0,
+    stun: 0,
+    hit: 0,
+    offset: v.target,
+    avoid: 0,
+  })
+  sample(v)
+}
+// Blend adjacent offset lane lines with a quadratic turn through the junction.
+function sample(v) {
+  const { lane: l, u, offset: r, next: n } = v
+  const left = l.road.length - u
+  v.x = l.from.x + l.dx * u + l.ds * r
+  v.s = l.from.s + l.ds * u - l.dx * r
+  v.yaw = l.yaw
+  if (n && left < 13) {
+    const t = 1 - left / 13
+    const x = l.to.x + n.dx * 13 + n.ds * r,
+      s = l.to.s + n.ds * 13 - n.dx * r
+    const ax = l.to.x + l.ds * r - l.dx * 13,
+      as = l.to.s - l.dx * r - l.ds * 13
+    const bx = l.to.x + (l.ds + n.ds) * r * 0.5,
+      bs = l.to.s - (l.dx + n.dx) * r * 0.5
+    v.x = ax * (1 - t) ** 2 + 2 * bx * t * (1 - t) + x * t * t
+    v.s = as * (1 - t) ** 2 + 2 * bs * t * (1 - t) + s * t * t
+    v.yaw = Math.atan2((bx - ax) * (1 - t) + (x - bx) * t, (bs - as) * (1 - t) + (s - bs) * t)
+  }
+}
+export class Fleet {
+  cars = Array.from({ length: 58 }, (_, i) => ({
+    id: i,
+    police: i < 6,
+    model: i < 6 ? 'police' : models[i % models.length],
+    role: roles[i],
+  }))
+  reset(seed) {
+    this.rng = random(seed * 731 + 11)
+    this.seed = seed
+    for (const v of this.cars) v.active = false
+    this.age = 0
+    this.capture = 0
+    this.frame = 0
+    const city = roads.filter((e) => !e.highway && e.a.s >= 3650 && e.a.s < BORDER)
+    const far = roads.filter((e) => e.a.s >= 8230)
+    for (let i = 6; i < 49 + seed; i++) {
+      const v = this.cars[i]
+      const highway = i >= 35 && i < 43
+      const e = highway
+        ? roads.filter((e) => e.highway)[i - 35]
+        : i >= 43
+          ? far[((i - 43) * 3) % far.length]
+          : city[((i - 6) * 7 + seed) % city.length]
+      // Keep the initial recovery lane and the run-up to the blockade clear.
+      v.target = highway ? (i % 2 ? 5.4 : -5.4) : e.width > 8 ? 3.6 : 1.76
+      v.cruise = highway ? 23 + this.rng() * 8 : 9 + this.rng() * 5
+      place(v, lane(e, highway || this.rng() > 0.5), e.length * (0.24 + this.rng() * 0.48), v.cruise)
+    }
+  }
+  spawn(v, c, highway) {
+    const side = (this.seed + v.id) % 2 ? 1 : -1
+    const e = nearest(c.x, c.s)
+    const forward = e.dx * Math.sin(c.yaw) + e.ds * Math.cos(c.yaw) >= 0
+    const l = lane(e, forward)
+    let u = station(e, c.x, c.s)
+    u = (forward ? u : e.length - u) - (highway ? 32 + (v.id % 3) * 17 : 49 + v.id * 13)
+    let at = l
+    // Enter from a connecting street behind the last junction.
+    for (let i = 0; u < 0 && i < 4; i++) {
+      const choices = at.from.lanes.filter((a) => a.to !== at.to)
+      const prev =
+        choices.find((a) => a.ds === -at.ds && a.dx === -at.dx) ??
+        choices[(v.id + this.seed) % choices.length]
+      if (!prev) {
+        u = 1
+        break
+      }
+      at = lane(prev.road, prev.from === prev.road.b)
+      u += at.road.length
+    }
+    if (Math.hypot(at.from.x + u * at.dx - c.x, at.from.s + u * at.ds - c.s) < 29) {
+      // Near the end of the quay use a distant patrol on the opposite approach.
+      at = lane(e, !forward)
+      u = 3
+    }
+    v.target = side * (highway ? 5.3 : 1.8)
+    place(v, at, u, clamp(Math.abs(c.speed) + 4, 13, highway ? 86 : 75))
+  }
+  choose(v, c) {
+    const n = v.lane.to
+    const choices = n.lanes.filter((a) => a.to !== v.lane.from)
+    if (!choices.length) return n.lanes[0]
+    if (!v.police) {
+      const city = choices.filter((l) => !l.road.highway && l.to.s !== START)
+      const options = city.length ? city : choices
+      return options[Math.floor(this.rng() * options.length)]
+    }
+    const straight = choices.find((a) => a.dx === v.lane.dx && a.ds === v.lane.ds)
+    const { dx, ds } = v.lane
+    if (straight && c.vs * ds + c.vx * dx > 4 && Math.abs((c.x - n.x) * ds - (c.s - n.s) * dx) < 14)
+      return straight
+    const t = [0.53, 2.25, 1.3, 4.6, 0.53, 1][v.id]
+    const x = c.x + c.vx * t,
+      s = c.s + c.vs * t
+    const goal = nearest(x, s),
+      u = station(goal, x, s)
+    const a = path(n, goal.a),
+      b = path(n, goal.b)
+    const target = a.distance + u < b.distance + goal.length - u ? goal.a : goal.b
+    const best = path(n, target).lanes[0] ?? n.lanes.find((l) => l.road === goal)
+    return best ?? choices[0]
+  }
+  update(dt, c, p) {
+    const chasing = p.chasing
+    const fast = c.s >= MOTORWAY && c.s < BORDER
+    if (chasing) this.age += dt
+    const count = fast ? (p.low ? 4 : 6) : this.age > 9 ? (p.low ? 3 : 4) : this.age > 4 ? 3 : 2
+    let front = false,
+      rear = false,
+      nearby = 0
+    this.frame++
+    for (const v of this.cars) {
+      if (!v.active) {
+        if (!chasing || v.id >= count) continue
+        this.spawn(v, c, fast)
+      }
+      // Retire lost patrols out of sight. Replacement units join behind
+      // the camera as the next access road comes into range.
+      if (
+        v.police &&
+        fast &&
+        chasing &&
+        v.id < count &&
+        c.vs > 25 &&
+        c.s - v.s > 385 &&
+        c.s < 7480 &&
+        c.s >= 5110 + v.id * 35 &&
+        this.frame % 120 === v.id * 17
+      ) {
+        this.spawn(v, c, true)
+        v.offset = v.target = (v.id % 2 ? 1 : -1) * 7.9
+      }
+      const dx = c.x - v.x,
+        ds = c.s - v.s,
+        dist2 = dx * dx + ds * ds
+      if (!v.police && dist2 > 370 ** 2 && this.frame % 6) continue
+      const step = !v.police && dist2 > 370 ** 2 ? dt * 6 : dt
+      v.stun = Math.max(0, v.stun - step)
+      v.hit = Math.max(0, v.hit - step)
+      const l = v.lane,
+        left = l.road.length - v.u,
+        hw = l.road.highway
+      const along = dx * l.dx + ds * l.ds,
+        side = dx * l.ds - ds * l.dx
+      if (!v.next && left < Math.max(85, v.speed * 3.6)) v.next = this.choose(v, c)
+      const angle = v.next ? delta(v.next.yaw - l.yaw) : 0
+      const turning = Math.abs(angle) > 0.6
+      v.indicator = turning && left < 40 ? Math.sign(angle) : 0
+      let target = v.cruise
+      if (v.police) {
+        const limit = hw ? 91 : Math.abs(side) < 13 ? 85 : 39
+        const follow = 5 + Math.min(8, Math.abs(c.speed) * 0.21)
+        target = clamp(Math.abs(c.speed) + (along - follow) * 0.58, 14, limit)
+        if (dist2 > 90 ** 2) target = limit
+        if (v.role === 'interceptor' && along > 0 && Math.abs(c.speed) > 22) target = limit
+        if (chasing && Math.abs(side) < 17 && Math.abs(along) < 120) {
+          const passing = v.id % 2 === 1
+          const offset =
+            passing && (Math.abs(along) > 8 || Math.abs(c.speed) > 10) ? (v.id === 1 ? 3.7 : -3.7) : 0
+          const w = l.road.width - 1.3
+          v.target = clamp(v.offset + side + offset, -w, w)
+          const gap = along + (passing ? 5.6 : -5.35)
+          if (Math.abs(c.speed) < 4 && Math.abs(along) < 32) target = clamp(gap * 2.1, -5, 13)
+          else if (v.role === 'blocker' && along < 0) target = Math.max(14, Math.abs(c.speed) - 5)
+          else if (Math.abs(side) < 2.15 && along > 0)
+            target = Math.min(target, Math.abs(c.speed) + (along - follow) * 0.7)
+        }
+        if (c.s > BLOCK - 200 && v.s > BLOCK - 360)
+          target = Math.min(target, Math.sqrt(24 * Math.max(0, BLOCK - 18 - v.s)))
+        // Once the blockade breaks even distant units get the stand-down
+        // order, allowing a full braking distance at motorway speed.
+        if (v.stun || !chasing || p.events.breach >= 0 || v.s >= BORDER - 15) target = 0
+        if (chasing && dist2 < 8.3 ** 2) {
+          const ahead = dx * Math.sin(c.yaw) + ds * Math.cos(c.yaw)
+          if (ahead > 2) rear = true
+          if (ahead < -2) front = true
+          nearby++
+        }
+      } else {
+        if (!hw && l.to.lanes.length > 2 && !green(l.to, l.ds, p.time) && left > 14)
+          target = Math.min(target, Math.sqrt(Math.max(0, 8 * (left - 15))))
+        if (hw) target = Math.min(32, v.cruise)
+        if (along > 0 && along < 32 && Math.abs(side) < 2.4)
+          target = Math.min(target, Math.max(0, (along - 6) * 0.75))
+        if (hw && v.s > 7540 && p.chasing) {
+          v.target = 8
+          target = Math.max(0, (7610 - v.s) * 0.4)
+        }
+      }
+      if (turning) target = Math.min(target, Math.sqrt(8 ** 2 + (v.police ? 22 : 9) * Math.max(0, left - 18)))
+      if (dist2 < 250 ** 2) {
+        for (const o of this.cars) {
+          if (!o.active || o === v || Math.abs(o.s - v.s) > 70 || Math.abs(o.x - v.x) > 70) continue
+          const f = (o.x - v.x) * l.dx + (o.s - v.s) * l.ds
+          const lateral = (o.x - v.x) * l.ds - (o.s - v.s) * l.dx
+          if (!v.police && o.police && chasing && f < 0 && f > -55 && Math.abs(lateral) < 6) {
+            v.target = l.road.width - 1.65
+            target *= 0.84
+          }
+          if (f > 0 && f < 50 && Math.abs(lateral) < 2.2 && l.dx * o.lane.dx + l.ds * o.lane.ds > 0) {
+            if (v.police && f > 6 && l.road.width > 6 && Math.abs(c.speed) > 5)
+              v.target = o.offset > 0 ? -3.7 : 3.7
+            else target = Math.min(target, Math.max(0, o.speed + (f - 7) * 0.7))
+          }
+        }
+      }
+      if (v.avoid) {
+        v.target = v.avoid
+        v.avoid = 0
+      }
+      v.braking = target < v.speed - 1
+      const accel = clamp((target - v.speed) * 3, v.police ? -15 : -7, v.police ? 10 : 3)
+      v.pitch = M.damp(v.pitch, accel * 0.002, 9, step)
+      v.roll = M.damp(v.roll, turning && left < 13 ? 0.065 * Math.sign(angle) : 0, 8, step)
+      v.speed += accel * step
+      v.spin += (step * v.speed) / 0.34
+      v.offset += clamp(
+        clamp(v.target, 1.2 - l.road.width, l.road.width - 1.2) - v.offset,
+        -step * 4,
+        step * 4,
+      )
+      v.u = clamp(
+        v.u + step * v.speed * (v.next && left < 13 ? (turning ? 0.65 : 0.5) : 1),
+        0,
+        l.road.length + 5,
+      )
+      if (v.u >= l.road.length) {
+        v.u += 13 - l.road.length
+        v.lane = v.next ?? this.choose(v, c)
+        v.next = null
+        if (!v.police && !v.lane.road.highway) {
+          v.target = v.lane.road.width > 8 ? 3.6 : 1.76
+          v.cruise = Math.min(v.cruise, 14)
+        }
+      }
+      sample(v)
+      if (dist2 < 40 && !v.hit && (chasing || !v.police)) {
+        const gapX = dx * Math.cos(c.yaw) - ds * Math.sin(c.yaw)
+        const gapS = dx * Math.sin(c.yaw) + ds * Math.cos(c.yaw)
+        if (Math.abs(gapX) < 1.94 && Math.abs(gapS) < (v.model === 'bus' ? 6.2 : 4.34)) {
+          const force = clamp(Math.abs(c.speed - v.speed * Math.cos(v.yaw - c.yaw)) / 38, 0.08, 1)
+          v.hit = 1.15
+          v.stun = v.police ? 0.72 : 1.5
+          v.target = clamp(v.offset + (side > 0 ? -3 : 3), 1.2 - l.road.width, l.road.width - 1.2)
+          v.speed *= 0.72
+          v.damage = Math.max(v.damage, force * 0.45)
+          c.speed *= 1 - force * (v.police ? 0.14 : 0.24)
+          c.impact = c.crash = force
+        }
+      }
+    }
+    this.capture =
+      chasing && nearby >= 2 && front && rear && Math.abs(c.speed) < 1.45
+        ? this.capture + dt
+        : Math.max(0, this.capture - dt * 2.8)
+  }
+}

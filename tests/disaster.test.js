@@ -355,7 +355,7 @@ test('a stationary driver on the last intact section can accelerate and clear th
   const time = d.remainingTime
   until(g, () => c.s > 6700, 65)
   assert.ok(d.won && d.remainingTime === time && g.phase === 'driving')
-  assert.ok(c.contacts === 4 && Math.abs(g.view.s - c.s + bridge.cityPeriod) < 1)
+  assert.ok(c.contacts === 4 && Math.abs(g.view.s - c.s) < 1)
 })
 
 test('four shots follow the ballistic arc and the assisted slide follows the bend', () => {

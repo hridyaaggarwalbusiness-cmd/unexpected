@@ -30,6 +30,16 @@ export class Road {
     return 0
   }
   elevation(s) {
+    if (s >= B.cityEnd) {
+      const t = s - B.cityEnd
+      return (
+        61 +
+        D.rampRise +
+        D.landingRise +
+        1.15 * (1 - Math.cos(t / 88)) +
+        5.5 * (MathUtils.smoothstep(s, 4830, 5170) - MathUtils.smoothstep(s, 5210, 5540))
+      )
+    }
     const span = B.waterClearance + 5.8 * Math.sin((s * Math.PI) / B.length) + 0.78 * Math.sin(s * 0.009)
     const approach = MathUtils.lerp(
       span,
@@ -51,6 +61,7 @@ export class Road {
     )
   }
   getRoadHeight(x, z) {
+    if (-z >= B.cityEnd) return this.elevation(-z)
     const seg = this.getSegmentAtDistance(-z)
     if (!seg.intact) return -Infinity
     const offset = x - this.centerX(-z)

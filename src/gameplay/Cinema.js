@@ -69,9 +69,9 @@ export class Cinema {
     const d = this.d
     this.real += dt / d.scale
     const u = (c.s - entry.start) / entry.length
-    if (!this.finished && (abort || u >= 0.86)) {
+    if (!this.finished && (abort || u >= 0.81)) {
       this.finished = true
-      this.select('CHASE_RETURN', this.real, abort ? 0.32 : 0.62, this.shot === 'DRIFT_TRACKING')
+      this.select('CHASE_RETURN', this.real, abort ? 0.32 : 0.73, this.shot === 'DRIFT_TRACKING')
     }
     if (this.finished) {
       this.progress = this.phase(0)
@@ -79,12 +79,19 @@ export class Cinema {
       if (this.progress >= 1 || this.shot === 'NORMAL_CHASE') {
         d.scale = 1
         if (this.shot !== 'NORMAL_CHASE') this.select('NORMAL_CHASE', this.real, 1)
-        if (this.notice < 0 && Math.abs(c.slip) < 0.06 && Math.abs(c.vx) < 3 && c.contacts === 4 && c.vs > 3)
+        if (
+          this.notice < 0 &&
+          u >= 1 &&
+          Math.abs(c.slip) < 0.06 &&
+          Math.abs(c.vx) < 3 &&
+          c.contacts === 4 &&
+          c.vs > 3
+        )
           this.notice = this.real
       }
-    } else if (u > -0.025) {
+    } else if (u > 0.19) {
       this.select('DRIFT_TRACKING', 0, 1, true)
-      this.progress = M.clamp(u / 0.86, 0, 1)
+      this.progress = M.clamp((u - 0.19) / 0.62, 0, 1)
       d.scale = 1 - 0.43 * M.smoothstep(u, 0.1, 0.37) * (1 - M.smoothstep(u, 0.54, 0.87))
     } else this.progress = this.phase(0)
   }

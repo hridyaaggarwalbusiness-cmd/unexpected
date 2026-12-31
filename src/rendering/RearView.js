@@ -1,3 +1,4 @@
+import { place } from '../world/Path.js'
 import * as T from 'three'
 
 // Use a small texture so the mirror can update independently of the chase
@@ -7,6 +8,7 @@ export class RearView {
   screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   target = new T.WebGLRenderTarget(352, 88)
   last = -1
+  targetPoint = new T.Vector3()
   constructor() {
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
@@ -39,17 +41,29 @@ export class RearView {
       (r.fps === 0 || r.fps > (d.rear ? 36 : 47)) &&
       r.viewport.x > 830 &&
       r.camera.aspect > 1.35
+    const p = d.pursuit
+    const pursuit = p.chasing && p.alert > 8 && !p.events.blocked && p.events.breach < 0
     d.rear =
-      available && d.active && d.time >= 3.5 && !d.won && !d.reason && !d.final && d.game.phase === 'driving'
+      available &&
+      ((d.active && d.time >= 3.5 && !d.won && !d.reason && !d.final) || pursuit) &&
+      d.game.phase === 'driving'
     if (!d.rear) this.last = -1
   }
   draw({ gl, scene, size }, d, c) {
     if (!d.rear) return
     const cam = this.camera
     const auto = gl.autoClear
-    if (this.last < 0 || d.clock - this.last > 0.12) {
-      cam.position.set(c.x, c.y + 3.4, -c.s + 3)
-      cam.lookAt(c.x, c.y + 6, -c.s + 93)
+    const p = d.pursuit
+    if (this.last < 0 || d.clock - this.last > (p.events.active ? 0.057 : 0.12)) {
+      if (p.active) {
+        const x = Math.sin(c.yaw),
+          z = Math.cos(c.yaw)
+        place(cam.position, c.x - 2.38 * x, c.y + 1.56, c.s - 2.38 * z)
+        cam.lookAt(place(this.targetPoint, c.x - 36 * x, c.y + 1.26, c.s - 36 * z))
+      } else {
+        cam.position.set(c.x, c.y + 3.4, -c.s + 3)
+        cam.lookAt(c.x, c.y + 6, -c.s + 93)
+      }
       const shadow = gl.shadowMap.autoUpdate
       gl.shadowMap.autoUpdate = false
       gl.setRenderTarget(this.target)

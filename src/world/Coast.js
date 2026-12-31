@@ -11,7 +11,7 @@ void main(){
 }`
 
 const skyFragment = `
-uniform sampler2D pano;
+uniform sampler2D pano,lateSky; uniform float coast;
 uniform vec3 sun;
 varying vec3 ray;
 void main(){
@@ -26,7 +26,11 @@ void main(){
   color+=vec3(1.0,0.42,0.127)*(0.42+pow(glow,9.)*0.12)*horizon;
   color+=vec3(1.,0.44,0.1)*(2.5*pow(glow,240.)+6.*pow(glow,1450.));
   color+=vec3(8.,6.,3.)*(1.-smoothstep(.019,.0205,distance(d,sun)));
-  gl_FragColor=vec4(color,1.);
+  vec3 clouds=texture2D(lateSky,vec2(fract(.44+atan(d.x,-d.z)/6.2831853),.5+asin(clamp(h,0.,1.))/3.14159265)).rgb;
+  vec3 air=mix(vec3(.59,.69,.75),vec3(.105,.244,.45),smoothstep(.02,.75,h));
+  vec3 natural=air*(.69+.78*pow(min(vec3(2.),clouds),vec3(.52)))+vec3(1.,.79,.45)*(.65*pow(glow,24.)+2.2*pow(glow,850.));
+  natural+=vec3(6.,5.,3.)*(1.-smoothstep(.012,.014,distance(d,sun)));
+  gl_FragColor=vec4(mix(color,natural,coast),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
@@ -109,38 +113,14 @@ function skyline(scene) {
       tower(setback, end + (end ? -1 : 1) * station, 39 + rand() ** 2 * (harbor ? 46 : 240), 19 + rand() * 39)
     }
   }
-  // One repeatable waterfront district. Repeat the transforms exactly
-  // across the floating-origin boundary so the physics odometer never resets.
-  for (const side of [-1, 1]) {
-    const first = blocks.length
-    for (let i = 0; i < 30; i++) {
-      const s = B.cityLoopStart + i * 44
-      tower(side * (39 + rand() * 16), -s, 74 + rand() * 94, 24 + rand() * 15)
-      for (let j = 0; j < 3; j++)
-        tower(side * (96 + rand() * 430), -s, 72 + rand() ** 2 * 184, 33 + rand() * 31)
-    }
-    const last = blocks.length
-    for (let k = -1; k < 3; k++) {
-      if (!k) continue
-      for (let n = first; n < last; n++) {
-        const item = blocks[n],
-          s = item.s + k * B.cityPeriod
-        if (s < B.length + 310 || s > B.cityEnd) continue
-        const mat = item.mat.clone()
-        mat.elements[14] = -s
-        blocks.push({ s, mat, color: item.color })
-      }
-    }
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const m = blocks[i].mat.elements
+    if (blocks[i].s > 3350 || (blocks[i].s > 3190 && m[12] < 0)) blocks.splice(i, 1)
   }
-  for (const { s, mat } of blocks)
-    if (s > 3380) {
-      const e = mat.elements
-      const x = Math.sign(e[12]) * Math.max(Math.abs(e[12]), 22 + Math.max(e[0], e[10]) * 0.72)
-      place(dummy.position, x, e[13], s)
-      mat.setPosition(dummy.position)
-    }
   blocks.sort((a, b) => a.s - b.s)
   const streamCity = (s, low) => {
+    mesh.visible = s < 4300
+    if (!mesh.visible) return
     mesh.material = low ? diffuse : facade
     const next = Math.floor(s / 80)
     if (next === cell) return
@@ -181,7 +161,7 @@ function skyline(scene) {
     indices = []
   for (const side of [-1, 1]) {
     for (let i = 0; i <= 360; i++) {
-      const z = 2400 - i * 22
+      const z = 2400 - i * 16
       const x = side * (1150 + 78 * Math.sin(i * 0.09))
       const h = 137 + 59 * Math.sin(0.088 * i) + 35 * Math.sin(i * 0.188) + rand() * 13
       const k = vertices.length / 3
@@ -205,7 +185,7 @@ function skyline(scene) {
   }
   return streamCity
 }
-export function makeCoast(scene, pano) {
+export function makeCoast(scene, pano, lateSky) {
   const sun = new T.Vector3(0.679, 0.162, -1).normalize()
   pano.mapping = T.EquirectangularReflectionMapping
   scene.environment = pano
@@ -217,7 +197,12 @@ export function makeCoast(scene, pano) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { pano: { value: pano }, sun: { value: sun } },
+      uniforms: {
+        coast: { value: 0 },
+        lateSky: { value: lateSky },
+        pano: { value: pano },
+        sun: { value: sun },
+      },
       vertexShader: skyVertex,
       fragmentShader: skyFragment,
     }),
@@ -232,7 +217,29 @@ export function makeCoast(scene, pano) {
   key.shadow.radius = 2.5
   Object.assign(key.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 175 })
   key.shadow.camera.updateProjectionMatrix()
-  scene.add(key, key.target, new T.HemisphereLight(0xffede8, 0x988494, 0.59))
+  const fill = new T.HemisphereLight(0xffede8, 0x988494, 0.59)
+  scene.add(key, key.target, fill)
+  const dusk = sun.clone(),
+    gold = new T.Vector3(-0.96, 0.44, -0.07).normalize()
+  const fogA = scene.fog.color.clone(),
+    fogB = new T.Color(0xa5b7c2)
+  const keyA = key.color.clone(),
+    keyB = new T.Color(0xffe5bd)
+  const bounceA = fill.color.clone(),
+    bounceB = new T.Color(0xd4e7ff)
+  const lighting = (s, tunnel) => {
+    const k = T.MathUtils.smoothstep(s, 3130, 3660)
+    sky.material.uniforms.coast.value = k
+    sun.lerpVectors(dusk, gold, k).normalize()
+    scene.fog.color.lerpColors(fogA, fogB, k)
+    scene.fog.density = 0.00115 + 0.00048 * k
+    fill.color.lerpColors(bounceA, bounceB, k)
+    fill.intensity = (0.59 + 0.33 * k) * (1 - 0.56 * tunnel)
+    key.color.lerpColors(keyA, keyB, k)
+    key.intensity = (3.35 - 0.94 * k) * (1 - 0.92 * tunnel)
+    scene.environmentIntensity = (0.53 + 0.25 * k) * (1 - 0.83 * tunnel)
+    key.position.copy(key.target.position).addScaledVector(sun, 84)
+  }
   const streamCity = skyline(scene)
   const water = new T.Mesh(
     new T.PlaneGeometry(8800, 8800),
@@ -306,5 +313,5 @@ export function makeCoast(scene, pano) {
   water.rotation.x = -Math.PI / 2
   water.position.z = -B.length / 2
   scene.add(water)
-  return { key, water, streamCity }
+  return { key, water, streamCity, lighting }
 }

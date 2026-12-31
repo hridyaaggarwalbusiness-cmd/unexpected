@@ -1,4 +1,5 @@
 import { MathUtils } from 'three'
+import { MOTORWAY, BORDER } from '../city/Network.js'
 import { entry } from '../config.js'
 // Coordinates in the vehicle controller are arc length s and lateral
 // displacement x. Integrate the easements once, sharing the same map
@@ -6,24 +7,35 @@ import { entry } from '../config.js'
 const { start, length, ease, degrees } = entry
 const end = start + length,
   k = MathUtils.degToRad(degrees) / (length - ease)
-export const curvature = (s) => k * MathUtils.clamp(Math.min(s - start, end - s) / ease, 0, 1)
+// Four eased headlands, straight tangents at both city grids.
+const period = (BORDER - MOTORWAY) / 4
+const wave = (s) => (MathUtils.clamp(s - MOTORWAY, 0, BORDER - MOTORWAY) * Math.PI) / period
+export const curvature = (s) =>
+  s >= MOTORWAY
+    ? ((0.31 * Math.PI) / period) * Math.sin(2 * wave(s)) * Math.sign(Math.sin(wave(s)))
+    : k * MathUtils.clamp(Math.min(s - start, end - s) / ease, 0, 1)
 export function heading(s) {
+  if (s >= MOTORWAY) {
+    const w = Math.sin(wave(s))
+    return k * (length - ease) + 0.31 * w * Math.abs(w)
+  }
   const t = MathUtils.clamp(s - start, 0, length)
   if (t < ease) return (k * t * t) / (2 * ease)
   if (t > length - ease) return k * (length - ease - (length - t) ** 2 / (2 * ease))
   return k * (t - ease * 0.5)
 }
-const X = new Float64Array(length + 1),
-  Z = new Float64Array(length + 1)
+const samples = BORDER - start
+const X = new Float64Array(samples + 1),
+  Z = new Float64Array(samples + 1)
 Z[0] = -start
-for (let i = 1; i <= length; i++) {
+for (let i = 1; i <= samples; i++) {
   const a = heading(start + i - 0.5)
   X[i] = X[i - 1] - Math.sin(a)
   Z[i] = Z[i - 1] - Math.cos(a)
 }
 export function place(out, x, y, s) {
   if (s <= start) return out.set(x, y, -s)
-  const i = Math.min(length, Math.floor(s - start)),
+  const i = Math.min(samples, Math.floor(s - start)),
     f = s - start - i
   const a = heading(s),
     mid = heading(start + i + f * 0.5)

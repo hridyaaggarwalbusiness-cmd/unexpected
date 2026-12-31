@@ -30,3 +30,31 @@ Barlow and Barlow Condensed, The Barlow Project Authors, SIL Open Font License 1
 Distributed locally using Fontsource. Full font licences are in public/licenses.
 Three.js, three.js authors, MIT licence. See public/licenses/Three.txt.
 Vite, Evan You and contributors, MIT licence. Used at build time.
+
+Port Azure and Bellavista
+-------------------------
+The vehicle bodies, helicopter, wheels, palm fronds and rock mesh are original.
+Regenerate public/models/coast.glb with blender/make_coast.py. The facades,
+planting, props, route map, emergency effects and Web Audio synthesis are
+original. Dispatch dialogue in public/audio/*.mp3 was generated with OpenAI
+Sound for this game and edited with FFmpeg (band limitation, compression and
+soft clipping). No footage, audio or 3D models from STRADA are distributed.
+
+Additional Poly Haven assets, CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Kloppenheim 06 (Pure Sky), Greg Zaal and Jarod Guest
+https://polyhaven.com/a/kloppenheim_06_puresky
+public/environment/coast.hdr
+
+Rock Face 03, Dario Barresi and Rico Cilliers
+https://polyhaven.com/a/rock_face_03
+public/textures/rock.jpg and rock_face_03_nor_gl.jpg
+
+Concrete Wall 007, Charlotte Baglioni, Dario Barresi and Rico Cilliers
+https://polyhaven.com/a/concrete_wall_007
+public/textures/concrete.jpg
+
+Asphalt Track, Dimitrios Savva
+https://polyhaven.com/a/asphalt_track
+public/textures/asphalt_track_nor_gl.jpg and asphalt_track_rough.jpg

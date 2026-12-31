@@ -1,3 +1,4 @@
+import { Pursuit } from '../city/Pursuit.js'
 import { bridge as B, disaster as D } from '../config.js'
 import { MathUtils } from 'three'
 import { Cinema } from '../gameplay/Cinema.js'
@@ -14,6 +15,7 @@ export class Director {
     this.cinema = new Cinema(this)
     this.crossing = new Crossing(this)
     this.seed = seed % 8
+    this.pursuit = new Pursuit(this)
     this.reset(false)
   }
   reset(retry, newSeed = false) {
@@ -42,6 +44,8 @@ export class Director {
       impactSpeed: 0,
       eta: Infinity,
     })
+    if (newSeed) this.pursuit.seed = (this.pursuit.seed + 1) % 8
+    this.pursuit.reset()
     this.cinema.reset()
     this.crossing.reset()
     this.structure.reset(this.seed)
@@ -89,6 +93,13 @@ export class Director {
   tick(dt) {
     const { car: c, road } = this.game
     this.clock += dt
+    if (this.pursuit.active) {
+      this.coast += dt
+      this.time += dt
+      this.cinema.real += dt
+      this.pursuit.update(dt, c)
+      return
+    }
     const joint = Math.floor((c.s + 1.39) / B.segmentLength)
     if (this.joint !== undefined && this.joint !== joint && c.contacts >= 2 && Math.abs(c.speed) > 6)
       this.emit('joint', c.x, c.y, joint * B.segmentLength, Math.min(1, Math.abs(c.speed) / 73))
@@ -132,6 +143,11 @@ export class Director {
         this.remainingTime = Math.max(0, D.emergencyDuration - Math.max(0, t - 1))
     }
     this.traffic.tick(this, c, road, dt)
+    if (this.won && this.state === 'SAFE_DRIVE' && c.s >= B.cityEnd) {
+      c.city = true
+      this.cinema.notice = this.cinema.real
+      this.pursuit.begin()
+    }
     if (!this.active || this.won || this.reason) return
     if (this.distanceToCollapse < 1) this.crossing.fail('Collapse overtook you')
     else if (this.remainingTime <= 0) this.crossing.fail('Escape time expired')

@@ -1,0 +1,685 @@
+import * as T from 'three'
+import { Pool } from '../disaster/Pool.js'
+import { place, heading } from '../world/Path.js'
+import { roads, nodes, random, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
+import { masonry as concreteFinish, facade, wind, leaves, lettering } from './Materials.js'
+
+const pi = Math.PI
+const sand = 0xd1c8b6,
+  ivory = 0xeae5d9,
+  slate = 0x42484b,
+  zinc = 0x83898a
+const finishes = [0xe6d7bf, 0xc69774, 0xe2bc95, 0xc6c7be, 0xeedfc6, 0xb6c1c1, 0xd4b9a6]
+const green = [0x657633, 0x97a455, 0x445b32, 0x93a772, 0x537341]
+const paint = [0xaeccdf, 0xebeadf, 0x815340, 0x496073, 0x888781, 0x415854]
+const cube = new T.BoxGeometry(),
+  panel = new T.PlaneGeometry(),
+  rod = new T.CylinderGeometry(1, 1, 1, 7)
+const color = new T.Color(),
+  obj = new T.Object3D()
+
+// Keep immutable transforms in 128 m cells. Only the visible prefix of
+// each instance buffer is refreshed, on crossing a 20 m threshold.
+class Stream {
+  angles = new T.Euler()
+  cells = new Map()
+  pools = []
+  constructor(parent, road) {
+    this.parent = parent
+    this.road = road
+  }
+  batch(shape, material, budget, shadow = true, detail = true) {
+    const pool = new Pool(this.parent, shape, material, budget, detail)
+    pool.castShadow = pool.receiveShadow = shadow
+    this.pools.push(pool)
+    return pool
+  }
+  put(pool, x, s, h, w, y, d, tint, range = 210, angle = 0, rx = 0, rz = 0, absolute = false) {
+    const ix = Math.floor(x / 128),
+      is = Math.floor(s / 128),
+      key = is * 100 + ix
+    let cell = this.cells.get(key)
+    if (!cell) this.cells.set(key, (cell = []))
+    place(obj.position, x, h + (absolute ? 0 : this.road.elevation(s)), s)
+    obj.rotation.set(rx, heading(s) + angle, rz, 'YXZ')
+    obj.scale.set(w, y, d)
+    obj.updateMatrix()
+    const matrix = new Float32Array(19)
+    obj.matrix.toArray(matrix)
+    color.set(tint).toArray(matrix, 16)
+    cell.push({ pool, x, s, range, matrix })
+  }
+  update(c, low, camera) {
+    const a = heading(c.s) - this.angles.setFromQuaternion(camera.quaternion, 'YXZ').y
+    const dir = Math.round(a * 6)
+    const sin = Math.sin(a),
+      cos = Math.cos(a)
+    const key = Math.round(c.s / 20) * 128 + Math.round(c.x / 20)
+    if (key === this.key && low === this.low && this.dir === dir) return
+    this.dir = dir
+    this.key = key
+    this.low = low
+    for (const p of this.pools) p.count = 0
+    const ix = Math.floor(c.x / 128),
+      is = Math.floor(c.s / 128)
+    for (let i = is - 7; i <= is + 7; i++)
+      for (let j = ix - 7; j <= ix + 7; j++) {
+        const cell = this.cells.get(i * 100 + j)
+        if (!cell) continue
+        for (const { pool, x, s, range, matrix: m } of cell) {
+          const r = low && range < 500 ? 0.74 * range : range
+          const ds = s - c.s,
+            dx = x - c.x,
+            dist = ds * ds + dx * dx
+          if (dist > r * r) continue
+          const z = ds * cos + dx * sin
+          if (dist > 74 ** 2 && (z < -36 || Math.abs(dx * cos - ds * sin) > z * 1.91 + 58)) continue
+          const p = dist > (low ? 58 : 93) ** 2 && pool.far ? pool.far : pool
+          if (p.count >= p.instanceMatrix.count) continue
+          const a = p.instanceMatrix.array,
+            b = p.instanceColor.array,
+            n = p.count++
+          for (let k = 0; k < 16; k++) a[n * 16 + k] = m[k]
+          b[3 * n] = m[16]
+          b[3 * n + 1] = m[17]
+          b[3 * n + 2] = m[18]
+        }
+      }
+    for (const p of this.pools) p.flush()
+  }
+}
+
+export function scenery(scene, road, kit) {
+  const group = new T.Group()
+  scene.add(group)
+  const stream = new Stream(group, road),
+    batch = stream.batch.bind(stream),
+    put = stream.put.bind(stream)
+  const rng = random(690),
+    pick = (a) => a[Math.floor(rng() * a.length)]
+  const masonry = concreteFinish(kit.concrete, kit.light),
+    clock = { value: 0 }
+  const structure = batch(cube, masonry, 8300),
+    detail = batch(cube, masonry, 8500, false)
+  const blocks = batch(cube, facade(), 1250, true, false)
+  const trunk = batch(rod, masonry, 1460)
+  const glow = batch(cube, new T.MeshBasicMaterial(), 1800, false, false)
+  const leaf = batch(panel, leaves(clock), 2900)
+  const stone = batch(
+    kit.model.stone,
+    new T.MeshStandardMaterial({ map: kit.rock, normalMap: kit.rockNormal, roughness: 0.94 }),
+    880,
+    true,
+    false,
+  )
+  const palmMat = wind(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), clock)
+  const palms = [0, 1].map((i) => batch(kit.model['palm' + i], palmMat, 95, true, false))
+  palms.forEach((pool, i) => {
+    pool.far = batch(kit.model['far' + i], palmMat, 165, false, false)
+  })
+  for (const pool of [structure, blocks, trunk, leaf, stone]) {
+    pool.far = batch(pool.geometry, pool.material, pool.instanceMatrix.count, false, pool.layers.mask === 2)
+  }
+  const parked = batch(
+    kit.model.hatch,
+    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+    90,
+  )
+  const signs = new Map()
+  function sign(text, x, s, h, w, height, angle = 0, bg, ink, square = false) {
+    if (!signs.has(text)) signs.set(text, batch(panel, lettering(text, bg, ink, square), 80, false, false))
+    put(signs.get(text), x, s, h, w, height, 1, 0xffffff, 410, angle)
+  }
+  function bush(x, s, h, w, y = w, tint = 0x9fa475, range = 150) {
+    const a = rng() * pi
+    for (let j = 0; j < 2; j++)
+      put(leaf, x, s, h + y * 0.42, w, y, 1, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
+  }
+  function tree(x, s, h, scale, palm = false) {
+    if (palm) {
+      put(pick(palms), x, s, h, scale, scale, scale, pick([0xdfdeb0, 0xffffff, 0xfff7cb]), 275, 6 * rng())
+      return
+    }
+    const t = scale * (4 + rng() * 3)
+    put(trunk, x, s, h + t * 0.43, 0.18 * scale, t * 0.86, 0.18 * scale, 0x564635, 240, 0, 0.05)
+    for (const sign of [-1, 1])
+      put(
+        trunk,
+        x + 0.51 * scale * sign,
+        s,
+        h + t * 0.69,
+        0.085 * scale,
+        t * 0.43,
+        0.085 * scale,
+        0x645241,
+        110,
+        0,
+        0.25,
+        -sign * 0.51,
+      )
+    const tint = pick([0x72805a, 0xa5a16d, 0x86957a, 0xb6a167, 0xa1b176])
+    for (let j = 0; j < 4; j++) {
+      const a = j * 2.4,
+        r = (j === 0 ? 0 : 1.9) * scale
+      const w = (4.3 + rng() * 2.5) * scale
+      bush(
+        x + r * Math.sin(a),
+        s + r * Math.cos(a),
+        h + t * (j ? 0.57 : 0.86),
+        w,
+        w * 0.85,
+        tint,
+        j ? 156 : 282,
+      )
+    }
+  }
+  function lamp(x, s, angle) {
+    put(trunk, x, s, 4, 0.066, 8, 0.066, slate, 285)
+    put(trunk, x, s, 0.58, 0.14, 1.16, 0.14, slate, 142)
+    put(structure, x, s, 7.98, 2.95, 0.092, 0.095, slate, 275, angle)
+    put(glow, x, s, 7.91, 2.72, 0.058, 0.17, 0xffebbd, 250, angle)
+    put(detail, x, s, 5.45, 0.39, 0.28, 0.56, 0xaba99e, 130, angle, 0.34)
+    put(detail, x, s - 0.24, 5.37, 0.31, 0.19, 0.16, 0x242628, 110, angle)
+  }
+  function ridge(x, s, scale, height) {
+    put(
+      stone,
+      s < MOTORWAY ? x : Math.sign(x) * Math.max(Math.abs(x), 14 + 1.27 * scale),
+      s,
+      -0.95,
+      scale,
+      height,
+      scale * 1.29,
+      pick([0xabafa0, 0xcabeb4, 0xa18e76, 0xc8c4af]),
+      560,
+      rng() * 0.34,
+      0.045,
+      0.022,
+    )
+  }
+  function house(at, a, width, h, villa, modern) {
+    const floors = Math.max(2, Math.floor(h / 3.43))
+    const height = floors * 3.43,
+      depth = villa ? 14 : 18 + rng() * 5
+    const base = pick(modern ? [0xabc0c7, 0xd8dce0, 0x8ba4b1] : finishes)
+    const trim = pick([ivory, sand, 0xa4a09b])
+    const wall = depth / 2 + 4.3
+    at(blocks, wall, height * 0.5 - 0.2, width, height, depth, base, 738)
+    at(structure, wall, height - 0.1, width + 0.6, 0.44, depth + 0.58, trim, 365)
+    at(structure, wall, height + 0.97, width * 0.39, 2.17, depth * 0.6, modern ? 0x617986 : zinc, 425)
+    if (villa) {
+      for (const side of [-1, 1])
+        at(
+          structure,
+          wall + side * depth * 0.25,
+          height + 0.97,
+          width + 0.71,
+          0.36,
+          depth * 0.55,
+          0xa4654d,
+          365,
+          side * 0.28,
+        )
+      at(structure, 1, 0.81, width * 0.7, 1.56, 0.3, base, 135)
+      at(detail, 1.45, 1.45, width * 0.6, 0.68, 0.7, 0x505e33, 140)
+    } else {
+      const glass = 0x253942
+      at(structure, 4.15, 1.66, width - 0.8, 3.2, 0.49, glass, 230)
+      for (let i = -width / 2 + 1; i < width / 2; i += 3.4)
+        at(detail, 3.79, 1.61, 0.13, 3.3, 0.21, zinc, 112, 0, i)
+      const awning = pick([0xa34930, 0x245459, 0x776149, 0xd2aa73])
+      at(structure, 3.1, 3.31, width - 0.9, 0.27, 2.45, awning, 212, -0.18)
+      at(detail, 1.96, 2.98, width - 0.9, 0.39, 0.09, awning, 155)
+      const [x, s] = at(null, 3.51)
+      sign(
+        pick(modern ? ['AMALFI', 'MARÉ', 'PORTO'] : ['ALBA', 'LIDO  21', 'SOLANA', 'CAFFÈ']),
+        x,
+        s,
+        2.42,
+        5.1,
+        1.04,
+        a,
+        '#1f3033',
+      )
+      if (rng() < 0.48) {
+        for (const b of [-3, 3]) {
+          at(detail, 1.57, 0.91, 1.2, 0.09, 1.14, 0xaf946b, 95, 0, b)
+          at(detail, 1.57, 0.42, 0.11, 0.91, 0.11, zinc, 95, 0, b)
+          for (const side of [-1, 1])
+            at(detail, 1.57, 0.44, 0.41, 0.82, 0.51, 0x78533f, 95, 0, b + 0.95 * side)
+        }
+      }
+    }
+    const side = rng() < 0.5 ? -1 : 1
+    const w = width * (modern ? 0.91 : 0.56)
+    for (let i = 1; i < floors; i++) {
+      const b = modern ? 0 : side * width * 0.18 * (i % 3 === 0 ? -1 : 1)
+      const y = i * 3.43
+      at(structure, 3.65, y, w, 0.21, 1.86, trim, 255, 0, b)
+      at(detail, 2.79, y + 0.55, w, 0.83, 0.075, modern ? 0x59808b : 0x687578, 141, 0, b)
+      at(detail, 2.74, y + 1.04, w, 0.081, 0.11, ivory, 155, 0, b)
+      for (const t of [-0.48, 0, 0.48]) at(detail, 2.71, y + 0.56, 0.067, 0.99, 0.1, slate, 109, 0, b + w * t)
+      if (i % 3 === 1)
+        at(detail, 4, y + 1.65, 0.86, 0.57, 0.62, 0xbcb8ad, 126, 0, side * (width * 0.5 - 0.75))
+    }
+    at(detail, 4, height * 0.48, 0.13, height, 0.19, zinc, 115, 0, width * 0.5 - 0.48)
+    for (const t of [-1, 1])
+      at(structure, 4, height * 0.49, 0.43, height, 0.7, trim, 290, 0, t * (width * 0.5 - 0.2))
+  }
+  function town(e) {
+    const { a, b, dx, ds, length, width } = e
+    const second = a.s >= BORDER
+    for (const side of [-1, 1]) {
+      const coast =
+        side < 0 &&
+        ds &&
+        ((a.x === 0 && (a.s < 4110 || (a.s >= 4610 && a.s < 8230) || (a.s >= 8230 && a.s < 8390))) || a.x < 0)
+      const villa = !second && (a.x >= 257 || (a.x === 172 && side > 0 && ds))
+      const angle = Math.atan2(-side * ds, -side * dx)
+      const origin = a.s === START ? 0 : a.radius
+      const end = length - b.radius
+      const point = (t, r) => [a.x + dx * t + ds * side * r, a.s + ds * t - dx * side * r]
+      for (let j = origin; j < end; j += 5) {
+        const span = Math.min(5, end - j),
+          t = j + span / 2
+        const [x, s] = point(t, width + 1.48)
+        const pitch = ds ? Math.atan((road.elevation(s + span / 2) - road.elevation(s - span / 2)) / span) : 0
+        put(
+          structure,
+          x,
+          s,
+          -0.18,
+          2.96,
+          0.65,
+          span + 0.01,
+          second ? 0xa6b6b4 : 0xbab5a9,
+          340,
+          dx ? -pi / 2 : 0,
+          pitch,
+        )
+        const [cx, cs] = point(t, width + 0.12)
+        put(detail, cx, cs, 0.14, 0.24, 0.12, span - 0.032, ivory, 175, dx ? -pi / 2 : 0, pitch)
+        if (coast) {
+          if (rng() < 0.82) bush(x - 2.54, s, 0.09, 4.8, 0.78 + rng() * 0.75, 0xa4ad64)
+          const [xx, ss] = point(t, width + 5)
+          put(structure, xx, ss, -1.81, 4.2, 3.82, span + 0.04, 0xc8bca6, 580, 0, pitch)
+          put(structure, xx - 2, ss, 0.38, 0.35, 0.81, span + 0.04, 0xc7c1b3, 350)
+          put(detail, xx - 2, ss, 0.981, 0.092, 0.08, span + 0.04, slate, 180)
+          if (j % 15 === origin % 15) ridge(xx - 6, ss, 4, 1.6)
+        } else {
+          const [xx, ss] = point(t, width + 19.3)
+          put(structure, xx, ss, -1.26, 32.8, 2.39, span + 0.18, 0x646348, 400, dx ? -pi / 2 : 0, pitch)
+        }
+      }
+      for (let t = origin + 7; t < end - 3; t += 13 + rng() * 9) {
+        const [x, s] = point(t, width + 1.52)
+        tree(x, s, 0.16, 0.78 + rng() * 0.62, coast || (!villa && !second && rng() < 0.53))
+        if (rng() < 0.84) bush(x, s, 0.1, 2.8, 0.99, pick(green))
+        if (rng() < 0.35) lamp(...point(t + 4, width + 0.68), dx ? -pi / 2 : 0)
+        if (!coast && rng() < 0.29) {
+          const [px, ps] = point(t + 3, width + 4.52)
+          put(parked, px, ps, 0.1, 1, 1, 1, pick(paint), 145, dx ? -pi / 2 : 0)
+          for (const f of [-1, 1])
+            for (const d of [-1, 1]) {
+              const [xx, ss] = point(t + 3 + f * 1.18, width + 4.52 + d * 0.88)
+              put(detail, xx, ss, 0.38, 0.24, 0.62, 0.62, 0x202224, 112, dx ? -pi / 2 : 0)
+            }
+        }
+      }
+      if (!coast && !villa && length > 156) {
+        const t = origin + 40 + rng() * (length - 90)
+        const [sx, ss] = point(t, width + 2.41)
+        const angle = dx ? -pi / 2 : 0
+        put(structure, sx, ss, 2.89, 2.06, 0.19, 5.48, slate, 171, angle)
+        put(detail, sx, ss, 0.64, 0.62, 0.13, 3.63, 0x82654c, 129, angle)
+        for (const end of [-2.46, 2.46])
+          put(detail, sx + dx * end, ss + ds * end, 1.52, 0.09, 2.77, 0.13, slate, 147, angle)
+        for (let i = 0; i < 3; i++) {
+          const [x, s] = point(t + i * 1.08 - 1, width + 1.57)
+          const h = 1.47 + rng() * 0.25
+          const fabric = pick([0x29363d, 0x947b6b, 0xbcb5b1, 0x47575e, 0xb97056])
+          put(trunk, x, s, h + 0.15, 0.115, 0.25, 0.115, pick([0x80553d, 0xc78763, 0xbb8e75]), 92)
+          put(trunk, x, s, h * 0.82, 0.21, h * 0.39, 0.21, fabric, 95)
+          for (const leg of [-1, 1]) {
+            put(trunk, x + 0.091 * leg, s, 0.57, 0.079, 0.87, 0.079, 0x34393e, 86)
+            put(trunk, x + 0.215 * leg, s, h * 0.8, 0.057, 0.61, 0.057, fabric, 86, 0.23)
+          }
+        }
+      }
+      if (coast) {
+        for (let t = origin + 24; t < end - 15; t += 46 + rng() * 32) {
+          const [x, s] = point(t, width + 24)
+          put(structure, x, s, -3.1, 36, 0.58, 2.7, 0x846d54, 358)
+          for (let b = 0; b < 3; b++) {
+            const xx = x - b * 7,
+              ss = s + 10.4
+            put(structure, xx, ss, -2.98, 4.3, 1.58, 12.3, ivory, 435)
+            put(structure, xx, ss, -1.97, 3.45, 1.15, 6.3, 0x445457, 355)
+            put(structure, xx, ss, -1.3, 3.6, 0.23, 7, ivory, 353)
+            put(trunk, xx, ss, 4, 0.072, 14 + rng() * 5, 0.072, ivory, 359)
+            put(structure, xx, ss, -1.04, 3.7, 0.44, 6.11, ivory, 342)
+            put(structure, xx, ss, -0.38, 3.28, 0.98, 4.11, 0x546c7b, 314)
+            put(structure, xx, ss, 0.13, 3.55, 0.19, 4.87, ivory, 294)
+          }
+        }
+        continue
+      }
+      for (let t = origin + 16; t < end - 21;) {
+        const widthHouse = Math.min(end - t - 3, 16 + rng() * 15)
+        const center = t + widthHouse / 2
+        const at = (pool, z, y, w, h, d, c, range, rx = 0, off = 0) => {
+          const [x, s] = point(center + off * side, width + 3.2 + z)
+          if (!pool) return [x, s]
+          const terrain = road.elevation(a.s + center * ds) - road.elevation(s)
+          put(pool, x, s, y + terrain, w, h, d, c, range, angle, rx)
+        }
+        const height = villa ? 8 + rng() * 5 : second ? 19 + rng() ** 2 * 67 : 12 + rng() ** 2 * 31
+        house(at, angle, widthHouse, height, villa, second || a.x === 172)
+        t += widthHouse + 3 + rng() * 6
+      }
+    }
+  }
+  for (const e of roads) if (!e.highway) town(e)
+  for (const n of nodes) {
+    // Close off missing approaches at the edges of the two street grids.
+    if (n.s > START && (n.s <= MOTORWAY || n.s > BORDER)) {
+      for (const [dx, ds] of [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+      ]) {
+        if (n.lanes.some((l) => l.dx === dx && l.ds === ds)) continue
+        const x = n.x + dx * (n.radius + 0.32),
+          s = n.s + ds * (n.radius + 0.32)
+        put(structure, x, s, 0.39, 2 * n.radius + 0.66, 0.84, 0.58, zinc, 255, dx ? pi / 2 : 0)
+        put(detail, x, s, 0.84, 2 * n.radius + 0.69, 0.088, 0.63, sand, 148, dx ? pi / 2 : 0)
+      }
+    }
+    if (n.lanes.length < 3) continue
+    for (const l of n.lanes) {
+      const x = n.x + l.dx * (n.radius + 4),
+        s = n.s + l.ds * (n.radius + 4)
+      for (let j = -l.road.width + 1; j < l.road.width; j += 1.2)
+        put(detail, x + l.ds * j, s - l.dx * j, 0.027, 0.56, 0.023, 2.68, 0xded9c6, 165, l.dx ? pi / 2 : 0)
+      const px = x - l.ds * (l.road.width + 0.62),
+        ps = s + l.dx * (l.road.width + 0.62)
+      put(trunk, px, ps, 2.44, 0.083, 4.88, 0.083, slate, 198)
+      put(structure, px, ps, 4.32, 0.52, 1.3, 0.42, 0x222725, 190, l.yaw)
+    }
+  }
+  for (const side of [-1, 1])
+    for (let s = 3365; s < START; s += 14 + rng() * 6) {
+      tree(side * 13.5, s, 0, 1.13, true)
+      put(structure, side * 18, s, -1.96, 14, 3.8, 22, sand, 320)
+      if (side > 0) put(blocks, 31, s, 10, 16, 30 + rng() * 15, 16, ivory, 480)
+    }
+  // Sails and hulls sit at sea level, independent of the viaduct grade.
+  const sailGeo = new T.BufferGeometry()
+  sailGeo.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0.12, 0, 1, 0], 3))
+  sailGeo.computeVertexNormals()
+  const sails = batch(sailGeo, new T.MeshLambertMaterial({ side: T.DoubleSide }), 48, false)
+  for (let s = 5020; s < 7840; s += 138 + rng() * 225) {
+    const x = -92 - 125 * rng(),
+      a = 2 * rng() - 0.3
+    put(sails, x, s, 62.46, 5.7, 13, 1, ivory, 725, a, 0, 0, true)
+    put(sails, x, s, 62.43, 4.9, 10, 1, sand, 725, a + pi, 0, 0, true)
+    put(trunk, x, s, 67.82, 0.08, 14, 0.08, slate, 688, 0, 0, 0, true)
+    put(structure, x, s, 61.03, 10, 1.4, 2.46, ivory, 685, a, 0, 0, true)
+  }
+  highway()
+  const land = landscape(group, road, kit)
+  function highway() {
+    for (let s = MOTORWAY + 10; s < BORDER - 9; s += 5) {
+      const inside = s >= TUNNEL && s < PORTAL
+      const pitch = Math.atan((road.elevation(s + 2.5) - road.elevation(s - 2.5)) / 5)
+      for (const side of [-1, 1]) {
+        put(structure, 10.3 * side, s, -0.52, 2.3, 1.21, 5.32, zinc, 423, 0, pitch)
+        put(detail, 9.7 * side, s, 0.135, 0.27, 0.3, 5.12, sand, 220, 0, pitch)
+        if (inside) {
+          put(structure, side * 10.68, s, 3.88, 1.1, 8.4, 5.2, 0x65656a, 418, 0, pitch)
+          put(detail, side * 10.04, s, 2.3, 0.24, 4.81, 4.87, 0x9da5a3, 175, 0, pitch)
+          put(structure, side * 9.9, s, 1.11, 0.17, 0.42, 5.15, 0xbd9b5a, 273, 0, pitch)
+          put(structure, side * 9.09, s, 6.72, 0.71, 3.78, 5.26, 0x525359, 308, 0, pitch, side * 0.75)
+          put(glow, side * 5.54, s, 7.63, 0.35, 0.15, 2.82, 0xffe4b3, 405, 0, pitch)
+          put(glow, side * 9.72, s, 0.66, 0.09, 0.23, 0.18, 0xffba57, 210)
+        } else {
+          put(structure, side * 9.97, s, 0.74, 0.17, 0.36, 5.28, 0x99a1a4, 335, 0, pitch)
+          put(detail, side * 9.97, s, 0.87, 0.22, 0.051, 5.15, 0xdad5bd, 177, 0, pitch)
+          put(structure, side * 10.06, s, 0.47, 0.19, 0.96, 0.18, slate, 223)
+          put(glow, side * 9.86, s, 0.79, 0.18, 0.12, 0.14, 0xffb554, 199)
+        }
+      }
+      if (inside) {
+        put(structure, 0, s, 8.45, 23, 1.51, 5.4, 0x45464b, 442, 0, pitch)
+        if (s % 50 === 0) sign('SOS', 9.76, s, 2.48, 1.47, 0.84, -1.42, '#b4541c')
+        continue
+      }
+      if (s < 5240) {
+        put(structure, 0, s, -1.05, 22, 1.8, 5.31, 0x817c74, 522, 0, pitch)
+        if (s % 30 === 0) put(structure, 0, s, -6, 8, 11, 3, 0x696866, 460)
+        if (s % 35 === 0) lamp(-10.3, s, 0)
+        if (s % 20 === 0) put(blocks, 52 + rng() * 46, s, 9, 25, 27 + rng() * 38, 22, 0x9aa6ab, 632)
+        continue
+      }
+      if (s < 7710) {
+        if (s % 15 === 0) ridge(38 + rng() * 12, s, 24 + rng() * 8, 21 + rng() * 47)
+        if (s % 10 === 0) ridge(20 + rng() * 5, s, 9 + rng() * 2, 5 + rng() * 15)
+        if (s % 10 === 0) tree(13 + rng() * 3.1, s, 0, 0.89 + rng() * 0.75)
+        if (rng() < 0.22) tree(-13.1, s, -1, 0.65 + rng() * 0.75)
+        put(structure, 14.4, s, -0.75, 8.3, 1.56, 5.8, 0x636044, 375, 0, pitch)
+        put(structure, -12.9, s, -1.25, 4.6, 2.36, 5.8, 0x6c6c43, 325, 0, pitch)
+        for (let i = 0; i < 5; i++) {
+          const side = i === 0 ? -1 : 1
+          bush(
+            side * (11.22 + rng() * 2.8),
+            s + rng() * 4,
+            -0.19,
+            2.2 + rng() * 3,
+            0.81 + rng() * 2.2,
+            pick([0xa3ac57, 0x728941, 0x9d9942, 0x749352]),
+            142,
+          )
+        }
+        if (s % 20 === 0) {
+          put(detail, 10.57, s, 0.71, 0.21, 1.42, 0.18, ivory, 180)
+          put(detail, 10.57, s, 1.16, 0.23, 0.39, 0.21, 0x222625, 180)
+          put(glow, 10.57, s - 0.12, 1.16, 0.116, 0.29, 0.029, 0xf34917, 168)
+        }
+        if (s % 40 === 0) {
+          put(trunk, -10.86, s, 1.54, 0.071, 3.08, 0.071, zinc, 260)
+          sign(
+            heading(s + 50) > heading(s) ? '‹' : '›',
+            -10.86,
+            s,
+            2.54,
+            1.2,
+            1.51,
+            0,
+            '#202325',
+            '#ffcc38',
+            true,
+          )
+        }
+      } else if (s % 15 === 0) {
+        tree(-12, s, 0, 1.2, true)
+        tree(12, s, 0, 1.24, true)
+        put(blocks, 44 + rng() * 35, s, 10, 23, 34 + rng() * 80, 18, 0x93acb7, 622)
+      }
+    }
+    for (const s of [TUNNEL, PORTAL]) {
+      put(structure, 0, s, 10.92, 33, 6.13, 5, 0x99988b, 470)
+      for (const side of [-1, 1]) {
+        put(structure, side * 13.27, s, 4, 6.18, 8.34, 5, 0x9c9c91, 470)
+        for (let j = 0; j < 9; j++)
+          ridge(side * (29 + rng() * 14), s + j * (s === TUNNEL ? 7 : -7), 18, 26 + rng() * 23)
+      }
+      sign('CAPE TUNNEL  |  400 m', 0, s - 2.56, 9.72, 8.36, 2.74, 0)
+    }
+    for (const s of [5070, 5210]) {
+      put(structure, 0, s, 8, 155, 1.58, 13, 0xb0a99b, 560, 0.22)
+      put(structure, 0, s - 5.76, 9.13, 155, 0.87, 0.84, zinc, 508, 0.22)
+      for (const sign of [-1, 1]) put(structure, sign * 15.64, s + sign * 3, 1, 3, 14.76, 6, zinc, 430, 0.22)
+    }
+    for (const s of [4515, 4820, 5180, 7590, BORDER]) {
+      const welcome = s === BORDER
+      for (const side of [-1, 1]) put(structure, side * 9.56, s, 4, 0.33, 8, 0.41, slate, 410)
+      put(structure, 0, s, 7.52, 19.4, 0.74, 0.5, zinc, 425)
+      sign(
+        welcome
+          ? 'WELCOME TO|BELLAVISTA'
+          : s < 4900
+            ? 'M 8    ↑   Bellavista|COAST HIGHWAY'
+            : 'Bellavista    ↑|CITY CENTRE',
+        0,
+        s - 0.4,
+        7.45,
+        11.65,
+        3.12,
+        0,
+        welcome ? '#324962' : '#12584e',
+      )
+    }
+    for (const s of [5010, 5300, 7100]) {
+      for (let i = 0; i < 29; i++) {
+        const t = i / 28
+        put(structure, 10.4 + 31 * t * t, s - 5 * i, -0.63, 9, 1.21, 5.91, 0x6b6b65, 340, -0.4 * t)
+      }
+    }
+  }
+  return (car, low, t, camera) => {
+    group.visible = car.s > 2630
+    clock.value = t
+    if (group.visible) stream.update(car, low, camera)
+    land.visible = car.s > 2700
+  }
+}
+
+// Layered coastal ridgelines in the same curved coordinate frame as the
+// highway. Fog separates the near forest from the pale summit line.
+function landscape(parent, road, kit) {
+  const rng = random(3392)
+  const group = new T.Group(),
+    v = new T.Vector3()
+  parent.add(group)
+  function ribbon(rows, at, material) {
+    const vertices = [],
+      colors = [],
+      uv = [],
+      indices = []
+    for (let i = 0; i <= 650; i++) {
+      const s = 3380 + i * 10
+      for (let j = 0; j < rows; j++) {
+        const [x, y, tint] = at(i, j, s)
+        const n = vertices.length / 3
+        place(v, x, y, s)
+        vertices.push(v.x, v.y, v.z)
+        uv.push(s / 94 + x * 0.003, (y + 0.16 * x) / 131)
+        color.set(tint)
+        colors.push(color.r, color.g, color.b)
+        if (i && j) indices.push(n - rows - 1, n - rows, n, n - rows - 1, n, n - 1)
+      }
+    }
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    geo.setIndex(indices)
+    geo.computeVertexNormals()
+    material.side = T.DoubleSide
+    const mesh = new T.Mesh(geo, material)
+    mesh.layers.set(1)
+    group.add(mesh)
+  }
+  // Sample two scales of the same rock scan along the contour of each
+  // ridge. The height tint and low bands of mist keep the layers distinct.
+  const mountain = new T.MeshLambertMaterial({ vertexColors: true, map: kit.rock })
+  mountain.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      float large=texture2D(map,vMapUv*.37).r;
+      float detail=texture2D(map,vMapUv*vec2(1.7,.91)).r;
+      float rock=clamp(.27+1.74*large+2.86*detail,.28,2.6);
+      diffuseColor.rgb*=rock;`,
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `
+      float ridgeCloud=altitude-90.+9.*sin(vMapUv.x*2.28)+18.*(large-detail);
+      float seaMist=(1.-smoothstep(2.,39.,abs(ridgeCloud)))*(.42+.38*large+.3*detail);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.68,.74,.77),seaMist*.23);
+      float mountainFog=1.-exp(-.57*fogDensity*fogDensity*vFogDepth*vFogDepth);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,mountainFog);`,
+    )
+    // Lambert only supplies a view position for specific material variants.
+    shader.vertexShader =
+      'varying float altitude;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n altitude=position.y;')
+    shader.fragmentShader = 'varying float altitude;\n' + shader.fragmentShader
+  }
+  for (const side of [-1, 1])
+    for (let layer = 0; layer < 2; layer++) {
+      const heights = []
+      for (let i = 0; i < 651; i++) {
+        const h = i + 51 * layer + side * 67
+        heights.push(
+          85 +
+            layer * 120 +
+            53 * Math.sin(h * 0.043) +
+            28 * Math.sin(h * 0.14) +
+            17 * Math.cos(h * 0.226) +
+            rng() * 19,
+        )
+      }
+      ribbon(
+        7,
+        (i, j, s) => {
+          const r = j / 6
+          const x =
+            side *
+            (side < 0 ? 295 + 98 * Math.sin(i * 0.032) + layer * 295 + 204 * r : 480 + layer * 227 + r * 179)
+          const h = heights[i] * r + (j === 0 ? -15 : rng() * 12)
+          return [x, 58 + h, h > 206 ? 0xc8ccca : h > 159 ? 0x72797a : h > 82 ? 0x465856 : 0x23352c]
+        },
+        mountain,
+      )
+    }
+  const sea = new T.MeshStandardMaterial({
+    color: 0x286566,
+    metalness: 0.07,
+    roughness: 0.71,
+    envMapIntensity: 0.31,
+  })
+  sea.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+      #include <color_fragment>
+      float glint=sin(vViewPosition.y*38.+sin(vViewPosition.x*2.4));
+      vec2 swell=vec2(vViewPosition.z*.19,vViewPosition.x*.06);
+      glint+=sin(swell.x*3.+sin(swell.y*4.))*.74;
+      diffuseColor.rgb*=.92+.13*glint;
+    `,
+    )
+  }
+  ribbon(2, (i, j, s) => [j ? 490 : -1000, 60.8, 0xffffff], sea)
+  for (const side of [-1, 1])
+    ribbon(
+      2,
+      (i, j, s) => {
+        const x =
+          side > 0
+            ? (s >= MOTORWAY && s < BORDER ? 18 : 0) + j * 626
+            : s >= 4100 && s < 4620
+              ? -172 * j
+              : s >= 8220
+                ? -219 * j
+                : -9 * j
+        const hill = side > 0 && s > 5220 && s < 7640
+        return [x, road.elevation(s) - 1.55 + (hill ? j * 80 : 0), 0x5b633d]
+      },
+      new T.MeshLambertMaterial({ vertexColors: true }),
+    )
+  return group
+}

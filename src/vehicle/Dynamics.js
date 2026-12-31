@@ -1,3 +1,4 @@
+import { contain, MOTORWAY, BORDER } from '../city/Network.js'
 import { curvature } from '../world/Path.js'
 import { MathUtils } from 'three'
 import { car as C, bridge as B, simulation } from '../config.js'
@@ -21,6 +22,7 @@ export class Dynamics {
   reset() {
     const start = this.road.getLanePosition(simulation.spawn, simulation.lane)
     Object.assign(this, {
+      city: false,
       x: start.x,
       s: -start.z,
       yaw: 0,
@@ -116,6 +118,40 @@ export class Dynamics {
     const wanted = (this.speed * Math.tan(degToRad(angle))) / C.wheelBase
     const yawLimit = grip / Math.max(v, 1)
     const turn = this.steer * yawLimit * Math.tanh(wanted / yawLimit) * (1 + 0.7 * this.eBrake)
+    if (this.city) {
+      // Free heading in town. Release the wheel near a street axis for
+      // gentle alignment, with less lock at highway speeds.
+      const axis = (Math.round(this.travelYaw / (Math.PI / 2)) * Math.PI) / 2
+      const err = axis - this.travelYaw
+      const lock = Math.abs(err) < 0.67 && !input.turn && v > 2 ? clamp(err * 4, -1.7, 1.7) : 0
+      const urban = this.s < MOTORWAY || this.s > BORDER
+      const rate = urban
+        ? Math.min(v * 0.22, 1.8, 21 / Math.max(1, v))
+        : Math.min(v * 0.19, 1.4, 13 / Math.max(1, v))
+      this.yawRate = damp(
+        this.yawRate,
+        this.steer * rate * Math.sign(this.speed) * (1 + 0.45 * this.eBrake) + lock,
+        14,
+        dt,
+      )
+      this.travelYaw += this.yawRate * dt
+      this.slip = damp(
+        this.slip,
+        this.steer * (0.02 + 0.39 * this.eBrake) * clamp(this.speed / 11, -1, 1),
+        6,
+        dt,
+      )
+      this.yaw = this.travelYaw + this.slip
+      this.vx = this.speed * Math.sin(this.travelYaw)
+      this.vs = this.speed * Math.cos(this.travelYaw)
+      const k = curvature(this.s)
+      this.ay = damp(this.ay, this.speed * this.yawRate - this.vs * this.vs * k, 10, dt)
+      this.s += (this.vs * dt) / (1 + k * this.x)
+      this.x += this.vx * dt
+      contain(this)
+      this.suspension.sample(this.road, this, dt)
+      return
+    }
     const counter = this.yaw * input.turn < 0
     this.yawRate = damp(this.yawRate, turn, (counter ? 19 : 14) * contact, dt)
     const assist = (1.3 + Math.min(2.55, v * 0.055)) * (1 - 0.5 * this.eBrake)

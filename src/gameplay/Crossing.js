@@ -22,6 +22,7 @@ export class Crossing {
     this.cancelTime = Infinity
     this.release = 0
     this.fallAge = 0
+    this.landingForce = 0
     this.wheelSpeed = 0
     Object.assign(this.d, { state: 'NORMAL_DRIVE', scale: 1, flight: null, final: false })
   }
@@ -29,6 +30,7 @@ export class Crossing {
     const d = this.d,
       c = d.game.car
     c.crash = 0
+    if (d.pursuit.active) return c.step(dt, input)
     if (d.reason) return this.fall(c, dt, input)
     if (d.flight) return this.fly(c, dt, input)
     if (d.won) {
@@ -190,6 +192,7 @@ export class Crossing {
     d.state = 'FALLING'
     d.scale = 1
     this.fallAge = 0
+    this.landingForce = 0
     this.direction = c.x < 0 ? -1 : 1
     if (!d.flight) {
       this.vy = 0

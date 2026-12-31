@@ -13,9 +13,7 @@ export const graphics = {
 export const simulation = { step: 1 / 120, maxSubsteps: 8, spawn: 16, lane: 1, emergencyAt: 0.28 }
 export const bridge = {
   length: 3200,
-  cityLoopStart: 4400,
-  cityPeriod: 1320,
-  cityEnd: 7700,
+  cityEnd: 3504,
   laneCount: 4,
   laneWidth: 3.7,
   shoulderWidth: 1.8,

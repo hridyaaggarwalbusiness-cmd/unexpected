@@ -1,3 +1,4 @@
+import { asphalt } from '../city/Asphalt.js'
 import { buildSlabs } from './Slabs.js'
 import * as T from 'three'
 import { bridge as B } from '../config.js'
@@ -6,13 +7,15 @@ const vertexShader = `
 #include <common>
 #include <shadowmap_pars_vertex>
 varying float fracture;
+varying vec4 streetData;
 varying vec3 point;
 varying vec2 space;
 varying vec4 mirror;
 attribute float failure;
+attribute vec4 street;
 uniform mat4 reflection;
 void main(){
-  fracture=failure;
+  fracture=failure;streetData=street;
   vec4 worldPosition=modelMatrix*vec4(position,1.);
   vec3 transformedNormal=normalMatrix*normal;
   point=worldPosition.xyz;
@@ -29,22 +32,41 @@ const fragmentShader = `
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
 varying float fracture;
+varying vec4 streetData;
 varying vec3 point;
 varying vec2 space;
 varying vec4 mirror;
 uniform sampler2D asphalt;
-uniform sampler2D reflected;
+uniform sampler2D reflected, relief, grain;
+uniform vec4 emergency[3];
+uniform vec3 spot, ignition;
+uniform float coast;
+
 uniform float laneWidth;
 uniform float jointLength;
 uniform vec4 car;
 uniform float grounded;uniform float brake;uniform vec4 wake[12];
+float seed(vec2 p){
+  vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float patchNoise(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(seed(i),seed(i+vec2(1.,0.)),f.x),mix(seed(i+vec2(0.,1.)),seed(i+1.),f.x),f.y);
+}
 float stroke(float x,float width){
   float w=clamp(fwidth(x),.001,.16);
   return 1.-smoothstep(width-w,width+w,abs(x));
 }
 void main(){
   float x=space.x, s=space.y;
+  bool city=streetData.w>.5;
+  vec2 chart=city?streetData.xy:space;
   vec2 d=space/5.25;
+  float width=city?streetData.z:9.2;
+  float portal=smoothstep(6080.,6085.,chart.y)*(1.-smoothstep(6476.,6480.,chart.y));
   float dist=distance(cameraPosition,point);
   vec3 v=normalize(cameraPosition-point);
   float g=texture2D(asphalt,d).r;
@@ -52,17 +74,36 @@ void main(){
   float rut=abs(mod(x,laneWidth)-.5*laneWidth);
   float track=(1.-smoothstep(.001,.38,abs(rut-.82)));
   float large=texture2D(asphalt,d*vec2(.064,.025)+.62).r;
-  float wet=clamp(.34+6.*(variation-.14)+2.8*(large-.14)+2.5*(g-.14)-track*.17,.035,.94);
+  float micro=texture2D(grain,d).r;
+  vec2 normalTex=texture2D(relief,d*1.6).rg*2.-1.;
+  float moisture=texture2D(grain,chart*vec2(.042,.074)).r;
+  vec2 q=chart*vec2(.32,.21);
+  float mask=.72*patchNoise(q)+.28*patchNoise(q*3.7)+.56*(variation-.12)+.45*(large-.12)+.36*(g-.12)+(.831-moisture)*.41;
+  mask+=.17*smoothstep(width-3.5,width,abs(x))-.065*track;
+  float wet=smoothstep(.32,.73,mask);
+  float pool=smoothstep(.65,.765,mask);
   vec3 col=vec3(.035,.041,.054)*(0.55+32.*g*g)*(1.-.32*track);
+  float fissure=abs(fract((s+1.1*sin(x*.46)+2.8*(variation-.14)+g)*.038)-.53);
+  float repair=step(.87,fract(s/51.))*step(.55,fract(x*.14+.7+g*.13));
+  col*=1.-.13*repair-.42*(1.-smoothstep(.0004,.0025,fissure));
+  col*=1.35-.29*wet+.17*(micro-.5)+.18*normalTex.x;
   float lines=max(stroke(x,.075),stroke(abs(x)-laneWidth,.075));
   float dash=stroke(mod(s+3.,11.)-5.5,1.75);
   float edge=stroke(abs(x)-laneWidth*2.,.085);
   float paint=max(edge,lines*dash);
   float studs=stroke(abs(x)-laneWidth*2.-.13,.045)*stroke(mod(s,6.)-3.,.09);
+  if(city){
+    float inset=width>8.?7.26:width-.38;
+    float middle=width>6.?stroke(abs(x)-inset*.5,.069)*dash:0.;
+    paint=max(stroke(x,.065)*(streetData.w>1.5?dash:1.),max(middle,stroke(abs(x)-inset,.094)));
+    paint*=1.-step(2.5,streetData.w);
+    studs=stroke(abs(x)-inset-.17,.048)*stroke(mod(s,6.)-3.,.14);
+  }
+  paint*=clamp(.81+(g-.14)*6.,.28,.99);
   col=mix(col,vec3(.85,.83,.77)*(.27+3.4*g),paint);
-  float yellow=stroke(abs(x)-8.88,.06);
+  float yellow=city?0.:stroke(abs(x)-8.88,.06);
   col=mix(col,vec3(.72,.4,.03),yellow);
-  float joint=abs(mod(s+jointLength*.5,jointLength)-jointLength*.5);
+  float joint=city?2.:abs(mod(s+jointLength*.5,jointLength)-jointLength*.5);
   col=mix(col,vec3(.014,.017,.023),.84*stroke(joint,.047));
   col+=vec3(.08)*stroke(joint-.067,.013);
   if(fracture>.0){
@@ -73,13 +114,13 @@ void main(){
     wet*=.47;
   }
   float shadow=getShadowMask();
-  col*=mix(vec3(.40,.48,.62),vec3(1.08,.95,.9),shadow);
+  col*=mix(vec3(.43,.49,.57),vec3(1.13,1.08,1.01),shadow);
   col+=vec3(1.,.68,.25)*studs;
   vec2 coord=.5*mirror.xy/mirror.w+.5;
   float distortion=(g-.138)*.115+(variation-.138)*.07;
-  coord+=vec2(distortion*.32,distortion*1.8);
+  coord+=(vec2(distortion*.32,distortion*1.8)+normalTex*.015)*(1.-.78*pool);
   vec3 reflectedColor=texture2D(reflected,coord).rgb;
-  float amount=(.04+.55*pow(1.-clamp(v.y,0.,1.),4.))*(.175+wet*.71)*(1.-paint*.75);
+  float amount=(.025+.70*pow(1.-clamp(v.y,0.,1.),3.))*(.032+wet*.12+pool*.68)*(1.-paint*.75)*(1.-smoothstep(83.,225.,dist)*.74);
   vec2 border=smoothstep(vec2(0.),vec2(.075),min(coord,1.-coord));
   amount*=border.x*border.y*step(.01,mirror.w);
   col=mix(col,min(reflectedColor,vec3(4.5,2.9,1.7)),amount);
@@ -92,13 +133,27 @@ void main(){
     }
     col*=1.-.41*wetTrack;
   }
-  vec2 delta=vec2(space.x,-space.y)-car.xy;
+  if(city){
+    float gutter=stroke(width-abs(x)-.2,.2)*(1.-step(2.5,streetData.w));
+    col*=1.-gutter*(.38+.35*stroke(mod(s,13.)-5.,.42)*stroke(fract(s*7.)-.5,.24));
+    col*=1.-portal*.62;
+    col+=portal*vec3(.078,.057,.036)*(.57+.43*cos(chart.y*.785));
+    for(int i=0;i<3;i++){
+      vec4 lamp=emergency[i];
+      vec2 dp=(chart-lamp.xy)*vec2(.68,.28);
+      col+=lamp.w*mix(vec3(.015,.16,1.),vec3(1.,.024,.013),lamp.z)*(.17+wet*.36)/(1.+dot(dp,dp));
+    }
+    vec2 fireDist=(chart-ignition.xy)*vec2(.46,.21);
+    col+=vec3(2.8,.79,.052)*ignition.z*(.43+pool)/(1.+dot(fireDist,fireDist));
+    col+=vec3(.19,.2,.16)*spot.z*(1.-smoothstep(1.,6.,length(chart-spot.xy)));
+  }
+  vec2 delta=vec2(chart.x,-chart.y)-car.xy;
   vec2 p=mat2(car.w,-car.z,car.z,car.w)*delta;
   float ao=1.-smoothstep(.35,1.24,length(vec2(p.x*.88,p.y*.42)));
   col*=1.-.91*ao*grounded;
   col+=vec3(1.,.016,.009)*(.28+brake*.55)*exp(-pow(abs(abs(p.x)-.69)*2.8,2.)-abs(p.y-2.4)*.86)*wet;
-  col*=1.-.55*smoothstep(8.4,9.23,abs(x));
-  gl_FragColor=vec4(mix(col,vec3(.92,.51,.33),1.-exp(-.00000105*dist*dist)),1.);
+  col*=1.-.45*smoothstep(width-.82,width+.04,abs(x))*(1.-step(2.5,streetData.w));
+  gl_FragColor=vec4(mix(col,mix(vec3(.92,.51,.33),vec3(.48,.595,.68),coast),1.-exp(-mix(.00000105,.000008,coast)*dist*dist)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
@@ -109,13 +164,17 @@ export class Deck {
   dir = new T.Vector3()
   normal = new T.Vector3()
   origin = new T.Vector3()
-  constructor(scene, road, texture) {
+  constructor(scene, road, texture, maps) {
     this.road = road
     texture.wrapS = texture.wrapT = T.RepeatWrapping
-    texture.anisotropy = 4
+    texture.anisotropy = maps.aniso
     const uniforms = (this.uniforms = T.UniformsUtils.merge([
       T.UniformsLib.lights,
       {
+        coast: { value: 0 },
+        spot: { value: new T.Vector3() },
+        ignition: { value: new T.Vector3() },
+        emergency: { value: Array.from({ length: 3 }, () => new T.Vector4()) },
         car: { value: new T.Vector4() },
         brake: { value: 0 },
         grounded: { value: 1 },
@@ -125,9 +184,13 @@ export class Deck {
         jointLength: { value: B.segmentLength },
       },
     ]))
+    uniforms.grain = { value: maps.rough }
+    uniforms.relief = { value: maps.normal }
     uniforms.asphalt = { value: texture }
     uniforms.reflected = { value: this.reflection.texture }
     const material = new T.ShaderMaterial({ uniforms, lights: true, vertexShader, fragmentShader })
+    material.defaultAttributeValues.street = [0, 0, 0, 0]
+    this.streets = asphalt(scene, road, material)
     this.slabs = buildSlabs(scene, road)
     this.mesh = new T.Mesh(this.slabs.surface, material)
     this.mesh.frustumCulled = false
@@ -137,7 +200,10 @@ export class Deck {
   }
   update(car, { gl, scene, camera, size, economy, low }, d) {
     economy ||= low
-    this.slabs.update(car.s, this.damaged, economy)
+    this.streets.visible = car.s > 2750
+    this.uniforms.coast.value = T.MathUtils.smoothstep(car.s, 3130, 3660)
+    if (car.s < 4000 || this.mesh.visible) this.slabs.update(car.s, this.damaged, economy)
+    this.mesh.visible = car.s < 4000
     this.damaged = this.road.structure.time >= 0
     this.uniforms.car.value.set(car.x, -car.s, Math.sin(car.yaw), Math.cos(car.yaw))
     this.uniforms.brake.value = car.brake
@@ -160,7 +226,7 @@ export class Deck {
       }
     }
     this.uniforms.grounded.value = 1 - T.MathUtils.smoothstep(car.y - this.road.elevation(car.s), 0.1, 2.5)
-    const cadence = economy ? 1 / 20 : 1 / 35
+    const cadence = car.s > 3500 ? (economy ? 1 / 12 : 1 / 25) : economy ? 1 / 20 : 1 / 35
     if (
       this.primed &&
       now > this.baked &&
@@ -178,7 +244,7 @@ export class Deck {
     this.aspect = camera.aspect
     const cam = this.camera
     const n = this.road.getRoadNormal(car.s, this.normal)
-    const origin = this.road.getRoadPosition(car.s, this.origin)
+    const origin = this.road.getRoadPosition(car.s, this.origin, car.x)
     origin.y = d.flight ? this.road.elevation(car.s) : car.y
 
     cam.position.copy(camera.position).sub(origin).reflect(n).add(origin)
@@ -204,6 +270,6 @@ export class Deck {
     gl.render(scene, cam)
     gl.setRenderTarget(null)
     gl.shadowMap.autoUpdate = true
-    this.mesh.visible = true
+    this.mesh.visible = car.s < 4000
   }
 }

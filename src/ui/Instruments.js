@@ -1,3 +1,4 @@
+import { Navigator } from './Navigator.js'
 import { Vector3, MathUtils } from 'three'
 import { disaster as D } from '../config.js'
 import { car as C } from '../config.js'
@@ -50,6 +51,8 @@ export class Instruments {
   constructor(game) {
     this.game = game
     dial()
+    this.map = new Navigator()
+    el('retry').onclick = () => game.retryPursuit()
     this.anchor = new Vector3()
     this.guideX = 0.5
     this.guideY = 0.32
@@ -103,9 +106,24 @@ export class Instruments {
     document.body.dataset.phase = phase
     document.body.classList.toggle('help', this.help)
     const failed = phase === 'failed'
-    el('heading').textContent = this.help ? 'CONTROLS' : failed ? 'ESCAPE FAILED' : 'PAUSED'
-    el('resume').textContent = this.help ? 'Back' : failed ? 'Retry emergency' : 'Resume'
-    if (failed) el('cause').textContent = this.game.director.reason
+    const p = this.game.director.pursuit
+    el('retry').hidden = phase !== 'paused' || !p.radio || this.help
+    document.body.classList.toggle('pursuit', !!p.radio)
+    el('heading').textContent = this.help
+      ? 'CONTROLS'
+      : failed
+        ? p.failed
+          ? 'PURSUIT FAILED'
+          : 'ESCAPE FAILED'
+        : 'PAUSED'
+    el('resume').textContent = this.help
+      ? 'Back'
+      : failed
+        ? p.failed
+          ? 'Retry pursuit'
+          : 'Retry emergency'
+        : 'Resume'
+    if (failed) el('cause').textContent = p.failed ? 'Police boxed you in.' : this.game.director.reason
   }
   emergency(d, renderer) {
     const panel = el('incident')
@@ -157,6 +175,7 @@ export class Instruments {
       notice.style.transform = 'translate(-50%,' + -9 * (1 - fade) + 'px)'
     }
     this.emergency(this.game.director, renderer)
+    this.map.tick(c, this.game.director.pursuit)
     const speed = Math.abs(c.speed) * 3.6
     const gear = c.reverse ? 'R' : c.gear
     el('speed').textContent = Math.round(speed)

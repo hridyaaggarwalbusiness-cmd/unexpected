@@ -1,3 +1,4 @@
+import { cameraClearance } from '../city/Network.js'
 import { place, heading } from '../world/Path.js'
 import * as T from 'three'
 import { disaster as D, bridge, chase as K } from '../config.js'
@@ -6,11 +7,13 @@ export class Rig {
   mode = 0
   yaw = 0
   lag = 0
+  clearance = 0
   side = 0
   lift = 0
   fov = K.baseFOV
   target = new T.Vector3()
-  constructor(camera, road) {
+  constructor(camera, road, fleet) {
+    this.fleet = fleet
     this.cam = camera
     this.road = road
   }
@@ -43,6 +46,24 @@ export class Rig {
     this.yaw = damp(this.yaw, clamp(c.yaw * 0.65 - c.slip * 0.32, -0.32, 0.32), K.rotationDamping, dt)
     this.lag = damp(this.lag, acc * K.accelerationLag, K.positionDamping, dt)
     this.side = damp(this.side, c.steer * K.steeringOffset + c.slip * 0.85, 8, dt)
+    // Bring the chase camera over a trailing roof as traffic closes in.
+    // The short rear view still sees that vehicle.
+    let obstruction = 0
+    if (c.city && this.mode !== 2) {
+      const sin = Math.sin(c.yaw),
+        cos = Math.cos(c.yaw)
+      for (const v of this.fleet?.cars ?? []) {
+        if (!v.active) continue
+        const dx = c.x - v.x,
+          ds = c.s - v.s
+        const rear = dx * sin + ds * cos
+        const wide = v.model === 'bus' || v.model === 'truck'
+        if (rear < 1 || rear > 14 || Math.abs(dx * cos - ds * sin) > 2.4) continue
+        const amount = (1 - T.MathUtils.smoothstep(rear, wide ? 9 : 7, 14)) * (wide ? 1.7 : 1)
+        obstruction = Math.max(obstruction, amount)
+      }
+    }
+    this.clearance = damp(this.clearance, obstruction, obstruction > this.clearance ? 19 : 5, dt)
     const road = this.road.elevation(c.s)
     this.lift = damp(this.lift, c.y - road, 11, dt)
     this.fov = damp(this.fov, lerp(K.baseFOV, K.maximumFOV, speed ** 1.32), 3.9, dt)
@@ -90,6 +111,7 @@ export class Rig {
   rotation = new T.Quaternion()
   disaster(c, d, reduced) {
     this.direct(c, d, reduced)
+    if (d.pursuit.active && d.cinema.real - d.cinema.notice > 0.05) this.street(c, d, reduced)
     const turn = heading(c.s)
     if (turn > 0) {
       const cam = this.cam
@@ -100,6 +122,67 @@ export class Rig {
       this.rotation.setFromAxisAngle(this.up, turn)
       cam.position.applyQuaternion(this.rotation).add(this.world)
       cam.quaternion.premultiply(this.rotation)
+    }
+  }
+  street(c, d, reduced) {
+    const event = d.pursuit.events,
+      cam = this.cam
+    const age = d.cinema.notice < 0 ? 4 : d.cinema.real - d.cinema.notice
+    const weight = T.MathUtils.smoothstep(age, 0.05, 0.85)
+    const hood = this.mode === 2,
+      low = this.mode === 1
+    const a = c.yaw - (hood ? 0 : 0.57 * c.slip + 0.044 * c.steer)
+    const sin = Math.sin(a),
+      cos = Math.cos(a)
+    const jolt = (reduced ? 0.1 : 1) * event.crash * Math.sin(58 * d.clock)
+    const side = hood ? 0 : 0.25 * c.steer + event.pulse * 0.93 + jolt * 0.12
+    const back = hood
+      ? -0.49
+      : (low ? 5.1 : 5.85) + this.lag + 0.63 * event.pulse ** 2 - 0.56 * this.clearance
+    const lift = hood ? 1.08 : (low ? 1.36 : 2.09) + this.clearance * 1.37
+    const pitch = (this.road.elevation(c.s + 4 * cos) - this.road.elevation(c.s)) * 0.25
+    this.focus.set(
+      c.x - sin * back - cos * side,
+      c.y + lift - pitch * back + jolt * 0.074,
+      -c.s + cos * back - sin * side,
+    )
+    if (!hood) {
+      const over = cameraClearance(this.focus.x, -this.focus.z)
+      if (over > 0) {
+        const shift = clamp(over / Math.max(back, 1), 0, 0.6)
+        this.focus.x += shift * (c.x - this.focus.x)
+        this.focus.z += shift * (-c.s - this.focus.z)
+        this.focus.y += shift * 1.45
+      }
+    }
+    cam.position.lerp(this.focus, weight)
+    this.target.lerp(
+      this.focus.set(
+        c.x + sin * 12,
+        c.y + (hood ? 0.61 : (low ? 0.84 : 1.06) - this.clearance * 2.45) + 12 * pitch,
+        -c.s - 12 * cos,
+      ),
+      weight,
+    )
+    cam.lookAt(this.target)
+    const t = event.breach
+    if (t >= 0 && t < 0.91 && event.momentum > 0.48) {
+      // Two short shots after contact, while the exit is still straight.
+      const angle = t < 0.41 ? 2.23 + t * 0.74 : 2.96
+      const sign = c.x > 0 ? -1 : 1
+      const k = 1 - T.MathUtils.smoothstep(t, 0.75, 0.91)
+      this.track(
+        c,
+        sign,
+        angle,
+        t < 0.41 ? 1.01 : 2.03,
+        t < 0.41 ? 10.4 : 11.6,
+        k,
+        t < 0.41 ? 39 : 33,
+        0,
+        t < 0.41 ? 0 : 0.54,
+      )
+      cam.position.x = clamp(cam.position.x, -9.32, 9.32)
     }
   }
   direct(c, d, reduced) {
@@ -256,7 +339,7 @@ export class Rig {
     cam.updateProjectionMatrix()
   }
   reset() {
-    this.yaw = this.lag = this.side = this.lift = 0
+    this.yaw = this.lag = this.side = this.lift = this.clearance = 0
     this.fov = K.baseFOV
   }
 }
