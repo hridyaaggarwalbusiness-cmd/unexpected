@@ -308,3 +308,45 @@ export function shopfront(concrete) {
   }
   return m
 }
+
+// Shop and wayfinding artwork shares one mipmapped atlas. The per-instance
+// colour slot carries tile origins, so sign lettering costs one draw per pass.
+export function signage() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 2048
+  const context = canvas.getContext('2d')
+  const map = new T.CanvasTexture(canvas)
+  map.anisotropy = 4
+  map.colorSpace = T.SRGBColorSpace
+  const material = new T.MeshLambertMaterial({ map })
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <uv_vertex>',
+        `
+      #include <uv_vertex>
+      vMapUv = instanceColor.xy + (vec2(5.,5.) + uv*vec2(502.,182.))/2048.;
+    `,
+      )
+      .replace('#include <color_vertex>', 'vColor=vec4(1.);')
+  }
+  const tiles = new Map()
+  function tile(text, base, ink, square) {
+    if (tiles.has(text)) return tiles.get(text)
+    const i = tiles.size
+    if (i >= 40) throw Error('Sign atlas exhausted')
+    const x = (i % 4) * 512,
+      y = Math.floor(i / 4) * 192
+    const art = lettering(text, base, ink, square)
+    context.fillStyle = base ?? '#174b47'
+    context.fillRect(x, y, 512, 192)
+    context.drawImage(art.map.image, x + 4, y + 4, 504, 184)
+    art.map.dispose()
+    art.dispose()
+    map.needsUpdate = true
+    const origin = new T.Color(x / 2048, 1 - (y + 192) / 2048, 1)
+    tiles.set(text, origin)
+    return origin
+  }
+  return { material, tile }
+}

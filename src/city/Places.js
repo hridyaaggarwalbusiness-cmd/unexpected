@@ -41,7 +41,15 @@ export function storefront(road, lot, point, width, depth, side) {
     shopkeeper: anchor(9.4, -width * 0.29),
     npcSpawns: [anchor(1), anchor(6, 2)],
     vehicleSpawns: [transform(px, ps, road.elevation(ps))],
-    recovery: anchor(-0.72),
+    recovery: transform(...point(-1.22, 0), road.elevation(s) + 0.15, (-side * Math.PI) / 2),
+    // Explicit pavement-to-counter approach, ordered outside to inside.
+    approach: [
+      transform(...point(-1.22, 0), road.elevation(s) + 0.15, (-side * Math.PI) / 2),
+      anchor(2),
+      entrance,
+      anchor(6.9),
+      anchor(6.9, -width * 0.29),
+    ],
     interior: {
       id: id + '-ground',
       floor: level,

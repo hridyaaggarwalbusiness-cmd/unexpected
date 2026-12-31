@@ -26,6 +26,7 @@ const selections = {
   Industrial: ['depot', 'loft', 'depot'],
 }
 export function architecture({
+  arch,
   windowBay,
   road,
   kit,
@@ -81,18 +82,19 @@ export function architecture({
     const opening = lot ? 1.45 : 1
     for (const k of [-1, 1]) {
       const pane = span - opening - 0.21
-      at(
-        lot ? glass : windowBay,
-        4,
-        1.71,
-        pane,
-        2.95,
-        0.079,
-        lot ? 0x7fa0a9 : 0x364951,
-        176,
-        0,
-        k * (opening + pane / 2),
-      )
+      if (zone !== 'Residential' || lot)
+        at(
+          lot ? glass : windowBay,
+          4,
+          1.71,
+          pane,
+          2.95,
+          0.079,
+          lot ? 0x7fa0a9 : 0x364951,
+          176,
+          0,
+          k * (opening + pane / 2),
+        )
       for (let j = 0; j < 3; j++)
         at(metal, 3.93, 1.71, 0.084, 3.06, 0.14, iron, 119, 0, k * (opening + (j * pane) / 3))
       at(detail, 3.78, 1.1, 0.044, 0.55, 0.072, 0xc19b56, 71, 0, k * opening)
@@ -314,13 +316,30 @@ export function architecture({
           for (const y of [0.31, 3.1]) at(detail, 2.29, y, 0.57, 0.28, 0.57, stone, 113, 0, k * span * t)
         }
     }
-    if (villa && !lot) {
+    const home = zone === 'Residential' && !lot
+    if (home || (villa && !lot)) {
+      at(arch, 3.58, 0.18, 2.89, 3.01, 0.39, trim, 135)
+      for (const k of [-1, 1]) {
+        at(structure, 3.89, 1.72, span - 1.63, 3.19, 0.21, base, 177, 0, k * (span * 0.5 + 0.73))
+        for (let j = 0; j < 2; j++) {
+          const u = k * (2.92 + (span - 3.95) * j)
+          at(windowBay, 3.73, 1.81, 1.47, 1.61, 0.14, 0x456363, 140, 0, u)
+          at(detail, 3.51, 0.97, 1.89, 0.11, 0.46, stone, 120, 0, u)
+          for (const side of [-1, 1])
+            at(detail, 3.62, 1.82, 0.38, 1.72, 0.11, 0x285344, 125, 0, u + side * 0.95)
+        }
+        at(trunk, 1.5, 0.51, 0.46, 0.75, 0.46, tile, 94, 0, k * 2.09)
+        for (let j = -1; j <= 1; j++)
+          at(trunk, 1.5, 1.19, 0.091, 0.86, 0.087, 0x527438, 94, 0, k * 2.09 + j * 0.18)
+      }
       for (const k of [-1, 1]) {
         at(structure, 0.3, 0.56, span - 1.74, 0.91, 0.31, trim, 142, 0, k * (span / 2 + 0.88))
         at(detail, 0.36, 1.13, span - 1.81, 0.43, 0.53, 0x586331, 124, 0, k * (span / 2 + 0.88))
       }
     }
-    if (!villa || lot) {
+    if ((!villa && !home) || lot) {
+      if (family === 'gallery' || family === 'hotel')
+        for (const k of [-1, 1]) at(arch, 2.52, 0.18, span * 0.54, 3.1, 0.49, stone, 137, 0, k * span * 0.607)
       const roof = modern || shed ? iron : cloth
       at(structure, 2.88, 3.24, w - 0.25, 0.17, 2.49, roof, 211, modern ? 0 : -0.115)
       at(structure, 1.65, 3.03, w - 0.24, 0.47, 0.09, roof, 174)

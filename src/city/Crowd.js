@@ -91,7 +91,8 @@ export function perceived(agent, vehicle, chasing) {
   if (vehicle.horn && d < 31) return 'horn'
   if (d > 24 || dx * Math.sin(agent.yaw) + ds * Math.cos(agent.yaw) < -0.22 * d) return
   if (Math.min(Math.abs(dx), Math.abs(ds)) > 12) return
-  if (vehicle.crash > 0.25 || vehicle.hit > 0.2 || vehicle.damage > 0.45) return 'accident'
+  if (vehicle.impact > 0.25 || vehicle.crash > 0.25 || vehicle.hit > 0.2 || vehicle.damage > 0.45)
+    return 'accident'
   const closing =
     -(
       dx * (vehicle.vx || vehicle.speed * Math.sin(vehicle.yaw)) +

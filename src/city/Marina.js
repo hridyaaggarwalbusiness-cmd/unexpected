@@ -212,6 +212,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       sun: { value: new T.Vector3(-0.96, 0.44, -0.07).normalize() },
     },
     transparent: true,
+    forceSinglePass: true,
     side: T.DoubleSide,
     depthWrite: false,
     vertexShader: `

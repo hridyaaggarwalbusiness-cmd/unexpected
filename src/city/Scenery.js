@@ -6,7 +6,7 @@ import { place, heading } from '../world/Path.js'
 import { architecture } from './Architecture.js'
 import { reservation, transform } from './Places.js'
 import { roads, quarter, nodes, random, ramps, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
-import { masonry as concreteFinish, facade, wind, leaves, lettering, shopfront } from './Materials.js'
+import { masonry as concreteFinish, facade, wind, leaves, signage, shopfront } from './Materials.js'
 
 const pi = Math.PI
 const sand = 0xd1c8b6,
@@ -67,8 +67,10 @@ class Stream {
       return
     this.zoom = zoom
     this.rear = rear
-    const leadX = (c.vx || 0) * 0.24,
-      leadS = (c.vs || 0) * 0.24
+    // Presentation samples interpolate speed and yaw. Direct camera sweeps
+    // and physics samples may supply velocity components instead.
+    const leadX = (c.vx ?? c.speed * Math.sin(c.yaw)) * 0.24,
+      leadS = (c.vs ?? c.speed * Math.cos(c.yaw)) * 0.24
     this.dir = dir
     this.key = key
     this.low = low
@@ -184,7 +186,43 @@ export function scenery(scene, road, kit) {
   kit.parked = []
   kit.locations = []
   kit.benches = []
+  // Preserve real rib silhouettes in the foreground. Fold the side of the
+  // unit container into 24 broad corrugations, retaining flat end doors.
+  const container = new T.BoxGeometry(1, 1, 1, 1, 1, 96)
+  const verts = container.attributes.position
+  for (let i = 0; i < verts.count; i++) {
+    const z = verts.getZ(i)
+    if (Math.abs(z) > 0.499) continue
+    const flute = Math.round((z + 0.5) * 96) % 4
+    if (flute === 1 || flute === 2) verts.setX(i, verts.getX(i) * 0.942)
+  }
+  container.computeVertexNormals()
+  const freight = batch(container, new T.MeshStandardMaterial({ roughness: 0.62, metalness: 0.31 }), 96, true)
+  freight.far = batch(cube, distant, 512, false)
+  const portal = new T.Shape()
+  portal.moveTo(-0.5, 0)
+  portal.lineTo(-0.5, 1)
+  portal.lineTo(0.5, 1)
+  portal.lineTo(0.5, 0)
+  portal.lineTo(0.404, 0)
+  portal.lineTo(0.404, 0.551)
+  portal.bezierCurveTo(0.404, 1.039, -0.404, 1.039, -0.404, 0.551)
+  portal.lineTo(-0.404, 0)
+  portal.closePath()
+  const arch = batch(
+    new T.ExtrudeGeometry(portal, {
+      depth: 0.88,
+      curveSegments: 8,
+      bevelThickness: 0.04,
+      bevelSize: 0.009,
+      bevelSegments: 1,
+    }),
+    new T.MeshStandardMaterial({ roughness: 0.82 }),
+    115,
+    true,
+  )
   const house = architecture({
+    arch,
     windowBay,
     road,
     kit,
@@ -199,21 +237,11 @@ export function scenery(scene, road, kit) {
     pick,
     rng,
   })
-  const signs = new Map()
+  const atlas = signage()
+  const signs = batch(panel, atlas.material, 230, false, false)
   function sign(text, x, s, h, w, height, angle = 0, bg, ink, square = false) {
-    if (!signs.has(text)) signs.set(text, batch(panel, lettering(text, bg, ink, square), 80, false, false))
-    put(
-      signs.get(text),
-      x,
-      s,
-      h,
-      w,
-      height,
-      1,
-      0xffffff,
-      text.includes('WAY') || text.includes('TUNNEL') ? 410 : 162,
-      angle,
-    )
+    const highway = text.includes('WAY') || text.includes('TUNNEL') || text.includes('Bellavista')
+    put(signs, x, s, h, w, height, 1, atlas.tile(text, bg, ink, square), highway ? 410 : 162, angle)
   }
   // A tuft is one cutout-free instance with blades bent away from its root.
   const grassGeo = new T.BufferGeometry(),
@@ -527,7 +555,7 @@ export function scenery(scene, road, kit) {
             const tier = (j + Math.floor(t / 15)) % 3
             for (let m = 1; m <= tier; m++) {
               put(
-                structure,
+                freight,
                 x + j * 3,
                 s,
                 1.31 + 2.85 * m,
@@ -540,12 +568,18 @@ export function scenery(scene, road, kit) {
               for (const z of [-5.94, 5.94])
                 put(detail, x + j * 3 - 1.37, s + z, 1.31 + 2.85 * m, 0.14, 2.8, 0.15, zinc, 157)
             }
-            put(structure, x + j * 3, s, 1.31, 2.72, 2.82, 12.2, pick([0x963628, 0x345b72, 0xd09a39]), 416)
+            put(freight, x + j * 3, s, 1.31, 2.72, 2.82, 12.2, pick([0x963628, 0x345b72, 0xd09a39]), 416)
             for (let k = -5; k <= 5; k++)
               put(detail, x + j * 3 - 1.36, s + k, 1.31, 0.073, 2.76, 0.12, slate, 135)
           }
         }
         const [x, s] = point(length * 0.52, width + 45)
+        for (const k of [-1, 1]) {
+          const x0 = x + 13 * k
+          put(structure, x0, s, 1, 3.91, 2.2, 4.82, slate, 338)
+          put(structure, x0, s, 26, 4.24, 3, 3.4, 0xd99542, 410)
+          put(windowBay, x0 - 2.13, s, 26, 0.19, 1.71, 3.11, 0x446470, 169)
+        }
         for (const k of [-1, 1]) put(structure, x + 13 * k, s, 14, 0.94, 29, 1.37, 0xbe612c, 518)
         for (const y of [27, 30]) put(structure, x, s, y, 54, 0.92, 2.78, 0xbe612c, 537)
         for (let j = -8; j <= 8; j++)
@@ -717,7 +751,7 @@ export function scenery(scene, road, kit) {
             const x = 18 + j * 4
             for (let i = 0; i <= j % 2; i++) {
               put(
-                structure,
+                freight,
                 x,
                 s,
                 1.4 + 2.8 * i,
