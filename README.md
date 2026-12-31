@@ -68,7 +68,7 @@ The Node suite checks repeatability at 30, 60, 90 and 144 display updates per si
 
 All figures here are Chromium on CPU-only SwiftShader. Hardware-accelerated frame rates remain unverified.
 
-See [milestone 1](DEVELOPMENT_STATUS.md) for the latest measurements.
+See [milestone 2](DEVELOPMENT_STATUS.md) for the latest measurements.
 
 ### Historical Port Azure to Bellavista results, version 0.5
 
@@ -153,10 +153,10 @@ Each 7.5 km highway run includes a jackknifing truck, rockfall, tunnel intercept
 - `DisasterAudio` synthesises positioned horns, diesel, cable tension, steel, concrete and water in Web Audio. The engine bus ducks during impact. No music is loaded.
 - Rebuild the original freighter and pre-fractured pier with `blender -b -t 3 -P blender/make_ship.py` from the repository root. The generated GLB is included. The hull finish, instanced freight, displacement, wake and damage are applied at runtime.
 - `tests/disaster.test.js` covers both starts in every layout, low speed, stopping and reversing, the ramp, shock, failure reasons, timing at multiple refresh rates and repeated reset. The browser suite also checks the renderer's geometry, texture, program and scene counts across retries.
-- `src/city/Network.js` defines 6.21 km of roads in Port Azure, 7.5 km of highway and 3.77 km in Bellavista. It supplies the street surface boundaries, the junction graph, cached A* paths, route instructions and the map. The city footprints are compact. The streets form a finite network and free driving has no timer.
+- `src/city/Network.js` defines 6.036 km of roads in Port Azure, 7.5 km of highway and 8.382 km in Bellavista. It supplies the street surface boundaries, the junction graph, cached A* paths, route instructions and the map. The city footprints are compact. The streets form a finite network and free driving has no timer.
 - `Pursuit` owns the handoff and radio events. `Fleet` steers lane-following traffic, predicts interceptions and holds the capture timer. `Incidents` stages the five encounters and reserves units for each one. `CrashRig` resolves swept contacts and takes control of wrecks. `Direction` handles pursuit shots, cancellation and time dilation. Small debris is visual. The helicopter banks around the tunnel and its light and sound fade under cover.
 - `Scenery` stores transforms in 128 m cells, batches geometry by material, simplifies distant trees and limits shadow casters. `Actors` reuses vehicle and particle buffers. The road and paint share a cached reflection. The renderer schedules city shader preparation after the title frame. Textures and models load locally. The optional rear mirror adapts to frame rate.
-- Regenerate the vehicle, helicopter and vegetation kit with `blender -b -t 3 -P blender/make_coast.py` from the project root. `src/audio/Patrol.js` combines the five local speech clips with Web Audio sirens, stereo movement, tunnel delay and rotor noise.
+- Regenerate the vehicle, helicopter and vegetation kit with `blender/pack.sh` from the project root using Blender 4.3 and gltfpack 1.3. `src/audio/Patrol.js` combines the five local speech clips with Web Audio sirens, stereo movement, tunnel delay and rotor noise.
 - `tests/pursuit.test.js` checks timing, alternative routes, wrong turns, police reactions, capture, the five incidents across eight seeds, tunnel behavior, blockade speeds and driving after escape.
 
 See [CREDITS.txt](CREDITS.txt) for asset sources.

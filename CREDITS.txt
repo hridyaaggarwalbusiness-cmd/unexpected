@@ -34,7 +34,7 @@ Vite, Evan You and contributors, MIT licence. Used at build time.
 Port Azure and Bellavista
 -------------------------
 The vehicle bodies, helicopter, wheels, palm fronds and rock mesh are original.
-Regenerate public/models/coast.glb with blender/make_coast.py. The facades,
+Regenerate public/models/coast.glb with blender/pack.sh. The facades,
 planting, props, route map, emergency effects and Web Audio synthesis are
 original. Dispatch dialogue in public/audio/*.mp3 was generated with OpenAI
 Sound for this game and edited with FFmpeg (band limitation, compression and
@@ -58,3 +58,18 @@ public/textures/concrete.jpg
 Asphalt Track, Dimitrios Savva
 https://polyhaven.com/a/asphalt_track
 public/textures/asphalt_track_nor_gl.jpg and asphalt_track_rough.jpg
+
+Milestone 2 additions
+---------------------
+The revised traffic bodywork and GT coupe, modular architecture, furnishings,
+shore, boats, planting, adult meshes, skeletons, procedural poses, generated
+maps and signs are original project work. Ambient wind and distant voices
+use original Web Audio synthesis. No third-party asset pack was added. The
+existing HDR skies and scan textures retain the CC0 notices above.
+
+Rebuild public/models/coast.glb using blender/pack.sh at the repository root.
+Blender 4.3 generates the mesh kit. gltfpack 1.3 compresses its named parts.
+The client uses Three.js's copy of the meshoptimizer 1.0 decoder.
+meshoptimizer and gltfpack by Arseny Kapoulkine, MIT licence.
+https://github.com/zeux/meshoptimizer
+See public/licenses/meshoptimizer.txt.
