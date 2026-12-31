@@ -68,9 +68,9 @@ export function architecture({
     const point = (z, u) => at(null, z, 0, 0, 0, 0, 0, 0, 0, u)
     if (lot) kit.locations.push(storefront(road, lot, point, w, depth, side))
     else {
-      const [x,s]=point(mid,0)
-      const vertical=Math.abs(Math.sin(angle))>.5
-      kit.obstacles.push([x,s,vertical?depth:w,vertical?w:depth])
+      const [x, s] = point(mid, 0)
+      const vertical = Math.abs(Math.sin(angle)) > 0.5
+      kit.obstacles.push([x, s, vertical ? depth : w, vertical ? w : depth])
     }
     // The upper volume bridges an actual open ground storey.
     at(blocks, mid, (height + 3.43) * 0.5, w, height - 3.43, depth, base, 705)

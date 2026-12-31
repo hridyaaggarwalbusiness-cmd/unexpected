@@ -1,3 +1,4 @@
+import { hinges } from './Hinges.js'
 import { place, heading } from '../world/Path.js'
 import { tailGlow } from '../effects/Glow.js'
 import { spanReflections } from './Finishes.js'
@@ -528,8 +529,11 @@ export function makeAurex(scene) {
   for (const side of [-1, 1]) interior.ellipsoid(m.black, side * 0.34, 0.809, 0.256, 0.217, 0.257, 0.123)
   for (const side of [-1, 1]) {
     interior.ellipsoid(m.black, side * 0.345, 0.948, 0.253, 0.136, 0.137, 0.095)
-    interior.ellipsoid(m.carbon, side * 0.32, 0.74, -0.521, 0.385, 0.117, 0.197)
+    interior.ellipsoid(m.carbon, side * 0.32, 0.67, -0.585, 0.385, 0.084, 0.158)
   }
+  interior.add(m.black, new T.TorusGeometry(0.168, 0.019, 8, 28), -0.407, 0.642, -0.327, -0.26)
+  interior.add(m.black, new T.BoxGeometry(0.302, 0.046, 0.043), -0.407, 0.642, -0.327)
+  interior.ellipsoid(m.carbon, -0.407, 0.642, -0.339, 0.061, 0.058, 0.062)
   body.bake(group('Bodywork', pivot))
   glass.bake(group('Windows', pivot))
   trim.bake(group('Details', pivot))
@@ -545,11 +549,13 @@ export function makeAurex(scene) {
   proxy.position.y = 0.49
   proxy.castShadow = true
   shadow.add(proxy)
+  const door = hinges(pivot)
   root.traverse((o) => o.layers.set(1))
   return {
     root,
     pivot,
-    materials:m,
+    materials: m,
+    door,
     rig,
     update(c, d) {
       const shock = d.structure.shockTime < 0 ? 9 : d.time - d.structure.shockTime

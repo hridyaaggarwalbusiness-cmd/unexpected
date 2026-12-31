@@ -188,9 +188,9 @@ export function actors(scene, road, p, kit, uniforms) {
   function vehicle(v, x, s, yaw, police = false, strength = 1) {
     const name = v.model ?? v.kind
     const [l, w, h] = models[name]
-    const col = police ? white : v.mods?.paint ?? colors[(v.id ?? 2) % colors.length]
+    const col = police ? white : (v.mods?.paint ?? colors[(v.id ?? 2) % colors.length])
     const slope = (road.elevation(s + 1) - road.elevation(s - 1)) * 0.5
-    const curb = v.y!==undefined&&v.parked ? v.y-road.elevation(s) : v.parked ? 0.174 : 0
+    const curb = v.y !== undefined && v.parked ? v.y - road.elevation(s) : v.parked ? 0.174 : 0
     frame(x, s, curb + 0.046, yaw, slope * Math.cos(yaw), -slope * Math.sin(yaw))
     part(shadow, 0, 0, 0, w * 3.23, 2 * l + 1.8, 1, white, 0, -Math.PI / 2)
     const pivot = v.com || 0.6
@@ -526,7 +526,7 @@ export function actors(scene, road, p, kit, uniforms) {
     for (const v of kit.parked) {
       if ((v.x - c.x) ** 2 + (v.s - c.s) ** 2 > (p.low ? 61 : 112) ** 2) continue
       v.parked = true
-      vehicle(v, v.x, v.s, v.yaw,!!v.police)
+      vehicle(v, v.x, v.s, v.yaw, !!v.police)
     }
     for (const n of nodes)
       if (n.lanes.length >= 3 && Math.abs(n.x - c.x) < 160 && Math.abs(n.s - c.s) < 160) {

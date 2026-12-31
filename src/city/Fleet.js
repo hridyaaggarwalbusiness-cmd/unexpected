@@ -167,16 +167,28 @@ export class Fleet {
     return best ?? choices[0]
   }
   update(dt, c, p) {
-    const response=p.roam?.wanted
-    if(response?.level)c=response.last
+    const response = p.roam?.wanted
+    if (response?.level) c = response.last
     const chasing = p.chasing
     const fast = c.s >= MOTORWAY && c.s < BORDER
     if (chasing) this.age += dt
-    const count = response?.level ? [0,1,2,3,4,6][response.level] : fast ? (p.low ? 4 : 6) : this.age > 9 ? (p.low ? 3 : 4) : this.age > 4 ? 3 : 2
+    const count = response?.level
+      ? [0, 1, 2, 3, 4, 6][response.level]
+      : fast
+        ? p.low
+          ? 4
+          : 6
+        : this.age > 9
+          ? p.low
+            ? 3
+            : 4
+          : this.age > 4
+            ? 3
+            : 2
     let front = false,
       rear = false,
       nearby = 0
-    const upcoming = p.events.list.find((e) => e.s - c.s < 475 && e.s - c.s > -125)
+    const upcoming = !response && p.events.list.find((e) => e.s - c.s < 475 && e.s - c.s > -125)
     this.frame++
     // Delayed observations with a short dead-reckoning interval behind cover.
     if (!this.memory || this.frame % 23 === 1) {
@@ -340,12 +352,12 @@ export class Fleet {
             target = Math.min(target, Math.max(15, c.vs + (along - 30 - v.id * 4) * 0.5))
           }
         }
-        if (c.s > BLOCK - 200 && v.s > BLOCK - 360)
+        if (!response && c.s > BLOCK - 200 && v.s > BLOCK - 360)
           target = Math.min(target, Math.sqrt(24 * Math.max(0, BLOCK - 18 - v.s)))
         // Once the blockade breaks even distant units get the stand-down
         // order, allowing a full braking distance at motorway speed.
         if (v.stun || !chasing || (!response && (p.events.breach >= 0 || v.s >= BORDER - 15))) target = 0
-        if(response?.level===1)target=Math.min(16,target)
+        if (response?.level === 1) target = Math.min(16, target)
         if (chasing && dist2 < 8.3 ** 2) {
           const ahead = dx * Math.sin(c.yaw) + ds * Math.cos(c.yaw)
           if (ahead > 2) rear = true
@@ -362,10 +374,28 @@ export class Fleet {
         }
         if (along > 0 && along < 32 && Math.abs(side) < 2.4)
           target = Math.min(target, Math.max(0, (along - 6) * 0.75))
-        if (hw && v.s > BLOCK - 260 && p.chasing) {
+        if (!response && hw && v.s > BLOCK - 260 && p.chasing) {
           v.target = 8
           target = Math.max(0, (BLOCK - 190 - v.s) * 0.4)
         }
+      }
+      if (response) {
+        // Keep ambient traffic and patrols clear of the actual player and
+        // parked vehicles even when the pursuit is targeting an old sighting.
+        const brakeFor = (obj, gap, width) => {
+          const x = obj.x - v.x,
+            s = obj.s - v.s
+          const ahead = x * l.dx + s * l.ds
+          if (ahead < -0.75 || ahead > 40 || Math.abs(x * l.ds - s * l.dx) > width) return
+          const free = Math.max(0, ahead - gap)
+          target = Math.min(target, Math.sqrt(14 * free))
+          if (!free && v.speed > 0) v.speed = 0
+        }
+        const roam = p.roam
+        brakeFor(roam.c, roam.vehicle ? 4.8 : 3.14, roam.vehicle ? 2.1 : 1.42)
+        for (const o of roam.cars)
+          if (o !== roam.vehicle && Math.abs(o.x - v.x) < 42 && Math.abs(o.s - v.s) < 42)
+            brakeFor(o, 4.9, 2.08)
       }
       if (turning) target = Math.min(target, Math.sqrt(8 ** 2 + (v.police ? 22 : 9) * Math.max(0, left - 18)))
       if (dist2 < 250 ** 2) {

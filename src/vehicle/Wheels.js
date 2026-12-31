@@ -149,6 +149,6 @@ export function wheels(root, mat) {
     pivot.add(blur)
     rig.push({ pivot, spin, front, side, streak })
   }
-  rig.rim=rim
+  rig.rim = rim
   return rig
 }

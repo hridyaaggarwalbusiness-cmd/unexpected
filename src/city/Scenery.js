@@ -289,7 +289,7 @@ export function scenery(scene, road, kit) {
       put(leaf, x, s, h + y * 0.38, w, y, y * 0.7, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
   }
   function tree(x, s, h, scale, palm = false) {
-    kit.obstacles.push([x,s,.34*scale,.34*scale])
+    kit.obstacles.push([x, s, 0.34 * scale, 0.34 * scale])
     if (palm) {
       put(pick(palms), x, s, h, scale, scale, scale, pick([0xdfdeb0, 0xffffff, 0xfff7cb]), 275, 6 * rng())
       return
@@ -355,7 +355,7 @@ export function scenery(scene, road, kit) {
     }
   }
   function lamp(x, s, angle) {
-    kit.obstacles.push([x,s,.21,.21])
+    kit.obstacles.push([x, s, 0.21, 0.21])
     put(trunk, x, s, 4, 0.066, 8, 0.066, slate, 285)
     put(trunk, x, s, 0.58, 0.14, 1.16, 0.14, slate, 142)
     put(structure, x, s, 7.98, 2.95, 0.092, 0.095, slate, 275, angle)
@@ -364,7 +364,7 @@ export function scenery(scene, road, kit) {
     put(detail, x, s - 0.24, 5.37, 0.31, 0.19, 0.16, 0x242628, 110, angle)
   }
   function ridge(x, s, scale, height) {
-    if(s>BORDER+940)kit.obstacles.push([x,s,scale*1.12,scale*1.24])
+    if (s > BORDER + 940) kit.obstacles.push([x, s, scale * 1.12, scale * 1.24])
     put(
       stone,
       s < MOTORWAY ? x : Math.sign(x) * Math.max(Math.abs(x), 14 + 1.27 * scale),
@@ -457,7 +457,7 @@ export function scenery(scene, road, kit) {
           if (!second && a.x === 0 && [3577, 3712, 3820, 3960, 4052].some((d) => Math.abs(ss - d) < 4.2))
             continue
           if (second && Math.abs(((ss - BORDER - 373 + 51) % 51) - 25.5) > 21.2) continue
-          kit.obstacles.push([xx-2,ss,.35,span,'low'])
+          kit.obstacles.push([xx - 2, ss, 0.35, span, 'low'])
           put(structure, xx - 2, ss, 0.38, 0.35, 0.81, span + 0.04, 0xc7c1b3, 350)
           put(detail, xx - 2, ss, 0.981, 0.092, 0.08, span + 0.04, slate, 180)
           if (!second && j % 15 === origin % 15) ridge(xx - 6, ss, 4, 1.6)
@@ -558,7 +558,7 @@ export function scenery(scene, road, kit) {
         for (let t = origin + 34; t < end - 15; t += 15) {
           const [x, s] = point(t, width + 41)
           for (let j = 0; j < 4; j++) {
-            kit.obstacles.push([x+j*3,s,2.72,12.2])
+            kit.obstacles.push([x + j * 3, s, 2.72, 12.2])
             const tier = (j + Math.floor(t / 15)) % 3
             for (let m = 1; m <= tier; m++) {
               put(
@@ -583,7 +583,7 @@ export function scenery(scene, road, kit) {
         const [x, s] = point(length * 0.52, width + 45)
         for (const k of [-1, 1]) {
           const x0 = x + 13 * k
-          kit.obstacles.push([x0,s,3.91,4.82])
+          kit.obstacles.push([x0, s, 3.91, 4.82])
           put(structure, x0, s, 1, 3.91, 2.2, 4.82, slate, 338)
           put(structure, x0, s, 26, 4.24, 3, 3.4, 0xd99542, 410)
           put(windowBay, x0 - 2.13, s, 26, 0.19, 1.71, 3.11, 0x446470, 169)
@@ -649,7 +649,7 @@ export function scenery(scene, road, kit) {
         if (n.lanes.some((l) => l.dx === dx && l.ds === ds)) continue
         const x = n.x + dx * (n.radius + 0.32),
           s = n.s + ds * (n.radius + 0.32)
-        kit.obstacles.push([x,s,dx?.58:2*n.radius+.66,dx?2*n.radius+.66:.58,'low'])
+        kit.obstacles.push([x, s, dx ? 0.58 : 2 * n.radius + 0.66, dx ? 2 * n.radius + 0.66 : 0.58, 'low'])
         put(structure, x, s, 0.39, 2 * n.radius + 0.66, 0.84, 0.58, zinc, 255, dx ? pi / 2 : 0)
         put(detail, x, s, 0.84, 2 * n.radius + 0.69, 0.088, 0.63, sand, 148, dx ? pi / 2 : 0)
       }
@@ -671,7 +671,7 @@ export function scenery(scene, road, kit) {
         put(detail, x + l.ds * j, s - l.dx * j, 0.027, 0.56, 0.023, 2.68, 0xded9c6, 165, l.dx ? pi / 2 : 0)
       const px = x - l.ds * (l.road.width + 0.62),
         ps = s + l.dx * (l.road.width + 0.62)
-      kit.obstacles.push([px,ps,.17,.17])
+      kit.obstacles.push([px, ps, 0.17, 0.17])
       put(trunk, px, ps, 2.44, 0.083, 4.88, 0.083, slate, 198)
       for (let i = 0; i < 3; i++)
         put(metal, px - l.dx * 0.26, ps - l.ds * 0.26, 4.13 + i * 0.35, 0.38, 0.054, 0.26, slate, 119, l.yaw)
@@ -709,7 +709,7 @@ export function scenery(scene, road, kit) {
         put(structure, 10.3 * side, s, -0.52, 2.3, 1.21, 5.32, zinc, 423, 0, pitch)
         put(detail, 9.7 * side, s, 0.135, 0.27, 0.3, 5.12, sand, 220, 0, pitch)
         if (merge && side === 1) continue
-        kit.obstacles.push([side*9.97,s,.2,5.28,inside?'wall':'low'])
+        kit.obstacles.push([side * 9.97, s, 0.2, 5.28, inside ? 'wall' : 'low'])
         if (inside) {
           put(structure, side * 10.68, s, 3.88, 1.1, 8.4, 5.2, 0x65656a, 418, 0, pitch)
           put(detail, side * 10.04, s, 2.3, 0.24, 4.81, 4.87, 0x9da5a3, 175, 0, pitch)
@@ -884,11 +884,13 @@ export function scenery(scene, road, kit) {
       }
     }
   }
-  for(const r of jumps){
-    const y=road.elevation(r.s)-road.elevation(r.s+5)
-    put(structure,r.x,r.s+5,y+1.06,6.4,.19,10.31,0x434853,260,0,Math.atan(.245))
-    for(const side of [-1,1])put(detail,r.x+side*2.91,r.s+5,y+1.17,.27,.04,10.31,0xffac19,194,0,Math.atan(.245))
-    for(let j=1;j<10;j+=2)put(detail,r.x,r.s+j,j*.245+.01,4.8,.04,.22,ivory,154,0,Math.atan(.245))
+  for (const r of jumps) {
+    const y = road.elevation(r.s) - road.elevation(r.s + 5)
+    put(structure, r.x, r.s + 5, y + 1.06, 6.4, 0.19, 10.31, 0x434853, 260, 0, Math.atan(0.245))
+    for (const side of [-1, 1])
+      put(detail, r.x + side * 2.91, r.s + 5, y + 1.17, 0.27, 0.04, 10.31, 0xffac19, 194, 0, Math.atan(0.245))
+    for (let j = 1; j < 10; j += 2)
+      put(detail, r.x, r.s + j, j * 0.245 + 0.01, 4.8, 0.04, 0.22, ivory, 154, 0, Math.atan(0.245))
   }
   stream.seal()
   kit.stream = stream
@@ -1067,7 +1069,11 @@ function landscape(parent, road, kit) {
                   ? -222 * j
                   : -9 * j
         const hill = side > 0 && s > 5220 && s < BORDER - 740
-        return [x, road.elevation(s) - (s>=BORDER||s<4850?.085:1.55) + (hill ? j * 80 : 0), 0x5b633d]
+        return [
+          x,
+          road.elevation(s) - (s >= BORDER || s < 4850 ? 0.085 : 1.55) + (hill ? j * 80 : 0),
+          0x5b633d,
+        ]
       },
       new T.MeshLambertMaterial({ vertexColors: true }),
     )

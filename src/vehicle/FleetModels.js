@@ -126,15 +126,19 @@ export class FleetModels {
       roughness: 0.39,
       side: T.DoubleSide,
     })
+    const matte = coat.clone()
+    matte.clearcoat = 0
+    matte.roughness = 0.83
     const rubber = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.91 })
     const add = (key, g, m, n = 24) => {
       const b = (this.pools[key] = new Pool(parent, g, m, n))
-      b.castShadow = m === coat || m === rubber
+      b.castShadow = m === coat || m === rubber || m === matte
       b.receiveShadow = true
     }
     for (const name of names) {
       const base = kit.model[name]
       add(name, base, coat)
+      if (['hatch', 'sedan', 'suv', 'sport'].includes(name)) add(name + 'Matte', base, matte, 5)
       for (const part of ['Glass', 'Trim', 'Detail', 'Mirrors', 'Bumpers', 'Far'])
         add(name + part, kit.model[name + part], part === 'Glass' ? glass : trim)
       if (names.length > 2)
@@ -183,8 +187,8 @@ export class FleetModels {
       return
     }
     const damaged = v.damage > 0.55 && v.crush && this.pools[name + v.crush]
-    this.part(damaged ? name + v.crush : name, 0, 0, 0, col)
-    this.part(name + 'Glass',0,0,0,v.mods?.tint?0x323849:white)
+    this.part(damaged ? name + v.crush : v.mods?.matte ? name + 'Matte' : name, 0, 0, 0, col)
+    this.part(name + 'Glass', 0, 0, 0, v.mods?.tint ? 0x323849 : white)
     this.part((damaged ? name + v.crush : name) + 'Trim')
     if (level === 2) {
       this.part(name + 'Detail')
@@ -205,7 +209,17 @@ export class FleetModels {
         const x = side * (w - 0.106),
           z = end * ax
         this.part(level === 2 ? 'rubber' : 'wheel', x, r + drop, z, white, r / 0.35, steer, -(v.spin || 0))
-        if (level === 2) this.part('alloy', x, r + drop, z, v.mods?.wheels?0xd0aa66:white, r / 0.35, steer, -(v.spin || 0))
+        if (level === 2)
+          this.part(
+            'alloy',
+            x,
+            r + drop,
+            z,
+            v.mods?.wheels ? 0xd0aa66 : white,
+            r / 0.35,
+            steer,
+            -(v.spin || 0),
+          )
       }
     }
   }

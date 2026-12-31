@@ -92,8 +92,8 @@ export class Dynamics {
     const v = Math.abs(this.speed),
       kmh = v * 3.6
     const contact = this.contacts / 4
-    const ground=this.terrain
-    const power = (this.reverse ? 6900 : traction(kmh) * 0.976)*(ground?.power??1)
+    const ground = this.terrain
+    const power = (this.reverse ? 6900 : traction(kmh) * 0.976) * (ground?.power ?? 1)
     const clutch = this.shift > 0 ? 1 - 0.55 * Math.sin(this.shift * 20) : 1
     const drive =
       power * this.throttle * clutch * (this.reverse ? -1 : 1) * (1 - this.brake) * (1 - this.eBrake * 0.8)
@@ -106,10 +106,13 @@ export class Dynamics {
         ? Math.abs(this.steer + 0.18 * input.turn) * v
         : 0
     const assistBrake = C.turnAssist * clamp((demand - 19) / 29, 0, 1)
-    const resist = coast + (ground?.loss??0) + (ground?.brake??1)*C.brakeDeceleration * Math.min(1, this.brake + this.eBrake * 0.62 + assistBrake)
+    const resist =
+      coast +
+      (ground?.loss ?? 0) +
+      (ground?.brake ?? 1) * C.brakeDeceleration * Math.min(1, this.brake + this.eBrake * 0.62 + assistBrake)
     const prev = this.speed
     if (contact) {
-      const free = this.speed + (drive / C.mass - (ground?.slope??0)) * contact * dt
+      const free = this.speed + (drive / C.mass - (ground?.slope ?? 0)) * contact * dt
       this.speed = clamp(
         Math.sign(free) * Math.max(0, Math.abs(free) - (resist * contact + drag) * dt),
         -C.maxReverseKmh / 3.6,
@@ -147,14 +150,16 @@ export class Dynamics {
         : Math.min(v * 0.19, 1.4, C.highwayGrip / Math.max(1, v))
       this.yawRate = damp(
         this.yawRate,
-        this.steer * rate * (ground?.grip??1) * Math.sign(this.speed) * (1 + 0.45 * this.eBrake) + lock,
+        this.steer * rate * (ground?.grip ?? 1) * Math.sign(this.speed) * (1 + 0.45 * this.eBrake) + lock,
         14,
         dt,
       )
       this.travelYaw += this.yawRate * dt
       this.slip = damp(
         this.slip,
-        this.steer * (0.02 + (ground?.skid??0) + C.driftAngle * this.eBrake) * clamp(this.speed / 11, -1, 1),
+        this.steer *
+          (0.02 + (ground?.skid ?? 0) + C.driftAngle * this.eBrake) *
+          clamp(this.speed / 11, -1, 1),
         countersteer ? 11 : C.recoveryRate,
         dt,
       )
@@ -163,7 +168,7 @@ export class Dynamics {
       this.vs = this.speed * Math.cos(this.travelYaw)
       const k = curvature(this.s)
       this.ay = damp(this.ay, this.speed * this.yawRate - this.vs * this.vs * k, 10, dt)
-      if (ground) return ground.advance(this,dt)
+      if (ground) return ground.advance(this, dt)
       this.s += (this.vs * dt) / (1 + k * this.x)
       this.x += this.vx * dt
       contain(this)

@@ -57,9 +57,9 @@ export class Navigator {
     g.lineWidth = 13 / zoom
     g.strokeStyle = '#879294'
     g.stroke(this.streets)
-    const nav=p.roam?p.exploreNav:p.nav
-    if (nav && (p.roam||p.fade>0)) {
-      g.globalAlpha = p.roam?1:p.fade
+    const nav = p.roam ? p.exploreNav : p.nav
+    if (nav && (p.roam || p.fade > 0)) {
+      g.globalAlpha = p.roam ? 1 : p.fade
       g.beginPath()
       line(g, c.x, c.s, true)
       let at = c
@@ -70,9 +70,9 @@ export class Navigator {
       g.lineWidth = 9 / zoom
       g.strokeStyle = '#ffc557'
       g.stroke()
-      g.globalAlpha=1
+      g.globalAlpha = 1
     }
-    if(p.fade>0){
+    if (p.fade > 0) {
       for (const v of p.fleet.cars) {
         if (!v.active || !v.police) continue
         place(pos, v.x, 0, v.s)

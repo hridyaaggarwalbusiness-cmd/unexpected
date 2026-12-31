@@ -179,7 +179,7 @@ export class Engine {
       rpm = c.rpm / car.redline,
       v = Math.min(1, Math.abs(c.speed) / 86)
     const d = this.director,
-      sub = d.pursuit.roam?.mode==='SWIMMING'?.31:Math.min(1, d.sinking * 2),
+      sub = d.pursuit.roam?.mode === 'SWIMMING' ? 0.31 : Math.min(1, d.sinking * 2),
       air = 1 - c.contacts / 4
     this.submerge.frequency.setTargetAtTime(
       19500 * Math.exp(-4.9 * sub) * (d.flight ? 0.37 + d.scale * 0.63 : 1),
@@ -223,9 +223,10 @@ export class Engine {
     )
     this.skid.gain.setTargetAtTime(c.contacts ? 0.41 * scrub * Math.min(1, v * 5) : 0, t, 0.039)
     this.skid.filter.frequency.setTargetAtTime(925 + 380 * scrub + 70 * Math.sin(t * 31), t, 0.028)
-    if(d.pursuit.roam&&!d.pursuit.roam.vehicle&&!d.pursuit.roam.boat){
-      for(const layer of this.layers)layer.gain.gain.setTargetAtTime(0,t,.06)
-      for(const sound of [this.hiss,this.road,this.exhaust,this.intake,this.skid])sound.gain.setTargetAtTime(0,t,.06)
+    if (d.pursuit.roam && !d.pursuit.roam.vehicle && !d.pursuit.roam.boat) {
+      for (const layer of this.layers) layer.gain.gain.setTargetAtTime(0, t, 0.06)
+      for (const sound of [this.hiss, this.road, this.exhaust, this.intake, this.skid])
+        sound.gain.setTargetAtTime(0, t, 0.06)
     }
     if (c.gear !== this.lastGear) this.pulse(this.thud.gain, 0.78, 0.18)
     this.lastGear = c.gear

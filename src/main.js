@@ -28,14 +28,17 @@ async function init() {
   const model = makeAurex(renderer.scene)
   const spray = createSpray(model.root)
   const d = game.director
-  const [world,driver] = await Promise.all([createWorld(renderer, road, d),Driver.load()])
-  const roam=new Roam(game,world.kit)
-  const roamView=new View(roam,model,renderer,driver)
-  roamView.effects=new Feedback(roam)
+  const [world, driver] = await Promise.all([createWorld(renderer, road, d), Driver.load()])
+  const roam = new Roam(game, world.kit)
+  const roamView = new View(roam, model, renderer, driver)
+  roamView.effects = new Feedback(roam)
   new Activities(roam)
   new Wanted(roam)
   new Panel(roam)
-  el('explore').onclick=()=>{audio.start();roam.resume()}
+  el('explore').onclick = () => {
+    audio.start()
+    roam.resume()
+  }
   audio.director = d
   d.onEffect = (...args) => {
     world.effects.burst(...args)
@@ -100,7 +103,7 @@ async function init() {
   input.bind(
     (code) => {
       audio.start()
-      if(roam.active&&game.phase==='driving'&&roam.key(code))return
+      if (roam.active && game.phase === 'driving' && roam.key(code)) return
       if (code === 'KeyM') mute()
       dirty = true
       if (code === 'F3') el('debug').hidden = !el('debug').hidden
@@ -155,14 +158,14 @@ async function init() {
       }
       audio.update(game.car)
       const car = game.view
-      if(roam.active)roamView.render(car,Math.min(.1,dt))
+      if (roam.active) roamView.render(car, Math.min(0.1, dt))
       else {
-      model.update(car, d)
-      if (game.phase === 'intro') rig.intro(car)
-      else rig.update(car, Math.min(0.1, dt))
-      if (game.phase !== 'intro') rig.disaster(car, d, ui.reduced)
+        model.update(car, d)
+        if (game.phase === 'intro') rig.intro(car)
+        else rig.update(car, Math.min(0.1, dt))
+        if (game.phase !== 'intro') rig.disaster(car, d, ui.reduced)
       }
-      document.body.classList.toggle('walking',roam.active&&!roam.vehicle&&!roam.boat)
+      document.body.classList.toggle('walking', roam.active && !roam.vehicle && !roam.boat)
       document.body.classList.toggle('cutaway', !!d.pursuit.events.camera.shot && game.phase === 'driving')
       const scale = renderer.scale
       renderer.measure(dt, game.phase === 'driving')
@@ -183,7 +186,8 @@ async function init() {
   }
   if (import.meta.env.DEV)
     window.gt = {
-      game,roam,
+      game,
+      roam,
       renderer,
       model,
       world,

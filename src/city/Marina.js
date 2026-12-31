@@ -14,20 +14,29 @@ const waves = [
 export function waterHeight(x, s, time) {
   let y = seaLevel
   for (const [a, k, l, w] of waves) y += a * Math.sin(x * k + s * l - time * w)
-  return seaLevel+(y-seaLevel)*attenuation(x,s)
+  return seaLevel + (y - seaLevel) * attenuation(x, s)
 }
-const attenuation=(x,s)=> .34+.66*T.MathUtils.smoothstep(-x,238,294)
-export const getWaterHeight=waterHeight
-export function getWaterNormal(x,s,t){
- return new T.Vector3(waterHeight(x-.1,s,t)-waterHeight(x+.1,s,t),.2,waterHeight(x,s-.1,t)-waterHeight(x,s+.1,t)).normalize()
+const attenuation = (x, s) => 0.34 + 0.66 * T.MathUtils.smoothstep(-x, 238, 294)
+export const getWaterHeight = waterHeight
+export function getWaterNormal(x, s, t) {
+  return new T.Vector3(
+    waterHeight(x - 0.1, s, t) - waterHeight(x + 0.1, s, t),
+    0.2,
+    waterHeight(x, s - 0.1, t) - waterHeight(x, s + 0.1, t),
+  ).normalize()
 }
-export function getWaterVelocity(x,s,t){
- let y=0,dx=0,ds=0
- for(const [a,k,l,w] of waves){
- const phase=x*k+s*l-t*w,f=.48*a*w*Math.sin(phase)/Math.hypot(k,l)
- y-=a*w*Math.cos(phase); dx+=k*f;ds+=l*f
- }
- return new T.Vector3(dx,y,ds).multiplyScalar(attenuation(x,s))
+export function getWaterVelocity(x, s, t) {
+  let y = 0,
+    dx = 0,
+    ds = 0
+  for (const [a, k, l, w] of waves) {
+    const phase = x * k + s * l - t * w,
+      f = (0.48 * a * w * Math.sin(phase)) / Math.hypot(k, l)
+    y -= a * w * Math.cos(phase)
+    dx += k * f
+    ds += l * f
+  }
+  return new T.Vector3(dx, y, ds).multiplyScalar(attenuation(x, s))
 }
 export const coastline = (s) => -261 + 2.4 * Math.sin(s * 0.061) + 1.5 * Math.sin(s * 0.127)
 export function beachHeight(road, x, s) {
@@ -393,9 +402,9 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       const { mesh, x, s } = b
       mesh.visible = (x - c.x) ** 2 + (s - c.s) ** 2 < 325 ** 2
       if (!mesh.visible) continue
-      if(b.controlled){
-        place(mesh.position,x,b.y,s)
-        mesh.rotation.set(b.pitch,heading(s)-b.yaw,b.roll,'YXZ')
+      if (b.controlled) {
+        place(mesh.position, x, b.y, s)
+        mesh.rotation.set(b.pitch, heading(s) - b.yaw, b.roll, 'YXZ')
         continue
       }
       const t = clock.value,
@@ -406,7 +415,12 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
         a = waterHeight(x - w, s, t),
         d = waterHeight(x + w, s, t)
       place(mesh.position, x, (f + r + a + d) * 0.25, s)
-      mesh.rotation.set(Math.atan((f - r) / (2 * l)), heading(s)-(b.yaw||0), Math.atan((d - a) / (2 * w)), 'YXZ')
+      mesh.rotation.set(
+        Math.atan((f - r) / (2 * l)),
+        heading(s) - (b.yaw || 0),
+        Math.atan((d - a) / (2 * w)),
+        'YXZ',
+      )
     }
   }
 }

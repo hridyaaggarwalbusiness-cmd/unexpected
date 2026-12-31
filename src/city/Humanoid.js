@@ -529,12 +529,12 @@ export function pose(
       0.73 * panic -
       0.64 * seat -
       (state === 'talk' && k < 0 ? 0.69 + 0.3 * Math.sin(time * 4) : 0)
-    if(state==='photo'||state==='load'||state==='request'&&k>0){
-      b[j+3].rotation.x=state==='request'?-2.6:state==='load'?-.72:-1.06
-      b[j+4].rotation.x=state==='photo'?-1.76:-.63
-      b[j+3].rotation.z=k*(.23+.2*Math.sin(time*4))
+    if (state === 'photo' || state === 'load' || (state === 'request' && k > 0)) {
+      b[j + 3].rotation.x = state === 'request' ? -2.6 : state === 'load' ? -0.72 : -1.06
+      b[j + 4].rotation.x = state === 'photo' ? -1.76 : -0.63
+      b[j + 3].rotation.z = k * (0.23 + 0.2 * Math.sin(time * 4))
     }
-    if(state==='shop')b[4].rotation.y=.64
+    if (state === 'shop') b[4].rotation.y = 0.64
     b[j + 5].rotation.z = k * 0.071 * sway
   }
 }

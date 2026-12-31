@@ -1,245 +1,444 @@
-import {MathUtils as M} from 'three'
-import {quarter,random,nearest,station,clamp} from '../city/Network.js'
-import {waterHeight} from '../city/Marina.js'
-import {distance,offset,ramps} from './Terrain.js'
-import {character,body} from '../city/Humanoid.js'
-import {actor} from './View.js'
-import {seatPoint,doorPoint} from './Access.js'
+import { MathUtils as M } from 'three'
+import { quarter, random, nearest, station, clamp } from '../city/Network.js'
+import { waterHeight } from '../city/Marina.js'
+import { distance, offset, ramps } from './Terrain.js'
+import { character, body } from '../city/Humanoid.js'
+import { actor } from './View.js'
+import { seatPoint, doorPoint } from './Access.js'
 
-const hotel={x:-5,s:12946},port={x:491,s:12942},cafe={x:-212,s:13110}
-const marina={x:-214,s:12723}
-const pt=(x,s)=>({x,s})
-export const jobs={
- fare:['Passenger',125,450,'Take me to my stop? A smooth ride earns a tip.'],
- urgent:['Last train',84,500,'I missed my bus. Can you get me there quickly?'],
- delivery:['Express parcel',104,650,'This parcel has to reach the waterfront.'],
- race:['Street sprint',95,1450,'First through the marked gates wins.'],
- luxury:['Showroom transfer',128,1300,'Bring our silver Veloce to the garage without a scratch.'],
- rescue:['Harbour rescue',165,950,'A swimmer is stranded offshore. Take a rescue craft and bring them back.'],
- stunt:['Clean landing',115,680,'Launch from a striped ramp and land on four wheels.'],
- speed:['Flying mile',100,880,'Pass each gate above 72 km/h.'],
- vista:['Belvedere',8,100,'Take a moment above the city.'],
- vault:['Midnight ledger',155,1750,'Match the light sequence, leave the bank and lose your tail.']
+const hotel = { x: -5, s: 12946 },
+  port = { x: 491, s: 12942 },
+  cafe = { x: -212, s: 13110 }
+const marina = { x: -214, s: 12723 }
+const pt = (x, s) => ({ x, s })
+export const jobs = {
+  fare: ['Passenger', 125, 450, 'Take me to my stop? A smooth ride earns a tip.'],
+  urgent: ['Last train', 84, 500, 'I missed my bus. Can you get me there quickly?'],
+  delivery: ['Express parcel', 104, 650, 'This parcel has to reach the waterfront.'],
+  race: ['Street sprint', 95, 1450, 'First through the marked gates wins.'],
+  luxury: ['Showroom transfer', 128, 1300, 'Bring our silver Veloce to the garage without a scratch.'],
+  rescue: [
+    'Harbour rescue',
+    165,
+    950,
+    'A swimmer is stranded offshore. Take a rescue craft and bring them back.',
+  ],
+  stunt: ['Clean landing', 115, 680, 'Launch from a striped ramp and land on four wheels.'],
+  speed: ['Flying mile', 100, 880, 'Pass each gate above 72 km/h.'],
+  vista: ['Belvedere', 8, 100, 'Take a moment above the city.'],
+  vault: ['Midnight ledger', 155, 1750, 'Match the light sequence, leave the bank and lose your tail.'],
 }
-const routes=[
- [pt(0,12690),pt(0,12910),pt(0,13080),pt(128,13080)],
- [pt(128,12910),pt(128,12690),pt(316,12690),pt(496,12690)],
- [pt(496,12910),pt(316,12910),pt(316,13080),pt(128,13080)]
+const routes = [
+  [pt(0, 12690), pt(0, 12910), pt(0, 13080), pt(128, 13080)],
+  [pt(128, 12910), pt(128, 12690), pt(316, 12690), pt(496, 12690)],
+  [pt(496, 12910), pt(316, 12910), pt(316, 13080), pt(128, 13080)],
 ]
-export const listOffers=['fare','urgent','delivery','race','luxury','rescue','stunt','speed']
-export class Activities{
- constructor(w){
-  this.w=w;w.missions=this
-  this.guest=character(body(2));w.view.group.add(this.guest)
-  this.guest.visible=false
-  this.rng=random(w.d.seed*293+723)
-  this.reset()
-  for(const name of ['arrival','resume'])w.addEventListener(name,()=>this.reset())
-  w.addEventListener('impact',()=>{if(this.active)this.active.penalty+=w.c.crash})
- }
- reset(){
-  this.offer=this.active=this.retry=null;this.next=this.w.time+8;this.index=0
-  this.guest.visible=false;this.state='AVAILABLE';this.ambient=null
- }
- get target(){return this.active?.goal||this.w.waypoint||this.offer?.point}
- get title(){
-  const a=this.active
-  if(!a)return this.w.waypoint?'Waypoint':this.offer?.title
-  return jobs[a.kind][0]+'  ·  '+Math.ceil(a.remaining)+' s'
- }
- locksExit(){return ['boarding','riding','leaving'].includes(this.active?.stage)}
- addCar(v){
-  this.w.cars.push(v);this.w.kit.parked.push(v);return v
- }
- remove(v){
-  if(!v)return
-  for(const list of [this.w.kit.parked,this.w.cars]){
-   const i=list.indexOf(v);if(i>=0)list.splice(i,1)
+export const listOffers = ['fare', 'urgent', 'delivery', 'race', 'luxury', 'rescue', 'stunt', 'speed']
+export class Activities {
+  constructor(w) {
+    this.w = w
+    w.missions = this
+    this.guest = character(body(2))
+    w.view.group.add(this.guest)
+    this.guest.visible = false
+    this.rng = random(w.d.seed * 293 + 723)
+    this.reset()
+    for (const name of ['arrival', 'resume']) w.addEventListener(name, () => this.reset())
+    w.addEventListener('impact', () => {
+      if (this.active) this.active.penalty += w.c.crash
+    })
   }
- }
- director(){
-  const w=this.w,c=w.c
-  if(w.time<this.next||this.active||w.wanted?.level||w.transition)return
-  if(this.offer){
-   if(this.offer.actor&&w.kit.population.pedestrians.has(this.offer.actor.id))this.offer.actor.wait=0
-   this.offer=null;this.next=w.time+9
-   return
+  reset() {
+    this.offer = this.active = this.retry = null
+    this.next = this.w.time + 8
+    this.index = 0
+    this.guest.visible = false
+    this.state = 'AVAILABLE'
+    this.ambient = null
   }
-  const district=quarter(c.x,c.s)
-  const first=this.index++===0
-  const kind=first?'fare':(['Waterfront','Beach'].includes(district)&&this.rng()<.45?'rescue':listOffers[(this.index-1)%listOffers.length])
-  const npc=[...w.kit.population.pedestrians.values()].filter(a=>!a.activity&&!a.edge.cross&&distance(a,c)<47).sort((a,b)=>distance(a,c)-distance(b,c))[0]
-  const ride=['fare','urgent'].includes(kind)
-  const point=ride&&npc?npc:kind==='rescue'?marina:kind==='delivery'?port:kind==='stunt'?ramps[0]:kind==='luxury'?pt(3,12565):hotel
-  this.offer={kind,actor:ride?npc:null,point,title:jobs[kind][0]}
-  this.next=w.time+38
-  w.notify(jobs[kind][0]+'   ·   E nearby or Tab for jobs')
-  if(!first&&!this.ambient){
-   const road=nearest(c.x,c.s),u=station(road,c.x,c.s),dir=u>road.length/2?-1:1
-   const i=this.index%4
-   const cars=[],placeCar=(model,lateral,along,police=false)=>{
-    const v=this.addCar({x:road.a.x+road.dx*(u+dir*along)+road.ds*lateral,s:road.a.s+road.ds*(u+dir*along)-road.dx*lateral,yaw:Math.atan2(-dir*road.dx,-dir*road.ds),id:4,model,locked:true,police,braking:i===0})
-    cars.push(v)
-   }
-   const lane=road.width-1.4
-   if(i===0)placeCar('hatch',lane,72)
-   if(i===1){placeCar('sport',dir*2,65);placeCar('police',dir*2,80,true)}
-   if(i===2)placeCar('truck',dir*2,74)
-   if(i===3)placeCar('van',lane,67)
-   this.ambient={cars,i,end:w.time+18,drop:w.time+1}
+  get target() {
+    return this.active?.goal || this.w.waypoint || this.offer?.point
   }
- }
- ambientStep(dt){
-  const a=this.ambient,w=this.w
-  if(!a)return
-  const drive=a.i===1||a.i===2
-  for(const v of a.cars){
-   if(drive){
-    const speed=a.i===1?23:9
-    const next=offset(v,0,dt*speed)
-    if(w.land.sample(next.x,next.s).kind!=='asphalt'){a.end=0;break}
-    Object.assign(v,next);v.spin=(v.spin||0)+speed*dt/.34
-   }
-   if(w.time>=a.drop&&(a.i===2||a.i===3)){
-    w.view.effects?.drop(offset(v,-1.7,-3),'cargo');a.drop=w.time+1.8
-   }
+  get title() {
+    const a = this.active
+    if (!a) return this.w.waypoint ? 'Waypoint' : this.offer?.title
+    return jobs[a.kind][0] + '  ·  ' + Math.ceil(a.remaining) + ' s'
   }
-  if(w.time>a.end||distance(w.c,a.cars[0])>240){
-   for(const v of a.cars)this.remove(v)
-   this.ambient=null
+  locksExit() {
+    return ['boarding', 'riding', 'leaving'].includes(this.active?.stage)
   }
- }
- start(kind,npc){
-  const w=this.w
-  if(!jobs[kind]||this.active||w.transition||w.wanted?.level)return false
-  const id=w.save.issue()
-  const a=this.active={id,kind,remaining:jobs[kind][1],stage:'accepted',index:0,penalty:0}
-  this.state='ACCEPTED';this.retry=this.offer=null
-  const choose=arr=>arr[Math.floor(this.rng()*arr.length)]
-  if(kind==='fare'||kind==='urgent'){
-   a.pickup=npc?pt(npc.x,npc.s):hotel
-   a.goal=a.pickup;a.text='Stop beside the passenger'
-   a.destination=choose([port,cafe,marina,pt(4,12568)].filter(p=>distance(a.pickup,p)>100))
-   if(npc){a.actor=npc;npc.heldUntil=w.p.time+jobs[kind][1]}
+  addCar(v) {
+    this.w.cars.push(v)
+    this.w.kit.parked.push(v)
+    return v
   }
-  if(kind==='delivery'){a.goal=port;a.text='Collect the parcel at Porto Cargo'}
-  if(kind==='luxury'){
-   const spot=w.parking(pt(6.6,12567))
-   if(!spot){this.active=null;w.notify('Showroom lane blocked');return false}
-   a.car=this.addCar({...spot,yaw:0,model:'sport',id:0,mods:{paint:0xe2e4ef},damage:0})
-   a.goal=spot;a.text='Enter the silver Veloce · F'
-  }
-  if(kind==='race'||kind==='speed'){
-   a.route=choose(routes);a.goal=a.route[0];a.text='Drive to the start gate'
-  }
-  if(kind==='rescue'){a.goal=pt(-268,12723);a.text='Board a rescue craft at the pier · F';a.swimmer=pt(-314-this.rng()*31,12758+this.rng()*82)}
-  if(kind==='stunt'){a.goal=choose(ramps);a.text='Approach from the south · launch north'}
-  if(kind==='vista'){w.scenic=w.time+5;a.text='Coastal panorama';a.goal=pt(w.c.x,w.c.s)}
-  if(kind==='vault'){a.goal=pt(495,13080);a.text='Lose the patrols and reach the depot';w.wanted.report(3)}
-  this.state='ACTIVE';w.notify(a.text)
-  return true
- }
- finish(success,reason='Time expired'){
-  const a=this.active,w=this.w
-  if(!a)return
-  this.active=null
-  this.state=success?'COMPLETED':'FAILED'
-  if(success){
-   const base=jobs[a.kind][2],rep=w.save.data.rep[quarter(w.c.x,w.c.s)]||0
-   const fare=['fare','urgent'].includes(a.kind)
-   const reward=Math.round(base*(fare?clamp(.78+.22*a.remaining/jobs[a.kind][1]-.17*a.penalty,.46,1):1)+Math.min(100,Math.max(0,rep)*10))
-   if(w.save.reward(a.id,a.kind,reward,w.c)){
-    this.state='REWARD'
-    w.notify(jobs[a.kind][0]+' complete   +$'+reward)
-   }
-  }else{this.retry=a.kind;w.notify(reason+'   ·   G  Retry')}
-  if(a.actor){a.actor.heldUntil=0;a.actor.hidden=false}
-  if(a.car&&a.car===w.vehicle){w.vehicle.locked=false;w.vehicle.temporary=true}
-  else if(a.car&&a.car===w.transition?.v){this.remove(a.car);w.transition=null;w.mode='ON_FOOT'}
-  else this.remove(a.car)
-  this.remove(a.rival)
-  this.guest.visible=false;this.next=w.time+15
-  this.state='CLEANUP'
- }
- tick(dt){
-  this.ambientStep(dt);this.director()
-  const w=this.w,a=this.active,c=w.c
-  if(!a)return
-  if((a.remaining-=dt)<=0)return this.finish(false)
-  const near=distance(c,a.goal)<11,stop=near&&Math.abs(c.speed)<1.5
-  switch(a.kind){
-   case 'fare':case 'urgent':{
-    if(a.stage==='accepted'&&stop&&w.vehicle&&!w.transition&&w.land.grid.clear(c,a.goal)){
-     a.stage='boarding';a.since=w.time;a.carriage=w.vehicle;a.text='Passenger boarding'
-     if(a.actor)a.actor.hidden=true
+  remove(v) {
+    if (!v) return
+    for (const list of [this.w.kit.parked, this.w.cars]) {
+      const i = list.indexOf(v)
+      if (i >= 0) list.splice(i, 1)
     }
-    if(a.stage==='boarding'&&w.time-a.since>2){
-     a.stage='riding';a.goal=a.destination;a.text='Drive smoothly · stop at the marker'
-    }else if(a.stage==='riding'&&stop){
-     a.stage='leaving';a.since=w.time;a.text='Dropping off passenger'
-    }else if(a.stage==='leaving'&&w.time-a.since>1.65)return this.finish(true)
-    break
-   }
-   case 'delivery':
-    if(stop){
-     if(a.stage==='carrying')return this.finish(true)
-     a.stage='carrying';a.goal=this.rng()<.5?marina:cafe;a.text='Deliver the parcel · stop at the marker'
-    }break
-   case 'luxury':
-    if(a.car.damage>.28)return this.finish(false,'Car damaged')
-    if(w.vehicle===a.car){
-     if(a.stage==='driving'&&stop)return this.finish(true)
-     a.stage='driving';a.goal=pt(490,12724);a.text='Deliver to Officina 08 · avoid damage'
-    }break
-   case 'rescue':
-    if(!w.boat){
-      if(a.stage!=='accepted')return this.finish(false,'Left the rescue craft')
-      a.goal=pt(-268,12723);a.text='Board at the pier · F';break
+  }
+  director() {
+    const w = this.w,
+      c = w.c
+    if (this.offer?.actor && w.kit.population.pedestrians.get(this.offer.actor.id) !== this.offer.actor) {
+      this.offer = null
+      this.next = w.time + 7
     }
-    if(a.stage==='accepted'){a.goal=a.swimmer;a.stage='at sea';a.text='Slow down beside the swimmer'}
-    else if(a.stage==='at sea'&&stop){a.stage='rescued';a.goal=pt(-281,12723);a.text='Stop at the pier with the survivor'}
-    else if(a.stage==='rescued'&&stop)return this.finish(true)
-    break
-   case 'stunt':
-    if(distance(c,a.goal)<29&&c.s>a.goal.s+8&&c.contacts===0&&w.vehicle)a.air=(a.air||0)+dt
-    if(a.air>.19&&c.contacts===4&&w.vehicle)return this.finish(c.impact<.92,'Hard landing')
-    break
-   case 'race':case 'speed':
-    if(a.rival){
-     const v=a.rival,goal=a.route[v.gate],d=distance(v,goal)
-     v.yaw=Math.atan2(goal.x-v.x,goal.s-v.s)
-     const step=dt*Math.min(29,16+(w.save.data.completed.race||0)*1.4)
-     v.x+=step*Math.sin(v.yaw);v.s+=step*Math.cos(v.yaw);v.spin+=step/.34
-     if(d<2&&++v.gate===a.route.length)return this.finish(false,'Rival finished first')
+    if (w.time < this.next || this.active || w.wanted?.level || w.transition) return
+    if (this.offer) {
+      if (this.offer.actor && w.kit.population.pedestrians.has(this.offer.actor.id)) this.offer.actor.wait = 0
+      this.offer = null
+      this.next = w.time + 9
+      return
     }
-    if(near&&w.vehicle){
-     if(a.index&&a.kind==='speed'&&c.speed<20){a.text='Cross the gate above 72 km/h';break}
-     if(!a.index&&a.kind==='race')a.rival=this.addCar({...offset(c,3,-5),model:'sport',id:5,yaw:c.yaw,gate:1,spin:0,locked:true})
-     if(++a.index===a.route.length)return this.finish(true)
-     a.goal=a.route[a.index];a.text='Gate '+a.index+' / 3'+(a.kind==='speed'?' · 72 km/h minimum':' · beat the Veloce')
-    }break
-   case 'vault':if(near&&!w.wanted.level)return this.finish(true);break
-   case 'vista':if(w.scenic<=w.time)return this.finish(true)
+    const district = quarter(c.x, c.s)
+    const first = this.index++ === 0
+    const kind = first
+      ? 'fare'
+      : ['Waterfront', 'Beach'].includes(district) && this.rng() < 0.45
+        ? 'rescue'
+        : listOffers[(this.index - 1) % listOffers.length]
+    const npc = [...w.kit.population.pedestrians.values()]
+      .filter((a) => !a.activity && !a.edge.cross && distance(a, c) < 47)
+      .sort((a, b) => distance(a, c) - distance(b, c))[0]
+    const ride = ['fare', 'urgent'].includes(kind)
+    const point =
+      ride && npc
+        ? npc
+        : kind === 'rescue'
+          ? marina
+          : kind === 'delivery'
+            ? port
+            : kind === 'stunt'
+              ? ramps[0]
+              : kind === 'luxury'
+                ? pt(3, 12565)
+                : hotel
+    this.offer = { kind, actor: ride ? npc : null, point, title: jobs[kind][0] }
+    this.next = w.time + 38
+    w.notify(jobs[kind][0] + '   ·   E nearby or Tab for jobs')
+    if (!first && !this.ambient) {
+      const road = nearest(c.x, c.s),
+        u = station(road, c.x, c.s),
+        dir = u > road.length / 2 ? -1 : 1
+      const i = this.index % 4
+      const cars = [],
+        placeCar = (model, lateral, along, police = false) => {
+          const v = this.addCar({
+            x: road.a.x + road.dx * (u + dir * along) + road.ds * lateral,
+            s: road.a.s + road.ds * (u + dir * along) - road.dx * lateral,
+            yaw: Math.atan2(-dir * road.dx, -dir * road.ds),
+            id: 4,
+            model,
+            locked: true,
+            police,
+            braking: i === 0,
+          })
+          cars.push(v)
+        }
+      const lane = road.width - 1.4
+      if (i === 0) placeCar('hatch', lane, 72)
+      if (i === 1) {
+        placeCar('sport', dir * 2, 65)
+        placeCar('police', dir * 2, 80, true)
+      }
+      if (i === 2) placeCar('truck', dir * 2, 74)
+      if (i === 3) placeCar('van', lane, 67)
+      this.ambient = { cars, i, end: w.time + 18, drop: w.time + 1 }
+    }
   }
- }
- draw(){
-  const a=this.active,w=this.w,g=this.guest
-  g.visible=false
-  if(!a)return
-  if(a.pickup){
-   if(a.stage==='accepted'&&a.actor&&!a.actor.hidden&&w.kit.population.pedestrians.get(a.actor.id)===a.actor)return
-   const v=a.carriage
-   if(!v)return actor(g,{...a.pickup,y:w.land.getRoadHeight(a.pickup.x,-a.pickup.s),yaw:1.57},'request',w.time)
-   const leaving=a.stage==='leaving',u=leaving?1-(w.time-a.since)/1.65:clamp((w.time-a.since)/2,0,1)
-   const p=doorPoint(v,1),seat=seatPoint(v,1),outside=leaving?offset(v,3,0):a.pickup
-   const t=M.smoothstep(u,.65,1),f=clamp(u/.65,0,1)
-   const x=M.lerp(M.lerp(outside.x,p.x,f),seat.x,t),s=M.lerp(M.lerp(outside.s,p.s,f),seat.s,t)
-   actor(g,{x,s,y:M.lerp(w.land.getRoadHeight(x,-s),seat.y,t),yaw:v.yaw},t===1?'sit':t?'entry':'walk',w.time,{progress:t,distance:f*distance(p,outside)})
+  ambientStep(dt) {
+    const a = this.ambient,
+      w = this.w
+    if (!a) return
+    const drive = a.i === 1 || a.i === 2
+    for (const v of a.cars) {
+      if (drive) {
+        const speed = a.i === 1 ? 23 : 9
+        const next = offset(v, 0, dt * speed)
+        if (w.land.sample(next.x, next.s).kind !== 'asphalt') {
+          a.end = 0
+          break
+        }
+        Object.assign(v, next)
+        v.spin = (v.spin || 0) + (speed * dt) / 0.34
+      }
+      if (w.time >= a.drop && (a.i === 2 || a.i === 3)) {
+        w.view.effects?.drop(offset(v, -1.7, -3), 'cargo')
+        a.drop = w.time + 1.8
+      }
+    }
+    if (w.time > a.end || distance(w.c, a.cars[0]) > 240) {
+      for (const v of a.cars) this.remove(v)
+      this.ambient = null
+    }
   }
-  if(a.swimmer){
-   const onboard=a.stage==='rescued'&&w.boat
-   const p=onboard?offset(w.c,.28,-1):a.swimmer
-   actor(g,{...p,y:waterHeight(p.x,p.s,w.time)+(onboard?.14:-1.25),yaw:w.c.yaw},onboard?'sit':'request',w.time)
+  start(kind, npc) {
+    const w = this.w
+    if (!jobs[kind] || this.active || w.transition || w.wanted?.level) return false
+    const variants = w.kit.population.variants
+    if (variants) {
+      this.guest.geometry = variants[(npc?.id ?? 2) % variants.length][1]
+      this.guest.scale.fromArray(this.guest.geometry.userData.scale)
+    }
+    const id = w.save.issue()
+    const a = (this.active = { id, kind, remaining: jobs[kind][1], stage: 'accepted', index: 0, penalty: 0 })
+    this.state = 'ACCEPTED'
+    this.retry = this.offer = null
+    const choose = (arr) => arr[Math.floor(this.rng() * arr.length)]
+    if (kind === 'fare' || kind === 'urgent') {
+      a.pickup = npc ? pt(npc.x, npc.s) : hotel
+      a.goal = a.pickup
+      a.text = 'Stop beside the passenger'
+      a.destination = choose([port, cafe, marina, pt(4, 12568)].filter((p) => distance(a.pickup, p) > 100))
+      if (npc) {
+        a.actor = npc
+        npc.heldUntil = w.p.time + jobs[kind][1]
+      }
+    }
+    if (kind === 'delivery') {
+      a.goal = port
+      a.text = 'Collect the parcel at Porto Cargo'
+    }
+    if (kind === 'luxury') {
+      const spot = w.parking(pt(6.6, 12567))
+      if (!spot) {
+        this.active = null
+        w.notify('Showroom lane blocked')
+        return false
+      }
+      a.car = this.addCar({ ...spot, yaw: 0, model: 'sport', id: 0, mods: { paint: 0xe2e4ef }, damage: 0 })
+      a.goal = spot
+      a.text = 'Enter the silver Veloce · F'
+    }
+    if (kind === 'race' || kind === 'speed') {
+      a.route = choose(routes)
+      a.goal = a.route[0]
+      a.text = 'Drive to the start gate'
+    }
+    if (kind === 'rescue') {
+      a.goal = pt(-268, 12723)
+      a.text = 'Board a rescue craft at the pier · F'
+      a.swimmer = pt(-314 - this.rng() * 31, 12758 + this.rng() * 82)
+    }
+    if (kind === 'stunt') {
+      a.goal = choose(ramps)
+      a.text = 'Approach from the south · launch north'
+    }
+    if (kind === 'vista') {
+      w.scenic = w.time + 5
+      a.text = 'Coastal panorama'
+      a.goal = pt(w.c.x, w.c.s)
+    }
+    if (kind === 'vault') {
+      a.goal = pt(495, 13080)
+      a.text = 'Lose the patrols and reach the depot'
+      w.wanted.report(3)
+    }
+    this.state = 'ACTIVE'
+    w.notify(a.text)
+    return true
   }
- }
+  finish(success, reason = 'Time expired') {
+    const a = this.active,
+      w = this.w
+    if (!a) return
+    this.active = null
+    this.state = success ? 'COMPLETED' : 'FAILED'
+    if (success) {
+      const base = jobs[a.kind][2],
+        rep = w.save.data.rep[quarter(w.c.x, w.c.s)] || 0
+      const fare = ['fare', 'urgent'].includes(a.kind)
+      const reward = Math.round(
+        base * (fare ? clamp(0.78 + (0.22 * a.remaining) / jobs[a.kind][1] - 0.17 * a.penalty, 0.46, 1) : 1) +
+          Math.min(100, Math.max(0, rep) * 10),
+      )
+      if (w.save.reward(a.id, a.kind, reward, w.c)) {
+        this.state = 'REWARD'
+        w.notify(jobs[a.kind][0] + ' complete   +$' + reward)
+      }
+    } else {
+      this.retry = a.kind
+      w.notify(reason + '   ·   G  Retry')
+    }
+    if (a.actor) {
+      a.actor.heldUntil = 0
+      a.actor.hidden = false
+    }
+    if (a.car && a.car === w.vehicle) {
+      w.vehicle.locked = false
+      w.vehicle.temporary = true
+    } else if (a.car && a.car === w.transition?.v) {
+      this.remove(a.car)
+      w.transition = null
+      w.mode = 'ON_FOOT'
+    } else this.remove(a.car)
+    this.remove(a.rival)
+    this.guest.visible = false
+    this.next = w.time + 15
+    this.state = 'CLEANUP'
+  }
+  tick(dt) {
+    this.ambientStep(dt)
+    this.director()
+    const w = this.w,
+      a = this.active,
+      c = w.c
+    if (!a) return
+    if ((a.remaining -= dt) <= 0) return this.finish(false)
+    const near = distance(c, a.goal) < 11,
+      stop = near && Math.abs(c.speed) < 1.5
+    switch (a.kind) {
+      case 'fare':
+      case 'urgent': {
+        if (a.stage === 'accepted' && stop && w.vehicle && !w.transition && w.land.grid.clear(c, a.goal)) {
+          a.stage = 'boarding'
+          a.since = w.time
+          a.carriage = w.vehicle
+          a.text = 'Passenger boarding'
+          if (a.actor) a.actor.hidden = true
+        }
+        if (a.stage === 'boarding' && w.time - a.since > 2) {
+          a.stage = 'riding'
+          a.goal = a.destination
+          a.text = 'Drive smoothly · stop at the marker'
+        } else if (a.stage === 'riding' && stop) {
+          a.stage = 'leaving'
+          a.since = w.time
+          a.text = 'Dropping off passenger'
+        } else if (a.stage === 'leaving' && w.time - a.since > 1.65) return this.finish(true)
+        break
+      }
+      case 'delivery':
+        if (stop) {
+          if (a.stage === 'carrying') return this.finish(true)
+          a.stage = 'carrying'
+          a.goal = this.rng() < 0.5 ? marina : cafe
+          a.text = 'Deliver the parcel · stop at the marker'
+        }
+        break
+      case 'luxury':
+        if (a.car.damage > 0.28) return this.finish(false, 'Car damaged')
+        if (w.vehicle === a.car) {
+          if (a.stage === 'driving' && stop) return this.finish(true)
+          a.stage = 'driving'
+          a.goal = pt(490, 12724)
+          a.text = 'Deliver to Officina 08 · avoid damage'
+        }
+        break
+      case 'rescue':
+        if (!w.boat) {
+          if (a.stage !== 'accepted') return this.finish(false, 'Left the rescue craft')
+          a.goal = pt(-268, 12723)
+          a.text = 'Board at the pier · F'
+          break
+        }
+        if (a.stage === 'accepted') {
+          a.goal = a.swimmer
+          a.stage = 'at sea'
+          a.text = 'Slow down beside the swimmer'
+        } else if (a.stage === 'at sea' && stop) {
+          a.stage = 'rescued'
+          a.goal = pt(-281, 12723)
+          a.text = 'Stop at the pier with the survivor'
+        } else if (a.stage === 'rescued' && stop) return this.finish(true)
+        break
+      case 'stunt':
+        if (distance(c, a.goal) < 29 && c.s > a.goal.s + 8 && c.contacts === 0 && w.vehicle)
+          a.air = (a.air || 0) + dt
+        if (a.air > 0.19 && c.contacts === 4 && w.vehicle) return this.finish(c.impact < 0.92, 'Hard landing')
+        break
+      case 'race':
+      case 'speed':
+        if (a.rival) {
+          const v = a.rival,
+            goal = a.route[v.gate],
+            d = distance(v, goal)
+          v.yaw = Math.atan2(goal.x - v.x, goal.s - v.s)
+          const step = dt * Math.min(29, 16 + (w.save.data.completed.race || 0) * 1.4)
+          v.x += step * Math.sin(v.yaw)
+          v.s += step * Math.cos(v.yaw)
+          v.spin += step / 0.34
+          if (d < 2 && ++v.gate === a.route.length) return this.finish(false, 'Rival finished first')
+        }
+        if (near && w.vehicle) {
+          if (a.index && a.kind === 'speed' && c.speed < 20) {
+            a.text = 'Cross the gate above 72 km/h'
+            break
+          }
+          if (!a.index && a.kind === 'race')
+            a.rival = this.addCar({
+              ...offset(c, 3, -5),
+              model: 'sport',
+              id: 5,
+              yaw: c.yaw,
+              gate: 1,
+              spin: 0,
+              locked: true,
+            })
+          if (++a.index === a.route.length) return this.finish(true)
+          a.goal = a.route[a.index]
+          a.text =
+            'Gate ' + a.index + ' / 3' + (a.kind === 'speed' ? ' · 72 km/h minimum' : ' · beat the Veloce')
+        }
+        break
+      case 'vault':
+        if (near && !w.wanted.level) return this.finish(true)
+        break
+      case 'vista':
+        if (w.scenic <= w.time) return this.finish(true)
+    }
+  }
+  draw() {
+    const a = this.active,
+      w = this.w,
+      g = this.guest
+    g.visible = false
+    if (!a) return
+    if (a.pickup) {
+      if (
+        a.stage === 'accepted' &&
+        a.actor &&
+        !a.actor.hidden &&
+        w.kit.population.pedestrians.get(a.actor.id) === a.actor
+      )
+        return
+      const v = a.carriage
+      if (!v)
+        return actor(
+          g,
+          { ...a.pickup, y: w.land.getRoadHeight(a.pickup.x, -a.pickup.s), yaw: 1.57 },
+          'request',
+          w.time,
+        )
+      const leaving = a.stage === 'leaving',
+        u = leaving ? 1 - (w.time - a.since) / 1.65 : clamp((w.time - a.since) / 2, 0, 1)
+      const p = doorPoint(v, 1),
+        seat = seatPoint(v, 1),
+        outside = leaving ? offset(v, 3, 0) : a.pickup
+      const t = M.smoothstep(u, 0.65, 1),
+        f = clamp(u / 0.65, 0, 1)
+      const x = M.lerp(M.lerp(outside.x, p.x, f), seat.x, t),
+        s = M.lerp(M.lerp(outside.s, p.s, f), seat.s, t)
+      actor(
+        g,
+        { x, s, y: M.lerp(w.land.getRoadHeight(x, -s), seat.y, t), yaw: v.yaw },
+        t === 1 ? 'sit' : t ? 'entry' : 'walk',
+        w.time,
+        { progress: t, distance: f * distance(p, outside) },
+      )
+    }
+    if (a.swimmer) {
+      const onboard = a.stage === 'rescued' && w.boat
+      const p = onboard ? offset(w.c, 0.28, -1) : a.swimmer
+      actor(
+        g,
+        { ...p, y: waterHeight(p.x, p.s, w.time) + (onboard ? 0.14 : -1.25), yaw: w.c.yaw },
+        onboard ? 'sit' : 'request',
+        w.time,
+      )
+    }
+  }
 }
