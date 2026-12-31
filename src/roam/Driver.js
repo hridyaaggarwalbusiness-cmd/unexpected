@@ -70,7 +70,7 @@ function shadow() {
       vertexShader:
         'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:
-        'varying vec2 v;void main(){gl_FragColor=vec4(.01,.014,.021,.59*(1.-smoothstep(.01,.48,length(v-.5))));}',
+        'varying vec2 v;void main(){gl_FragColor=vec4(.01,.014,.021,.33*(1.-smoothstep(.01,.48,length(v-.5))));}',
     }),
   )
   mesh.layers.set(1)
@@ -153,7 +153,7 @@ export class Driver {
     const afloat = w.mode === 'SWIMMING'
     const inCar = seated === 1 && !w.boat && !w.transition?.boat
     place(this.root.position, pos.x, pos.y, pos.s)
-    this.root.rotation.set(0, heading(pos.s) + PI - pos.yaw, -(w.boat?.roll || 0) * 1.26, 'YXZ')
+    this.root.rotation.set(0, heading(pos.s) + PI - pos.yaw, -(w.boat?.roll || 0) * (w.boat?.type === "jet-ski" ? 1.48 : 1.05), 'YXZ')
     const data = w.save.data
     this.jacket.color
       .set([0xffffff, 0x72acff, 0xffae56][data.outfit])
@@ -176,7 +176,7 @@ export class Driver {
     const speed = m.pace || 0
     const walk = m.blend * step,
       jog = smoothstep(speed, 1.92, 3.4),
-      sprint = smoothstep(speed, 3.6, 6.2)
+      sprint = smoothstep(speed, 4.1, 6.85)
     const grasp = 0.32 + 0.49 * jog * walk + 0.57 * seated - 0.21 * swim
     for (const f of this.fingers)
       f.joint.quaternion.setFromAxisAngle(f.curl, f.weight * (grasp + (f.right ? 0.64 * this.equip : 0)))
@@ -200,7 +200,7 @@ export class Driver {
       0.195 * reach +
       0.01 * breathe * (1 - walk)
     b.Hips.position.set(0.029 * weight + 0.009 * sin(t * 1.35) * (1 - walk), height, 0.01 - 0.093 * seated)
-    b.Hips.rotation.set(0.042 * walk, 0.115 * passing, -0.048 * weight)
+    b.Hips.rotation.set(0.042 * walk, 0.14 * passing, -0.048 * weight)
     this.lean = damp(this.lean, clamp((m.turn || 0) * speed * 0.008, -0.24, 0.24) * step, 9, dt)
     this.look = damp(
       this.look,
@@ -210,7 +210,7 @@ export class Driver {
     )
     b.Spine.rotation.set(
       0.03 * walk + 0.085 * jog * walk + (0.1 + 0.24 * tuck) * air + 0.39 * reach + 0.25 * swim,
-      -0.12 * passing,
+      -0.16 * passing,
       this.lean + 0.03 * weight,
     )
     b.Spine1.rotation.set(

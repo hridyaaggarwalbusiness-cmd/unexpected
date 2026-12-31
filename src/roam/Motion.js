@@ -1,4 +1,4 @@
-import { MathUtils as M } from 'three'
+import { Quaternion, Vector3, MathUtils as M } from 'three'
 import { clamp, delta } from '../city/Network.js'
 import { curvature } from '../world/Path.js'
 import { waterHeight, getWaterVelocity } from '../city/Marina.js'
@@ -80,21 +80,29 @@ export class Drive {
     c.suspension.sample(w.land, c, dt)
     const v = w.vehicle
     const depth = w.land.getWaterDepth(c.x, c.s, w.time)
-    if (depth > 1) {
-      v.flood = Math.min(1, (v.flood || 0) + dt * 0.17)
-      const target = waterHeight(c.x, c.s, w.time) - 0.35 - v.flood * 4.4
-      if (c.y < target) {
-        const lift = target - c.y
-        for (const wheel of c.suspension.wheels) {
-          wheel.body += lift
-          wheel.y += lift
-          wheel.vy = Math.max(-0.68, wheel.vy)
-        }
-        c.y += lift
+    // Apply buoyancy to the sprung corners, preserving relative velocity.
+    // Do not snap the chassis onto a moving height constraint.
+    if (depth > 0.38) {
+      const wet = M.smoothstep(depth,0.38,1.52)
+      if(!v.wet && depth>0.65) {
+        w.splash(Math.min(2.5,0.5+Math.abs(c.speed)*.085))
+        v.wet=true
       }
-      c.pitch = M.damp(c.pitch, -0.27, 4, dt)
-      c.roll = M.damp(c.roll, 0.14, 4, dt)
-    }
+      if(depth>1)v.flood=Math.min(1,(v.flood||0)+dt*.18)
+      const sea=waterHeight(c.x,c.s,w.time)
+      const target=sea-.38-(v.flood||0)*4.2
+      const buoyancy=clamp((target-c.y)*23+9.81,0,32)*wet
+      for(const wheel of c.suspension.wheels) {
+        if(wheel.contact)continue
+        const lift=clamp(buoyancy-wheel.vy*5.8*wet,-20,42)*dt
+        wheel.vy+=lift
+        wheel.body+=lift*dt
+        wheel.y+=lift*dt
+        c.y+=lift*dt*.25
+      }
+      c.pitch=M.lerp(c.pitch,-.24,wet*(v.flood||0))
+      c.roll=M.lerp(c.roll,.11,wet*(v.flood||0))
+    } else v.wet=false
     Object.assign(v, {
       x: c.x,
       s: c.s,
@@ -109,7 +117,20 @@ export class Drive {
     })
   }
 }
+const up = new Vector3(0,1,0)
 export class Walker {
+  orbit = new Quaternion()
+  facing = new Quaternion()
+  follow(w, dt) {
+    if (w.aim || w.time < w.manual || this.pace < .32) return
+    // Yaw only. Neither animated joints nor surface normals affect the horizon.
+    const error = delta(w.c.yaw - w.orbit)
+    this.orbit.setFromAxisAngle(up,w.orbit)
+    this.facing.setFromAxisAngle(up,w.orbit + error)
+    this.orbit.slerp(this.facing,Math.min(1-Math.exp(-4.9*dt),4.1*dt/Math.max(.001,Math.abs(error))))
+    w.orbit+=delta(2*Math.atan2(this.orbit.y,this.orbit.w)-w.orbit)
+    w.tilt=M.damp(w.tilt,.17,3,dt)
+  }
   stamina = 100
   distance = 0
   blend = 0
@@ -123,26 +144,28 @@ export class Walker {
     const fast = (input.held.has('ShiftLeft') || input.held.has('ShiftRight')) && this.stamina > 1
     const moving = !!(forward || right),
       swimming = w.mode === 'SWIMMING'
-    const angle = w.orbit + Math.atan2(right, forward)
-    this.moveAge = moving ? (this.moveAge || 0) + dt : 0
-    this.turn = moving || w.aim ? clamp(10 * delta((w.aim ? w.orbit : angle) - c.yaw), -8, 8) : 0
-    c.yaw += dt * this.turn
-    const target = !moving
-      ? 0
-      : swimming
-        ? fast
-          ? 4
-          : 2.1
-        : w.aim
-          ? 1.65
-          : fast
-            ? 6.25
-            : 1.67 + 1.64 * M.smoothstep(this.moveAge, 1.4, 2.1)
-    const accel = this.grounded || swimming ? (moving ? 9 : 13) : 3
-    c.speed = M.damp(c.speed, target, accel, dt)
-    this.stamina = clamp(this.stamina + dt * (moving && fast ? -6 : 3), 0, 100)
-    this.direction ??= c.yaw
-    if (moving) this.direction += delta(angle - this.direction) * Math.min(1, dt * (this.grounded ? 16 : 6))
+    // Latch the movement frame until the input changes. Auto-follow must
+    // never feed a held strafe or reverse back into its own desired heading.
+    const bearing=Math.atan2(right,forward)
+    if(!moving || !this.moving || this.frame===undefined || this.mouse !== w.mouse || w.aim)
+      this.frame=w.orbit
+    else if(bearing!==this.bearing && Math.abs(delta(bearing-this.bearing)) < Math.PI-.01)
+      this.frame=w.orbit
+    this.moving=moving
+    this.bearing=bearing
+    this.mouse=w.mouse
+    const angle=this.frame+bearing
+    const error=delta((w.aim?w.orbit:angle)-c.yaw)
+    this.turn=moving||w.aim?clamp(13*error,-9,9):0
+    c.yaw+=dt*this.turn
+    const pace=swimming?(fast?4:2.1):w.aim||input.held.has('KeyC')?1.82:fast?6.85:4.05
+    const turning=w.aim?1:1-.69*M.smoothstep(Math.abs(error),.8,2.6)
+    const target=moving?pace*turning*(this.wading?.69:1):0
+    const accel=this.grounded||swimming?(moving?10:14):3
+    c.speed=M.damp(c.speed,target,accel,dt)
+    this.stamina=clamp(this.stamina+dt*(moving&&fast?-6:3),0,100)
+    this.direction??=c.yaw
+    if(moving)this.direction+=clamp(delta(angle-this.direction)*(1-Math.exp(-(this.grounded?17:8)*dt)),-11*dt,11*dt)
     const dir = this.direction,
       heading = c.yaw
     const x = c.x,
@@ -159,6 +182,7 @@ export class Walker {
         continue
       Object.assign(c, test)
     }
+    this.frame += c.yaw - heading
     this.direction += c.yaw - heading
     w.orbit += c.yaw - heading
     c.vx = (c.x - x) / dt
@@ -166,17 +190,19 @@ export class Walker {
     const step = Math.hypot(c.vx, c.vs) * dt
     this.distance += step
     this.pace = M.damp(this.pace || 0, step / dt, 13, dt)
-    const jog = M.smoothstep(this.pace, 1.9, 3.4),
-      sprint = M.smoothstep(this.pace, 3.6, 6.2)
-    this.stride = 1.38 + 0.94 * jog + 1.15 * sprint
-    this.stance = 0.54 - 0.17 * jog - 0.1 * sprint
+    this.follow(w,dt)
+    const jog = M.smoothstep(this.pace, 1.9, 3.8),
+      sprint = M.smoothstep(this.pace, 4.1, 6.85)
+    this.stride = 1.46 + 1.09 * jog + 1.05 * sprint
+    this.stance = 0.54 - 0.20 * jog - 0.104 * sprint
     this.phase = ((this.phase || 0) + step / this.stride) % 1
     this.blend = M.damp(this.blend, Math.min(1, step / dt), 12, dt)
     const ground = land.sample(c.x, c.s)
     const sea = waterHeight(c.x, c.s, w.time)
     const depth = sea - ground.height
+    this.wading = depth > (this.wading ? .075 : .17) && depth < (swimming ? .87 : 1.28)
     if (depth > (swimming ? 0.87 : 1.28) && c.y < sea + 0.32) {
-      if (!swimming) w.splash()
+      if (!swimming) w.splash(clamp(-this.vy*.25,.7,2.6))
       w.mode = 'SWIMMING'
       this.vy = 0
       this.grounded = false
@@ -194,7 +220,7 @@ export class Walker {
         this.vy = 0
       }
       if (this.distance > (this.nextFoot || 0) && this.grounded) {
-        this.nextFoot = this.distance + (c.speed > 3 ? 0.86 : 0.57)
+        this.nextFoot = this.distance + this.stride*.5
         w.p.sound?.(
           ground.kind === 'grass' ? 'scrape' : 'ground',
           ground.kind === 'pavement' ? 0.085 : 0.052,
@@ -207,6 +233,22 @@ export class Walker {
   }
 }
 export class Watercraft {
+  flow = new Vector3()
+  clear(w,b,c,t,L,B,ski) {
+    const sin=Math.sin(c.yaw), cos=Math.cos(c.yaw)
+    for(const j of [-1,0,1])for(const k of [-1,1]) {
+      const x=c.x+k*B*cos+j*L*sin, s=c.s+j*L*cos-k*B*sin
+      if(w.land.outside(x,s)||w.land.getWaterDepth(x,s,t)<(ski?.39:.69))return false
+      for(const other of w.kit.boats) {
+        if(other===b||Math.abs(other.x-x)>9||Math.abs(other.s-s)>9)continue
+        const a=other.yaw||0, dx=x-other.x, ds=s-other.s
+        const width=other.mesh.scale.x
+        if(Math.abs(dx*Math.cos(a)-ds*Math.sin(a))<width*1.68 &&
+          Math.abs(dx*Math.sin(a)+ds*Math.cos(a))<width*4.95)return false
+      }
+    }
+    return true
+  }
   step(w, dt) {
     const { c, input, boat: b, time: t, land } = w
     const ski = b.type === 'jet-ski',
@@ -222,32 +264,39 @@ export class Watercraft {
     c.vx = Math.sin(c.yaw) * c.speed
     c.vs = Math.cos(c.yaw) * c.speed
     move(c, c.vx * dt, c.vs * dt)
+    if(!this.clear(w,b,c,t,L,B,ski)){
+      Object.assign(c,old)
+      c.speed=c.vx=c.vs=0
+      // Allow a pinned stern to pivot without moving deeper into the dock.
+      c.yaw+=input.turn*dt*(ski?1.25:.52)
+      if(!this.clear(w,b,c,t,L,B,ski))c.yaw=old.yaw
+      b.stuck=(b.stuck||0)+dt
+    }else b.stuck=0
     let heave = 0,
       pitch = 0,
       roll = 0
     for (const k of [-1, 1])
       for (const j of [-1, 1]) {
         const pt = offset(c, k * B, j * L)
-        if (
-          land.outside(pt.x, pt.s) ||
-          land.getWaterDepth(pt.x, pt.s, t) < (ski ? 0.45 : 0.82) ||
-          w.kit.boats.some((o) => o !== b && distance(o, pt) < o.mesh.scale.x * 1.63)
-        ) {
-          Object.assign(c, old)
-          c.speed *= -0.16
-        }
         const y = waterHeight(pt.x, pt.s, t),
-          flow = getWaterVelocity(pt.x, pt.s, t)
+          flow = getWaterVelocity(pt.x, pt.s, t, this.flow)
         const immersion = y - c.y + 0.29 + Math.abs(v) * 0.009 - c.pitch * j * L - c.roll * k * B
-        const force = clamp(immersion * 34 - (b.vy - flow.y) * 5, 0, 32)
+        const relative = b.vy+b.dp*j*L+b.dr*k*B-flow.y
+        const force = immersion < 0 ? 0 : clamp(immersion * 34 - relative * 5.4, 0, 32)
         heave += force / 4
         pitch += (force * j) / 4
         roll += (force * k) / 4
       }
+    if (ski && v>13 && b.vy>.27 && c.pitch>.045 && heave<9 && t>(b.jumpUntil||0)) {
+      b.vy+=Math.min(1.45,v*.072)
+      b.jumpUntil=t+1.35
+    }
+    if (heave>1 && b.air && b.vy < -1.2) w.splash(Math.min(2,-b.vy*.55))
+    b.air=heave<1
     b.vy += (heave - 9.81) * dt
     c.y += b.vy * dt
     b.dp += (pitch / L - 4 * b.dp + 0.043 * Math.abs(v)) * dt
-    b.dr += (roll / B - 4 * b.dr - 4 * turn) * dt
+    b.dr += (roll / B - 3 * b.dr - (ski ? 6 : 3) * turn) * dt
     c.pitch = clamp(c.pitch + b.dp * dt, -0.38, 0.38)
     c.roll = clamp(c.roll + b.dr * dt, -0.49, 0.49)
     c.rpm = 950 + Math.abs(v) * 265

@@ -77,7 +77,7 @@ export class Feedback {
   }
   emit(kind, pt, y, life, color, yaw = 0, speed = 0) {
     const t = this.w.time
-    Object.assign(this.events[this.index++ % 200], {
+    return Object.assign(this.events[this.index++ % 200], {
       kind,
       x: pt.x,
       s: pt.s,
@@ -169,7 +169,15 @@ export class Feedback {
       o.lift = Math.max(0, o.lift + dt * o.vy)
       if (o.lift > 0) o.tilt = Math.min(Math.PI / 2, o.tilt + dt * 7)
       else o.vy = 0
-      place(p, o.x, w.land.getRoadHeight(o.x, -o.s) + o.lift, o.s)
+      const floor=w.land.getRoadHeight(o.x,-o.s)
+      const sea=waterHeight(o.x,o.s,t)
+      if(floor+o.lift<sea && !o.wet) {
+        o.wet=true
+        w.kit.water?.disturb(o.x,o.s,t,clamp(Math.abs(o.vy)*.2+.35,.4,2))
+        this.burst({x:o.x,s:o.s,y:sea},0xe0fbff)
+        o.until=Math.min(o.until,t+2.4)
+      }
+      place(p, o.x, floor + o.lift, o.s)
       if (o.type === 'cone')
         cones.box(p.x, p.y + 0.34 - 0.09 * o.tilt, p.z, 1, 1, 1, 0xee6515, o.tilt, heading(o.s))
       else
@@ -190,11 +198,30 @@ export class Feedback {
     if (t > this.next && (wet || v > 0.35)) {
       this.next = t + (wet ? 0.105 : w.vehicle ? 0.043 : 0.29)
       if (wet) {
-        this.emit('ripple', c, 0, 1.36, 0xdeffff, c.yaw, w.boat ? 3 : 1.3)
-        for (const k of [-1, 1]) {
-          const pt = offset(c, k * (w.boat ? 0.8 : 0.46), w.boat ? -1.3 : 0)
-          if (v > 0.6) this.emit('debris', pt, waterHeight(pt.x, pt.s, t), 0.38, 0xd7fbff)
-          if (w.boat && v > 2) this.emit('wake', pt, 0, 2, 0xc6edef, c.yaw + k * 0.43, k)
+        const boat=w.boat, ski=boat?.type==='jet-ski', car=w.vehicle
+        const swim=w.mode==='SWIMMING'
+        const power=boat?Math.min(1.6,.18+v*.076):car?Math.min(1.4,.1+v*.069):swim?.41:.24
+        const beam=boat?(ski?.54:1.26):car?.91:swim?.46:.17
+        const moving=v>.45
+        this.next=t+(boat||car?0.092:swim?.18:.24)
+        if(moving||swim)for(const k of [-1,1]){
+          const stroke=swim?Math.cos(t*4+k*Math.PI*.5):0
+          if(swim && stroke<0)continue
+          const pt=offset(c,k*beam,boat?(ski?-1.05:-3.65):car?1.38:stroke*.52)
+          w.kit.water?.disturb(pt.x,pt.s,t,power)
+          if(car||boat){
+            const bow=offset(c,k*beam,car?-1.35:ski?.82:2.77)
+            w.kit.water?.disturb(bow.x,bow.s,t,power*.7)
+          }
+          const y=waterHeight(pt.x,pt.s,t)
+          for(let i=0;i<Math.min(7,v*(boat?.38:.22));i++){
+            const e=this.emit('debris',pt,y,.36,0xd7fbff)
+            const back=clamp(v*(.14+.25*this.rng()),0,7)
+            e.vx+=k*power*2*Math.cos(c.yaw)-back*Math.sin(c.yaw)
+            e.vs-=k*power*2*Math.sin(c.yaw)+back*Math.cos(c.yaw)
+            e.vy*=clamp(power+.25,.35,1.3)
+          }
+          if(boat&&v>2)this.emit('wake',pt,0,1.82,0xacdede,c.yaw+k*.42,k)
         }
       } else if (w.vehicle && c.contacts && dirt[ground.kind]) {
         for (const k of [-1, 1]) {
@@ -218,7 +245,7 @@ export class Feedback {
         const pt = e.kind === 'wake' ? offset(e, e.speed * u * 2.8, 0) : e
         place(p, pt.x, waterHeight(pt.x, pt.s, t) + 0.062, pt.s)
         const r = 1 + Math.abs(e.speed) * u
-        if (e.kind === 'wake') marks.box(p.x, p.y, p.z, 0.74 * f, 2.86, 1, e.color, -Math.PI / 2, yaw)
+        if (e.kind === 'wake') marks.box(p.x, p.y, p.z, 0.45 * f, 1.72, 1, e.color, -Math.PI / 2, yaw)
         else rings.box(p.x, p.y, p.z, r, r, 1, e.color, -Math.PI / 2, yaw)
       } else {
         place(p, e.x, e.y, e.s)

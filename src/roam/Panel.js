@@ -154,7 +154,7 @@ export class Panel {
     this.button('Controls', () =>
       this.show(
         'Free roam',
-        'WASD move or drive · Mouse drag or click to capture · Shift sprint · Space jump or handbrake · F board / exit · E interact · H horn · Q equip · Right mouse aim · Left mouse fire · R reload · X cancel · G retry · Escape pause or close.',
+        'WASD jog or drive · Hold C to walk · Mouse drag or click to capture · Shift sprint · Space jump or handbrake · F board / exit · E interact · H horn · Q equip · Right mouse aim · Left mouse fire · R reload · X cancel · G retry · Escape pause or close.',
       ),
     )
   }

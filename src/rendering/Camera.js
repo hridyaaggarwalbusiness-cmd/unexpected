@@ -305,7 +305,7 @@ export class Rig {
     const base = pos.y + height
     const ride = (w.boat ?? w.transition?.boat)?.type === 'speedboat' ? 11 : 7.45
     const range = preview ? 5.4 : scenic ? 13 : lerp(3.5 - view.driver.aim * 1.75, ride, sit)
-    const side = preview ? 1.2 : 0.47 * view.driver.aim
+    const side = preview ? 1.2 : (0.32+0.15*view.driver.aim)*(1-sit)
     const foot = !vehicle && !w.transition && !preview
     const mount = preview || w.vehicle || w.boat || w.transition?.v || w.transition?.boat
     if (preview !== this.preview) {
@@ -321,7 +321,7 @@ export class Rig {
     const u = anchor.cast(w, x, s, y, dx, ds, Math.min(dy, w.inside ? 1.45 : 12), dt, mount)
     view.person.visible = !foot || anchor.arm > 0.64
     place(cam.position, x + dx * u, y + Math.min(dy, w.inside ? 1.45 : 12) * u, s + ds * u)
-    const ahead = 2.15 * sit
+    const ahead = 2.15 * sit + (1-sit)*Math.min(.82,(w.walker.pace||0)*.14)*(1-view.driver.aim)
     place(this.target, x + sin * ahead + cos * side * u, y, s + cos * ahead - sin * side * u)
     cam.lookAt(this.target)
     cam.fov = damp(cam.fov, w.aim ? 44 : preview ? 50 : lerp(56, 61, sit), 10, dt)

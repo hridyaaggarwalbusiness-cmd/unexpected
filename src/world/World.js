@@ -41,6 +41,9 @@ export async function createWorld(renderer, road, d) {
   // Three traverses children even when their group is invisible in compile().
   const city = new Group()
   const district = scenery(city, road, kit)
+  const ocean = kit.water.uniforms
+  ocean.mirror.value=deck.reflection.texture
+  ocean.projector=deck.uniforms.reflection
   const people = crowd(city, road, kit, d.pursuit)
   const traffic = actors(city, road, d.pursuit, kit, deck.uniforms)
   return {
@@ -72,6 +75,11 @@ export async function createWorld(renderer, road, d) {
         key.position.addScaledVector(axis, snap)
         key.target.position.addScaledVector(axis, snap)
       }
+      const coastal = (car.s>12520 && car.s<13310 && car.x < -192) ||
+        (car.s>3504 && car.s<4620 && car.x < -5)
+      deck.coastal=coastal
+      renderer.blur.coastal=coastal && !renderer.low
+      ocean.reflection.value=coastal ? 1 : 0
       district(car, renderer.low, d.clock, renderer.camera, d.rear || !!p.events.camera.shot)
       traffic(car, renderer.camera)
       people(car, renderer.low)
@@ -93,6 +101,7 @@ export async function createWorld(renderer, road, d) {
     },
     dispose() {
       road.onSegmentChange = null
+      kit.water.dispose()
       kit.disposeCrowd()
       streamCity.dispose()
       for (const map of [pano, kit.sky, kit.rough, kit.normal, kit.rock, kit.rockNormal, kit.concrete])

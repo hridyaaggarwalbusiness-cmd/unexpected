@@ -429,3 +429,39 @@ test('depot getaway requires clearing the alarm and awards the vault job only on
   w.run(60)
   assert.equal(w.save.data.money, money)
 })
+
+test('walk, jog, sprint and reverse converge without orbit feedback', () => {
+  const w = world()
+  w.key('KeyF')
+  w.run(160)
+  const held = w.input.held
+  held.add('KeyW')
+  for (const [key,speed] of [['KeyC',1.82],['',4.05],['ShiftLeft',6.85]]) {
+    if(key)held.add(key)
+    w.run(145)
+    assert.ok(Math.abs(w.walker.pace-speed)<.04)
+    held.delete(key)
+  }
+  held.clear()
+  held.add('KeyS')
+  for(let i=0;i<225;i++){
+    const a=w.orbit
+    w.run(1)
+    assert.ok(Math.abs(w.orbit-a)<.036)
+  }
+  assert.ok(Math.cos(w.orbit)<-.99)
+  held.clear()
+  held.add('KeyD')
+  w.run(210)
+  const a=w.orbit
+  w.run(210)
+  assert.ok(Math.abs(a-w.orbit)<.01)
+  w.orbit+=.9
+  w.mouse=1
+  w.manual=w.time+1
+  const manual=w.orbit
+  w.run(80)
+  assert.equal(w.orbit,manual)
+  w.run(255)
+  assert.ok(Math.cos(w.orbit-w.c.yaw)>.995)
+})

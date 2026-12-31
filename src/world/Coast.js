@@ -297,6 +297,9 @@ export function makeCoast(scene, pano, lateSky) {
           wave+=sin(q*.85)*exp(-abs(q)*.088)*energy*.51;
         }
       }
+      float pier=min(min(abs(p.z+430.),abs(p.z+1050.)),min(abs(p.z+1960.),abs(p.z+2770.)));
+      float footing=length(max(abs(vec2(p.x,pier))-vec2(16.,8.),vec2(0.)));
+      foam+=.66*exp(-abs(footing-1.3+wave*2.3)*.83);
       float f=pow(max(dot(normalize(d.xz),normalize(sun.xz)),0.),42.);
       vec3 c=mix(vec3(.012,.061,.095),vec3(.35,.37,.427),exp(d.y*8.));
       c+=vec3(1.,.44,.12)*f*pow(max(0.,1.+wave*.55),3.)+wave*.022;

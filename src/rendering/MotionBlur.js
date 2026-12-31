@@ -157,7 +157,7 @@ export class MotionBlur {
     const dt = t - this.last
     const low = this.lowDetail(renderer)
     this.active =
-      this.supported && this.mode !== 'Off' && speed > 11 && d.game.phase === 'driving' && !d.sinking
+      this.supported && this.mode !== 'Off' && (speed > 11 || this.coastal) && d.game.phase === 'driving' && !d.sinking
     this.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     if (this.active) {
       const target = this.prepareTarget(renderer, low),

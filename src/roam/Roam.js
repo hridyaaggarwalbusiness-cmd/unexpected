@@ -56,6 +56,7 @@ export class Roam extends EventTarget {
   begin(resume = false) {
     const { c, p } = this
     this.active = true
+    this.kit.water?.reset()
     p.roam = this
     this.nextAI = 0
     this.kit.population.time = 0
@@ -231,7 +232,8 @@ export class Roam extends EventTarget {
     v.crush = 'front'
     this.dispatchEvent(new Event('impact'))
   }
-  splash() {
+  splash(power=1) {
+    this.kit.water?.disturb(this.c.x,this.c.s,this.time,power)
     this.view?.effects?.burst({ ...this.c, y: 60.8 }, 0xd5fafa)
     this.p.sound?.('scrape', 0.27, this.c.x, this.c.s)
   }

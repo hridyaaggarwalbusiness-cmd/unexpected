@@ -4,40 +4,8 @@ import { place, heading } from '../world/Path.js'
 import { BORDER, random, clamp } from './Network.js'
 import { transform } from './Places.js'
 
-const seaLevel = 60.8
-const waves = [
-  [0.19, 0.093, 0.051, 0.79],
-  [0.122, 0.36, 0.23, 1.75],
-  [0.063, -0.21, 0.59, 2.18],
-  [0.038, 0.77, -0.46, 2.93],
-]
-export function waterHeight(x, s, time) {
-  let y = seaLevel
-  for (const [a, k, l, w] of waves) y += a * Math.sin(x * k + s * l - time * w)
-  return seaLevel + (y - seaLevel) * attenuation(x, s)
-}
-const attenuation = (x, s) => 0.34 + 0.66 * T.MathUtils.smoothstep(-x, 238, 294)
-export const getWaterHeight = waterHeight
-export function getWaterNormal(x, s, t) {
-  return new T.Vector3(
-    waterHeight(x - 0.1, s, t) - waterHeight(x + 0.1, s, t),
-    0.2,
-    waterHeight(x, s - 0.1, t) - waterHeight(x, s + 0.1, t),
-  ).normalize()
-}
-export function getWaterVelocity(x, s, t) {
-  let y = 0,
-    dx = 0,
-    ds = 0
-  for (const [a, k, l, w] of waves) {
-    const phase = x * k + s * l - t * w,
-      f = (0.48 * a * w * Math.sin(phase)) / Math.hypot(k, l)
-    y -= a * w * Math.cos(phase)
-    dx += k * f
-    ds += l * f
-  }
-  return new T.Vector3(dx, y, ds).multiplyScalar(attenuation(x, s))
-}
+import { ocean, waterHeight, seaLevel } from './Ocean.js'
+export { waterHeight, waterHeight as getWaterHeight, getWaterNormal, getWaterVelocity } from './Ocean.js'
 export const coastline = (s) => -261 + 2.4 * Math.sin(s * 0.061) + 1.5 * Math.sin(s * 0.127)
 export function beachHeight(road, x, s) {
   const t = clamp((-x - 222) / (-coastline(s) - 222), 0, 1.42)
@@ -195,7 +163,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
         place(p, x, y, s)
         pos.push(...p.toArray())
         chart.push(x, s)
-        uv.push(x * 0.27, s * 0.29)
+        uv.push(x * 0.093+s*.045, s * 0.096-x*.044)
         tint.push(...new T.Color(c).toArray())
         const k = pos.length / 3 - 1
         if (i && j) idx.push(k - nx - 2, k - nx - 1, k, k, k - 1, k - nx - 2)
@@ -217,92 +185,64 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     return mesh
   }
   const strand = grid(
-    32,
-    164,
+    61,
+    188,
     (i, j) => {
       const s = BORDER + 550 + i * 393,
-        x = -221 - j * 61
-      const y = beachHeight(road, x, s)
+        x = -221 - j * 94
+      const y = beachHeight(road, x, s) - Math.max(0, -x-277)*.18
       const c = new T.Color(0xe8c994).lerp(new T.Color(0x977653), 1 - T.MathUtils.smoothstep(y, 60.85, 61.48))
       return [x, s, y, c]
     },
     sand,
   )
-  const water = new T.ShaderMaterial({
-    uniforms: {
-      clock,
-      normalMap: { value: kit.normal },
-      clouds: { value: kit.sky },
-      sun: { value: new T.Vector3(-0.96, 0.44, -0.07).normalize() },
-    },
-    transparent: true,
-    forceSinglePass: true,
-    side: T.DoubleSide,
-    depthWrite: false,
-    vertexShader: `
-    uniform float clock;
-    varying vec3 P,N; varying vec2 st;
-    attribute vec2 chart;
-    void wave(inout vec3 offset,inout vec2 slope,float a,vec2 k,float speed){
-      float phase=dot(chart,k)-clock*speed;
-      offset.y+=a*sin(phase);
-      offset.xz+=.48*a*normalize(k)*cos(phase);
-      slope+=a*k*cos(phase);
+  const water = ocean(kit,clock)
+  // Near-field tiles share edge vertices. The outer strips use progressively
+  // longer cells and the distant coast uses the streamed ribbon.
+  const tiles=[]
+  // Keep the boundary vertices on the full-resolution lattice to avoid cracks.
+  // A single shared index buffer per level covers all the tiles in both ports.
+  const indices = []
+  const levels = []
+  for(const step of [1,2,4]){
+    const offset=indices.length
+    for(let i=0;i<80;i+=step)for(let j=0;j<144;j+=step){
+      const a=i*145+j, b=a+145*step
+      if(i===0&&step>1){
+        for(let k=0;k<step;k++) indices.push(a+k,a+k+1,b+step)
+        indices.push(a,b+step,b)
+      } else if(i+step===80&&step>1){
+        indices.push(a,a+step,b+step)
+        for(let k=0;k<step;k++) indices.push(a,b+k+1,b+k)
+      }else indices.push(a,a+step,b+step,a,b+step,b)
     }
-    void main(){
-      st=chart;
-      vec3 delta=vec3(0.);
-      vec2 slope=vec2(0.);
-      ${waves.map(([a, k, l, w]) => 'wave(delta,slope,' + a + ',vec2(' + k + ',' + l + '),' + w + ');').join('\n')}
-      float damping=.34+.66*smoothstep(238.,294.,-chart.x);
-      delta*=damping;slope*=damping;
-      mat2 toWorld=mat2(.809017,-.587785,-.587785,-.809017);
-      N=normalize(vec3(0.,1.,0.)+vec3(toWorld*(-slope),0.).xzy);
-      P=position+vec3(toWorld*delta.xz,delta.y).xzy;
-      gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
-    }`,
-    fragmentShader: `
-    uniform float clock;uniform sampler2D normalMap, clouds;uniform vec3 sun;
-    varying vec2 st;varying vec3 P,N;
-    void main(){
-      vec3 v=normalize(cameraPosition-P);
-      vec2 ripple=texture2D(normalMap,st*.051+clock*.016).xy+texture2D(normalMap,st.yx*.11-clock*.023).xy-1.;
-      // Short wind chop rides over long gravity waves. Break up the
-      // highlight at different scales without a planar reflection camera.
-      vec2 chop=texture2D(normalMap,.018*st.yx+vec2(clock*.009,0.)).gr-.5;
-      float a=dot(st,vec2(2.7,.91))+clock*1.4+6.*chop.x;
-      float b=dot(st,vec2(-1.9,4.2))-clock*2.1+8.*chop.y;
-      vec2 facets=.032*vec2(sin(a)+.71*cos(b),cos(a*.43+b)+.6*cos(a));
-      vec3 n=normalize(N+vec3(.7*ripple+facets+.53*chop,0.).xzy);
-      float shore=-261.+2.4*sin(st.y*.061)+1.5*sin(st.y*.127);
-      float depth=mix(9.,(shore-st.x)*.103+P.y-60.8,smoothstep(12899.,12912.,st.y)*(1.-smoothstep(13280.,13293.,st.y)));
-      float f=.045+.79*pow(1.-clamp(dot(v,n),0.,1.),4.);
-      vec3 r=reflect(-v,n);
-      vec3 sea=mix(vec3(.064,.362,.32),vec3(.015,.084,.128),smoothstep(.2,6.,depth));
-      float h=clamp(r.y,0.,1.);
-      vec2 skyUV=vec2(fract(.44+atan(r.x,-r.z)/6.2831853),.5+asin(h)/3.14159265);
-      vec3 sky=mix(vec3(.48,.61,.71),vec3(.105,.244,.45),smoothstep(.02,.75,h));
-      sky*=.69+.78*sqrt(clamp(texture2D(clouds,skyUV).rgb,vec3(0.),vec3(2.)));
-      vec3 c=mix(sea,sky,f*.79)*(.93+.84*chop.y+.56*ripple.x+.12*sin(a)*cos(b));
-      c+=.046*pow(abs(sin(.47*a)+cos(.42*b))*.5,6.)*exp(-abs(depth)*.48);
-      c+=vec3(1.,.8,.52)*pow(max(dot(r,sun),0.),308.)*3.;
-      // Nearest berth on the regular four-pier grid, in road metres.
-      float pier=12723.+51.*clamp(floor((st.y-12723.)/51.+.5),0.,3.);
-      float lane=clamp(floor((-st.x-246.)/11.+.5),0.,2.);
-      float scale=lane<.5?1.33:lane<1.5?.86:.34;
-      float berth=lane<.5?9.:lane<1.5?6.5:3.8;
-      vec2 local=vec2(st.x+246.+lane*11.,abs(st.y-pier)-berth)+ripple;
-      float hull=length(local/(scale*vec2(2.35,5.95)));
-      float dock=length(max(vec2(0.),abs(st-vec2(-251.,pier))-vec2(25.,1.57)));
-      c*=1.-.58*max(1.-smoothstep(.56,1.46,hull),1.-smoothstep(.0,1.46,dock));
-      float foam=(1.-smoothstep(.02,.27,abs(depth+.23*ripple.x-.07)))*(.76+1.6*ripple.y);
-      c=mix(c,vec3(.94,.94,.87),clamp(foam,0.,1.));
-      gl_FragColor=vec4(mix(c,vec3(.39,.48,.56),smoothstep(150.,620.,distance(P,cameraPosition))),.36+.62*smoothstep(-.1,1.3,depth)+.25*foam);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-  })
-  const bay = grid(98, 301, (i, j) => [-201 - 184 * j, BORDER + 170 + i * 784, seaLevel, 0xffffff], water)
+    levels.push([offset,indices.length-offset])
+  }
+  const indexBuffer=new T.Uint16BufferAttribute(indices,1)
+  for(const [left,right,from,to] of [[-219,-530,12518,13318],[-10,-384,3504,4624]]){
+    const nx=144, nz=80
+    for(let start=from;start<to;start+=80){
+      const bed = new Float32Array((nx+1)*(nz+1))
+      let k=0
+      const tile=grid(nx,nz,(i,j)=>{
+        const x=left-144*j+(right-left+144)*j**4, s=start+i*80
+        const beach=s>=12900&&s<=13293
+        bed[k++]=beach?beachHeight(road,x,s)-Math.max(0,-x-277)*.18:54
+        return [x,s,seaLevel,0xffffff]
+      },water)
+      tile.geometry.setIndex(indexBuffer)
+      tile.geometry.setAttribute('bottom',new T.BufferAttribute(bed,1))
+      tile.renderOrder=-1
+      tiles.push({tile,start,left})
+    }
+  }
+  const capture=kit.water.capture
+  let captured=null
+  for(const {tile} of tiles)tile.onBeforeRender=(renderer,scene,camera)=>{
+    if(captured===camera)return
+    captured=camera
+    capture(renderer,scene,camera)
+  }
   const boats = [],
     mat = new T.MeshStandardMaterial({
       vertexColors: true,
@@ -355,6 +295,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       const mesh = new T.Mesh(geos[type], mat)
       mesh.scale.setScalar([1.33, 0.86, 0.34][type])
       mesh.layers.set(1)
+      mesh.layers.enable(3)
       mesh.castShadow = true
       mesh.receiveShadow = true
       group.add(mesh)
@@ -382,6 +323,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     for (const k of [-1, 1]) {
       const mesh = new T.Mesh(geos[k > 0 ? 0 : 1], mat)
       mesh.layers.set(1)
+      mesh.layers.enable(3)
       mesh.castShadow = true
       mesh.receiveShadow = true
       group.add(mesh)
@@ -397,14 +339,34 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
   kit.boats = boats
   return (c) => {
     strand.visible = c.s > BORDER + 246 && c.x < 103
-    bay.visible = c.s > BORDER && c.x < 152
+    captured=null
+    for(const {tile,start,left} of tiles){
+      const dist=Math.hypot(Math.max(0,c.x-left),Math.max(0,Math.abs(c.s-start-40)-40))
+      tile.visible=dist<270
+      if(tile.visible)tile.geometry.setDrawRange(...levels[dist<53?0:dist<137?1:2])
+    }
+    const hulls=water.uniforms.hulls.value
+    for(const h of hulls)h.set(0,0,0,0)
+    let index=0
     for (const b of boats) {
       const { mesh, x, s } = b
       mesh.visible = (x - c.x) ** 2 + (s - c.s) ** 2 < 325 ** 2
       if (!mesh.visible) continue
+      if (Math.abs(s-c.s)<33 && Math.abs(x-c.x)<44) {
+        // Retain the nearest six silhouettes, including a craft out of berth.
+        let slot=index++
+        if(slot>=hulls.length){
+          let far=(x-c.x)**2+(s-c.s)**2
+          for(let i=0;i<hulls.length;i++){
+            const d=(hulls[i].x-c.x)**2+(hulls[i].y-c.s)**2
+            if(d>far){slot=i;far=d}
+          }
+        }
+        hulls[slot]?.set(x,s,mesh.scale.x,b.yaw||0)
+      }
       if (b.controlled) {
-        place(mesh.position, x, b.y, s)
-        mesh.rotation.set(b.pitch, heading(s) - b.yaw, b.roll, 'YXZ')
+        place(mesh.position, c.x, c.y, c.s)
+        mesh.rotation.set(c.pitch, heading(c.s) - c.yaw, c.roll, 'YXZ')
         continue
       }
       const t = clock.value,

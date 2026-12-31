@@ -47,7 +47,8 @@ export class View {
       if (!enabled() || (!document.pointerLockElement && !e.buttons)) return
       w.orbit += e.movementX * 0.004
       w.tilt = clamp(w.tilt + e.movementY * 0.003, -0.11, 0.83)
-      w.manual = w.time + 2.1
+      w.manual = w.time + (w.vehicle || w.boat ? 2.1 : 1.25)
+      w.mouse = (w.mouse || 0) + 1
     })
     canvas.addEventListener('contextmenu', (e) => {
       if (enabled()) e.preventDefault()

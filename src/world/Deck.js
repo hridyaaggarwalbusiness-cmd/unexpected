@@ -241,16 +241,17 @@ export class Deck {
       }
     }
     this.uniforms.grounded.value = 1 - T.MathUtils.smoothstep(car.y - this.road.elevation(car.s), 0.1, 2.5)
-    const cadence = car.s > 3500 ? (economy ? 1 / 12 : 1 / 25) : economy ? 1 / 20 : 1 / 35
+    const cadence = this.coastal ? (economy ? 1/10 : 1/20) : car.s > 3500 ? (economy ? 1 / 12 : 1 / 25) : economy ? 1 / 20 : 1 / 35
     if (
       this.primed &&
-      now > this.baked &&
+      this.wasCoastal === this.coastal && now >= this.baked &&
       now - this.baked < cadence &&
       camera.position.distanceToSquared(this.eye) < 25 &&
       Math.abs(camera.quaternion.dot(this.rotation)) > 0.999 &&
       this.aspect === camera.aspect
     )
       return
+    this.wasCoastal = this.coastal
     this.baked = now
     this.eye ??= new T.Vector3()
     this.rotation ??= new T.Quaternion()
@@ -262,6 +263,10 @@ export class Deck {
     const origin = this.road.getRoadPosition(car.s, this.origin, car.x)
     origin.y = d.flight ? this.road.elevation(car.s) : car.y
 
+    if(this.coastal){
+      origin.y=60.8
+      n.set(0,1,0)
+    }
     cam.position.copy(camera.position).sub(origin).reflect(n).add(origin)
     camera.getWorldDirection(this.dir).reflect(n)
     cam.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(n)
@@ -273,6 +278,7 @@ export class Deck {
     // resolution pass retains the cables, lamps, railings, skyline and sky.
     // Exclude the large off-axis hull and particles from the road pass.
     cam.layers.mask = 1
+    if(this.coastal)cam.layers.enable(3)
     const ratio = Math.min(economy ? 0.26 : 0.4, 820 / size.x)
     this.reflection.setSize(Math.ceil(size.x * ratio), Math.ceil(size.y * ratio))
     this.mesh.visible = false

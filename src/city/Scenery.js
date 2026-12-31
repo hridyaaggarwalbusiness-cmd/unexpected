@@ -698,7 +698,7 @@ export function scenery(scene, road, kit) {
     put(structure, x, s, 61.03, 10, 1.4, 2.46, ivory, 685, a, 0, 0, true)
   }
   highway()
-  const land = landscape(group, road, kit)
+  const land = landscape(group, road, kit, clock)
   const shore = marina(group, road, kit, clock, { put, batch, structure, detail, trunk, metal, tree })
   function highway() {
     for (let s = MOTORWAY + 10; s < BORDER - 9; s += 5) {
@@ -908,7 +908,7 @@ export function scenery(scene, road, kit) {
 
 // Layered coastal ridgelines in the same curved coordinate frame as the
 // highway. Fog separates the near forest from the pale summit line.
-function landscape(parent, road, kit) {
+function landscape(parent, road, kit, clock) {
   const rng = random(3392)
   const chunks = []
   const group = new T.Group(),
@@ -1027,33 +1027,26 @@ function landscape(parent, road, kit) {
     },
     mountain,
   )
-  const sea = new T.MeshStandardMaterial({
-    color: 0x286566,
-    metalness: 0.07,
-    roughness: 0.71,
-    envMapIntensity: 0.31,
+  // Deep ocean beyond the resolved, interactive near coast.
+  const sea = new T.ShaderMaterial({
+    uniforms:{clock},
+    vertexShader:`varying vec3 P;
+      void main(){P=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 P;uniform float clock;
+      void main(){
+        vec3 v=normalize(cameraPosition-P);
+        vec2 q=P.xz;
+        vec2 chop=vec2(sin(dot(q,vec2(.31,.23))-clock*1.91),cos(dot(q,vec2(.15,-.48))+clock*2.1));
+        vec3 n=normalize(vec3(.07*chop.x,1.,.06*chop.y));
+        vec3 c=mix(vec3(.011,.096,.15),vec3(.38,.53,.63),pow(1.-max(dot(v,n),0.),4.));
+        c+=vec3(1.,.84,.63)*pow(max(dot(reflect(-v,n),normalize(vec3(-.96,.44,-.07))),0.),160.);
+        gl_FragColor=vec4(mix(c,vec3(.42,.56,.64),smoothstep(115.,405.,distance(P,cameraPosition))),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
   })
-  sea.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `
-      #include <color_fragment>
-      float glint=sin(vViewPosition.y*38.+sin(vViewPosition.x*2.4));
-      vec2 swell=vec2(vViewPosition.z*.19,vViewPosition.x*.06);
-      glint+=sin(swell.x*3.+sin(swell.y*4.))*.74;
-      diffuseColor.rgb*=.92+.13*glint;
-    `,
-    )
-  }
-  ribbon(
-    5,
-    (i, j, s) => [
-      [-1000, -381, -353, -200, 490][j],
-      (j === 2 || j === 3) && s > BORDER + 265 && s < BORDER + 958 ? 58.9 : 60.8,
-      0xffffff,
-    ],
-    sea,
-  )
+  ribbon(5,(i,j,s)=>[[-1000,-528,-386,-200,490][j],
+    s<4630||s>BORDER+142?53.9:60.8,0xffffff],sea)
   for (const side of [-1, 1])
     ribbon(
       2,
