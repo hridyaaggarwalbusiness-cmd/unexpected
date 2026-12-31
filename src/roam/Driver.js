@@ -168,6 +168,10 @@ export class Driver {
     this.aim = damp(this.aim, +!!w.aim, 15, dt)
     const swim = this.swim,
       air = this.air
+    // Use the flight velocity to time the tuck. Reach forward for ground
+    // contact before impact even if the landing elevation changes.
+    const descent = 1 - smoothstep(m.vy, -5.35, 5.35)
+    const tuck = sin(descent * PI)
     const step = 1 - Math.max(swim, seated, air)
     const speed = m.pace || 0
     const walk = m.blend * step,
@@ -205,7 +209,7 @@ export class Driver {
       dt,
     )
     b.Spine.rotation.set(
-      0.03 * walk + 0.085 * jog * walk + 0.25 * air + 0.39 * reach + 0.25 * swim,
+      0.03 * walk + 0.085 * jog * walk + (0.1 + 0.24 * tuck) * air + 0.39 * reach + 0.25 * swim,
       -0.12 * passing,
       this.lean + 0.03 * weight,
     )
@@ -287,8 +291,14 @@ export class Driver {
         x += transition.side * (seated - cross) * 0.39
         y += 0.14 * Math.sin(cross * PI)
       }
-      z = lerp(z, 0.44, seated) + air * (k * 0.213 - 0.085) - swim * (0.46 + 0.18 * sin(beat * 2) * k)
-      y = lerp(y, 0.198, seated) + (0.175 + 0.07 * k) * air + 0.29 * swim
+      z =
+        lerp(z, 0.44, seated) +
+        air * (k * (0.26 - 0.16 * descent) - 0.14 + 0.21 * descent) -
+        swim * (0.46 + 0.18 * sin(beat * 2) * k)
+      y =
+        lerp(y, 0.198, seated) +
+        (0.029 + 0.095 * (1 - descent) + 0.18 * tuck + k * (0.064 * tuck + 0.023)) * air +
+        0.29 * swim
       const lateral = offset({ ...pt, yaw: pos.yaw }, 0.07, 0)
       leg.roll = damp(
         leg.roll,
@@ -301,13 +311,17 @@ export class Driver {
         x,
         y,
         z,
-        leg.pitch * step + toeOff * (0.43 + 0.57 * jog) + 0.32 * seated + 0.49 * air + 0.66 * swim,
+        leg.pitch * step +
+          toeOff * (0.43 + 0.57 * jog) +
+          0.32 * seated +
+          (0.64 - 0.5 * descent) * air +
+          0.66 * swim,
         leg.roll * step,
       )
-      this.arm(k, -k * passing, walk, jog, air, seated, swim, w)
+      this.arm(k, -k * passing, walk, jog, air, seated, swim, w, descent)
     }
   }
-  arm(k, swing, walk, jog, air, seat, swim, w) {
+  arm(k, swing, walk, jog, air, seat, swim, w, descent) {
     const side = k > 0 ? 'Left' : 'Right'
     const upper = this.b[side + 'Arm'],
       lower = this.b[side + 'ForeArm'],
@@ -326,10 +340,17 @@ export class Driver {
       steer * 0.25 +
       door * 0.68 +
       raise * 1.39 +
-      air * k * 0.34 +
+      air * (0.34 - 0.7 * descent - k * (0.62 - 0.51 * descent)) +
       swim * (1.5 + 1.45 * cos(wave))
-    const spread = 0.22 + door * 0.34 + 0.08 * walk + 0.36 * air + swim * (0.6 + 0.36 * sin(wave))
-    const elbow = 0.19 + 0.13 * walk + 0.96 * jog * walk + 0.58 * seat + (w.wanted.reload ? 0.88 * aim : 0)
+    const spread =
+      0.22 + door * 0.34 + 0.08 * walk + (0.18 + 0.38 * descent) * air + swim * (0.6 + 0.36 * sin(wave))
+    const elbow =
+      0.19 +
+      0.13 * walk +
+      0.96 * jog * walk +
+      0.58 * seat +
+      air * (0.58 - 0.29 * descent) +
+      (w.wanted.reload ? 0.88 * aim : 0)
     this.b[side + 'Shoulder'].rotation.x = 0.052 * swing
     // Remove the authored A-pose and bent forearm before applying gait angles.
     q.setFromUnitVectors(axis.copy(lower.position).normalize(), target.set(0, -1, 0))

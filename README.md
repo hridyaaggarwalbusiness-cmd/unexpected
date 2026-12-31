@@ -2,6 +2,10 @@
 
 Drive the AUREX V12 across a 3.2 km suspension bridge at sunset, explore Port Azure and follow the coast to Bellavista. Cycle through three cameras and eight seeded layouts. The notes below include spoilers.
 
+## Bellavista free roam
+
+Choose **Explore Bellavista** for direct access, or escape the police in the story. Stop the car and press **F** to get out. Walk with **WASD**, hold **Shift** to sprint and press **Space** to jump. Drag the mouse to look around. Use **E** for conversations and shops, **Tab** for activities, inventory and recovery, and **M** to mark a destination. The controls table below describes story mode. See [Milestone 3](DEVELOPMENT_STATUS.md) for the full control list, driver asset sources, verification and known issues.
+
 ## Run
 
 Use a WebGL 2 desktop browser with hardware acceleration and a keyboard. Development requires Node 20.19+ or 22.12+ and npm. The project was tested with Node 24.

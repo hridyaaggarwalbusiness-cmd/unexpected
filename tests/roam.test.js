@@ -364,3 +364,68 @@ test('a signal pulse escalates patrols, uses ammunition and reloads', () => {
   w.run(170)
   assert.equal(w.wanted.ammo, 8)
 })
+test('post-blockade story handoff displays the evasion beat and hands over to free roam', () => {
+  const w = world()
+  w.p.evaded = 0
+  w.p.set('CITY_BOUNDARY')
+  w.run(72)
+  assert.equal(w.p.state, 'PURSUIT_EVADED')
+  w.run(542)
+  assert.equal(w.p.state, 'SECOND_CITY_FREE_ROAM')
+  assert.ok(w.active && w.c.terrain)
+})
+test('priority parcel and roadside pickup use distinct rewards and recycle the event car', () => {
+  const w = world(),
+    m = w.missions
+  const count = w.cars.length
+  m.index = 7
+  m.next = 0
+  m.director()
+  assert.equal(m.offer.kind, 'stranded')
+  const p = m.offer.point
+  m.start('stranded')
+  w.at(p.x - 4, p.s - 4)
+  w.run(280)
+  assert.equal(m.active.stage, 'riding')
+  w.at(m.active.goal.x, m.active.goal.s)
+  w.run(250)
+  assert.equal(w.save.data.completed.stranded, 1)
+  assert.equal(m.ambient, null)
+  w.run(2)
+  assert.equal(w.cars.length, count)
+  m.start('priority')
+  const cash = w.save.data.money
+  for (let i = 0; i < 2; i++) {
+    w.at(m.active.goal.x, m.active.goal.s)
+    w.run(4)
+  }
+  assert.equal(w.save.data.completed.priority, 1)
+  assert.ok(w.save.data.money - cash >= 960)
+})
+test('nearby pedestrians move and stagger their reaction to the horn while the driver idles', () => {
+  const w = world(),
+    people = w.kit.population.pedestrians
+  w.run(220)
+  const before = [...people.values()].map((a) => [a, a.x, a.s])
+  w.run(140)
+  assert.ok(before.filter(([a, x, s]) => distance(a, { x, s }) > 0.4).length > 2)
+  w.key('KeyH')
+  w.run(41)
+  const times = new Set([...people.values()].map((a) => a.delay).filter(Boolean))
+  assert.ok(times.size >= 2)
+  w.run(124)
+  assert.ok([...people.values()].some((a) => a.state === 'react' || a.state === 'flee'))
+})
+test('depot getaway requires clearing the alarm and awards the vault job only once', () => {
+  const w = world()
+  w.missions.start('vault')
+  assert.equal(w.wanted.level, 3)
+  w.at(495, 13080)
+  w.run(10)
+  assert.ok(w.missions.active)
+  w.run(2200)
+  assert.equal(w.save.data.completed.vault, 1)
+  const money = w.save.data.money
+  w.run(60)
+  assert.equal(w.save.data.money, money)
+})

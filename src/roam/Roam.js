@@ -271,7 +271,13 @@ export class Roam extends EventTarget {
     d.cinema.real += dt
     p.time += dt
     p.evaded += dt
-    if (p.evaded >= 5 && p.state !== 'SECOND_CITY_FREE_ROAM') p.set('SECOND_CITY_FREE_ROAM')
+    if (p.state !== 'SECOND_CITY_FREE_ROAM') {
+      p.events.crash = 0
+      if (p.evaded >= 5) p.set('SECOND_CITY_FREE_ROAM')
+      else if (p.evaded >= 0.55 && p.state !== 'PURSUIT_EVADED') p.set('PURSUIT_EVADED')
+    }
+    p.x = c.x
+    p.s = c.s
     c.crash = 0
     if (this.transition) {
       const a = this.transition

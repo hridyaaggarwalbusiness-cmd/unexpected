@@ -13,6 +13,13 @@ const marina = { x: -214, s: 12723 }
 const pt = (x, s) => ({ x, s })
 export const jobs = {
   fare: ['Passenger', 125, 450, 'Take me to my stop? A smooth ride earns a tip.'],
+  stranded: ['Stranded driver', 150, 480, 'My hatchback broke down. Could you take me to the garage?'],
+  priority: [
+    'Priority courier',
+    78,
+    960,
+    'Your name came up at the docks. Collect the priority shipment before the ferry leaves.',
+  ],
   urgent: ['Last train', 84, 500, 'I missed my bus. Can you get me there quickly?'],
   delivery: ['Express parcel', 104, 650, 'This parcel has to reach the waterfront.'],
   race: ['Street sprint', 95, 1450, 'First through the marked gates wins.'],
@@ -68,6 +75,7 @@ export class Activities {
     return ['boarding', 'riding', 'leaving'].includes(this.active?.stage)
   }
   addCar(v) {
+    v.y ??= this.w.land.getRoadHeight(v.x, -v.s)
     this.w.cars.push(v)
     this.w.kit.parked.push(v)
     return v
@@ -123,7 +131,7 @@ export class Activities {
       const road = nearest(c.x, c.s),
         u = station(road, c.x, c.s),
         dir = u > road.length / 2 ? -1 : 1
-      const i = this.index % 4
+      const i = kind === 'race' ? 4 : this.index % 4
       const cars = [],
         placeCar = (model, lateral, along, police = false) => {
           const v = this.addCar({
@@ -139,14 +147,27 @@ export class Activities {
           cars.push(v)
         }
       const lane = road.width - 1.4
-      if (i === 0) placeCar('hatch', lane, 72)
+      if (i === 0 || i === 4) {
+        const along = Math.min(68, (dir > 0 ? road.length - u : u) - 9)
+        if (along < 28) return
+        const pos = pt(
+          road.a.x + road.dx * (u + dir * along) + road.ds * lane,
+          road.a.s + road.ds * (u + dir * along) - road.dx * lane,
+        )
+        const driver = pt(pos.x + road.ds * 2.25, pos.s - road.dx * 2.25)
+        if (w.blocked(pos.x, pos.s, 1.35) || w.blocked(driver.x, driver.s, 0.35)) return
+        placeCar(i === 4 ? 'sport' : 'hatch', lane, along)
+        const job = i === 4 ? 'race' : 'stranded'
+        this.offer = { kind: job, point: driver, title: jobs[job][0], roadside: true }
+        w.notify(this.offer.title + '   ·   E beside the car')
+      }
       if (i === 1) {
         placeCar('sport', dir * 2, 65)
         placeCar('police', dir * 2, 80, true)
       }
       if (i === 2) placeCar('truck', dir * 2, 74)
       if (i === 3) placeCar('van', lane, 67)
-      this.ambient = { cars, i, end: w.time + 18, drop: w.time + 1 }
+      this.ambient = { cars, i, end: w.time + (this.offer.roadside ? 39 : 18), drop: w.time + 1 }
     }
   }
   ambientStep(dt) {
@@ -163,6 +184,7 @@ export class Activities {
           break
         }
         Object.assign(v, next)
+        v.y = w.land.getRoadHeight(v.x, -v.s)
         v.spin = (v.spin || 0) + (speed * dt) / 0.34
       }
       if (w.time >= a.drop && (a.i === 2 || a.i === 3)) {
@@ -173,6 +195,7 @@ export class Activities {
     if (w.time > a.end || distance(w.c, a.cars[0]) > 240) {
       for (const v of a.cars) this.remove(v)
       this.ambient = null
+      if (this.offer?.roadside) this.offer = null
     }
   }
   start(kind, npc) {
@@ -185,20 +208,25 @@ export class Activities {
     }
     const id = w.save.issue()
     const a = (this.active = { id, kind, remaining: jobs[kind][1], stage: 'accepted', index: 0, penalty: 0 })
+    const roadside = this.offer?.roadside ? this.offer.point : null
     this.state = 'ACCEPTED'
     this.retry = this.offer = null
     const choose = (arr) => arr[Math.floor(this.rng() * arr.length)]
-    if (kind === 'fare' || kind === 'urgent') {
+    if (kind === 'fare' || kind === 'urgent' || kind === 'stranded') {
       a.pickup = npc ? pt(npc.x, npc.s) : hotel
       a.goal = a.pickup
       a.text = 'Stop beside the passenger'
       a.destination = choose([port, cafe, marina, pt(4, 12568)].filter((p) => distance(a.pickup, p) > 100))
+      if (kind === 'stranded') {
+        a.goal = a.pickup = roadside || pt(4, 12568)
+        a.destination = pt(490, 12724)
+      }
       if (npc) {
         a.actor = npc
         npc.heldUntil = w.p.time + jobs[kind][1]
       }
     }
-    if (kind === 'delivery') {
+    if (kind === 'delivery' || kind === 'priority') {
       a.goal = port
       a.text = 'Collect the parcel at Porto Cargo'
     }
@@ -292,6 +320,7 @@ export class Activities {
       stop = near && Math.abs(c.speed) < 1.5
     switch (a.kind) {
       case 'fare':
+      case 'stranded':
       case 'urgent': {
         if (a.stage === 'accepted' && stop && w.vehicle && !w.transition && w.land.grid.clear(c, a.goal)) {
           a.stage = 'boarding'
@@ -311,6 +340,7 @@ export class Activities {
         } else if (a.stage === 'leaving' && w.time - a.since > 1.65) return this.finish(true)
         break
       }
+      case 'priority':
       case 'delivery':
         if (stop) {
           if (a.stage === 'carrying') return this.finish(true)
@@ -360,6 +390,7 @@ export class Activities {
           const step = dt * Math.min(29, 16 + (w.save.data.completed.race || 0) * 1.4)
           v.x += step * Math.sin(v.yaw)
           v.s += step * Math.cos(v.yaw)
+          v.y = w.land.getRoadHeight(v.x, -v.s)
           v.spin += step / 0.34
           if (d < 2 && ++v.gate === a.route.length) return this.finish(false, 'Rival finished first')
         }
@@ -396,7 +427,18 @@ export class Activities {
       w = this.w,
       g = this.guest
     g.visible = false
-    if (!a) return
+    if (!a) {
+      if (this.offer?.roadside && distance(this.offer.point, w.c) < 98) {
+        const p = this.offer.point
+        actor(
+          g,
+          { ...p, y: w.land.getRoadHeight(p.x, -p.s), yaw: Math.atan2(w.c.x - p.x, w.c.s - p.s) },
+          'request',
+          w.time,
+        )
+      }
+      return
+    }
     if (a.pickup) {
       if (
         a.stage === 'accepted' &&

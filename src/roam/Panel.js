@@ -160,6 +160,9 @@ export class Panel {
   }
   board() {
     this.show('City jobs', 'Choose an activity to see its objective.')
+    const w = this.w
+    if ((w.save.data.rep[quarter(w.c.x, w.c.s)] || 0) >= 2)
+      this.button('Priority courier   ·   $960', () => this.offer('priority'))
     for (const k of listOffers) this.button(jobs[k][0] + '   ·   $' + jobs[k][2], () => this.offer(k))
   }
   offer(kind, npc) {

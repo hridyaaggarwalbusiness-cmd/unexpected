@@ -239,6 +239,22 @@ with sync_playwright() as pw:
     assert js("run(245)")[0] == "SWIMMING"
     draw("escape")
     print("Submerged exit passed")
+    js("visit('bank')")
+    page.keyboard.press("e")
+    click("Deposit")
+    assert js("w.save.data.bank===100")
+    click("Withdraw")
+    assert js("w.save.data.bank===0")
+    click("Midnight ledger")
+    pattern = page.locator("#roam section p").inner_text().split()[-4:]
+    for icon in pattern:
+        click(icon)
+    assert js("w.wanted.level===3 && w.missions.active.kind==='vault'")
+    js("run(60)")
+    draw("alarm")
+    page.keyboard.press("x")
+    assert js("!w.missions.active")
+    print("Bank, pattern, alarm and cancellation passed")
     page.reload()
     page.wait_for_function("!!(window.gt&&window.present)", timeout=120000)
     page.locator("#explore").click()
