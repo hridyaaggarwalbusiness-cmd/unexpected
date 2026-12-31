@@ -1,4 +1,92 @@
-# Coastline GT · Milestone 2
+# Coastline GT · Milestone 3
+
+This work continues main at `5ece9376c3d9e9905d134bb9aa49daec47c2615d`. The earlier milestone notes are retained below as a historical record.
+
+## Playing Bellavista
+
+Choose **Explore Bellavista** on the title screen for a direct start outside Veloce GT. The same world opens after the scripted pursuit. Direct access leaves the story completion flag untouched. Reloading the page shows **Continue free roam** once a profile exists. After escaping the pursuit, the title also offers bridge and pursuit replays and a two-click **New adventure** reset.
+
+Stop the Aurex, press F, and walk toward the showroom. E opens the business or nearby conversation. An optional offer appears after about eight seconds of undisturbed exploration. Use Tab → Available jobs for an immediate choice. The starting wallet holds $750. A fare or delivery covers the difference to the $850 Pico. Use the garage to retrieve another car, preview work or repair damage.
+
+| Input | Free roam |
+| --- | --- |
+| WASD or arrows | Drive or move relative to the camera. Sustained walking blends into a jog. |
+| Shift / Space | Sprint or swim faster / jump on foot, brake hard in a vehicle |
+| Mouse | Drag to orbit or click the scene to capture the pointer. Escape releases pointer lock. |
+| F / E | Enter or exit a stopped car or boat / interact or accept an offer |
+| H | Sound the horn |
+| Tab | Open jobs, inventory, owned vehicles, wardrobe, recovery and controls |
+| M | Select a destination on either city map. Use the sound button to mute in free roam. |
+| Q / right mouse / left mouse / R | Equip the signal launcher / aim / fire / reload |
+| X / G | Cancel the current activity / retry after failure |
+| Escape | Close a panel or pause. Story controls still apply during the bridge drive and chase. |
+
+The watercraft rental desk is on the waterfront. Board from the first pier. A rescue call includes access to a rescue craft. Slow down near the swimmer and again beside the return marker. F near the original berth returns the rider to the pier. Tab provides explicit recovery in an owned car when clear of activities and patrols.
+
+## Simulation and presentation
+
+- `Game.tick` hands control to `Roam` when the story pursuit finishes. The game retains its 120 Hz clock, interpolated view, route graph, renderer, wheels, road and audio. Movement mode, activity, police response and panel state are separate. Opening a panel suspends the world clock. Arrival, resume and impact events coordinate the systems. The Vite development object exposes `gt.roam`.
+- `Terrain` and `Motion` integrate local Cartesian displacements and transport orientation across curved sections. The original road containment remains in the story. Free driving samples material, gradient and support at each wheel. A 16 m spatial grid indexes static collision boxes. The walker uses a 31 cm radius upright capsule against this height-field world, with a 37 cm step threshold. Dynamic vehicle and pedestrian tests use simplified footprints. Map recovery is manual.
+- `Access` checks door anchors, alternate sides, nearby traffic and destination clearance. `View` drives a single occupant through the approach, sill and seat poses. The Aurex swaps shared vertex data between fixed and hinged index sets while opening. The other vehicles use a separate moving panel. The orbit camera probes the grid, shortens its arm near obstacles, and checks nearby vehicles on foot.
+- `Driver` uses an original adult character built from CC0 MakeHuman and MPFB2 assets. See CREDITS.txt. The Meshopt GLB contains a 52-joint rig, two blink targets, textured PBR surfaces, 30,830 triangles at full detail and a 6,290-triangle cockpit mesh. Compatible parts share a skeleton. Locomotion is procedural. Distance drives gait phase, speed changes stride and support time, and two-bone IK uses sampled toe and lateral heights. A planted ankle retains its ground anchor through mid-stance. The pose adds pelvis motion, opposing shoulder swing, finger curl, breathing, head movement, jumping, landing compression and wet clothing. A contact shadow supplements the scene shadows.
+- `Crowd` reuses the pavement graph, crossing phases and twelve appearance variants. Local simulation runs at 30 Hz with staggered perception and reduced distant pose updates. Reactions depend on proximity, sightlines, sound and individual delay. Short-lived relationships, shopkeeper and passenger roles, social groups, district goals and return-to-activity logic share the same population. The live pool is limited to 16 on Low and 32 otherwise.
+- `Activities` schedules offers, passing vehicles, stranded drivers, roadside challenges, breakdowns and dropped cargo. It tracks fares, urgent rides, parcels, timed checkpoint races, speed gates, luxury car delivery, stunts, rescue, viewpoints and the optional bank pattern puzzle. A single job owns its timer, destination, passenger or rival, payout and cleanup. Two local reputation points unlock the priority courier job. District standing changes payouts and repeated race wins raise rival pace. `Wanted` uses five levels, last sightings, search, escalating units, a helicopter, detention and a fine. The signal launcher uses non-graphic impact particles, ammunition and reload time.
+- `Panel`, `Map` and `Save` coordinate prompts, shopping, local inventory, discovery and navigation. Routes refresh at most about five times per second. The localStorage key is `coastline/bellavista/v1`. The profile records cash, savings, active and owned vehicles, modifications, clothing, passes, reputation, discoveries, completions, story completion and a safe asphalt location. Corrupt or incompatible data falls back to defaults. An issued serial and a paid serial guard job settlement. The save resumes in an owned car. Live missions, rentals, police, NPCs, positions of unattended vehicles and collision damage are session state.
+- `Marina` supplies wave height, normal and velocity, and `Terrain.getWaterDepth(x,s,t)` samples the bottom in the same frame. Four immersion and relative-velocity samples drive active craft. Distant hulls use the existing lower-cost float routine. Submerged vehicles lose traction and sink. The player can escape, swim and wade back onto the beach. `Feedback` pools spray, wakes, ripples, marks, wet prints, surface debris, cones, bins, cargo, birds and sliding shop panels.
+
+## Rebuilding the player asset
+
+The GLB is included. Running the game needs no asset tools or third-party service. For an offline rebuild, copy `blender/build_driver.mts` to an empty working directory and use Node 24. The HumanForge runtime package and the CC0 asset repository are separate inputs. Run the following there and copy the resulting GLB to `public/models/driver.glb`.
+
+```sh
+npm pack humanforge@0.9.0
+tar -xf humanforge-0.9.0.tgz
+git clone --depth 1 --branch v0.5.0 https://github.com/abdulrehman043/humanforge source
+npm install --ignore-scripts tsx@4.23.18 three@0.183.2 fflate@0.8.4 @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 @gltf-transform/functions@4.5.1 meshoptimizer@1.3.0 sharp@0.35.6
+node_modules/.bin/tsx build_driver.mts driver.glb
+```
+
+## Verification
+
+Run `npm ci`, `npm test`, `npm run build` and `npm run dev`. The two browser scripts require Playwright for Python and Chromium. They use the Vite development object. Supply the actual host and port printed by Vite.
+
+```sh
+python tests/pursuit.py --url http://localhost:5173 --frames 3 --swiftshader --screens ../drive
+python tests/roam.py --url http://localhost:5173 --swiftshader --screens ../roam
+```
+
+- The Node tests include simulated driving from asphalt over a kerb, across grass and back, heading continuity on bends, climbing the mountain, ramp flight, jumps, alternate doors, stepping up, water entry, walking ashore, reactions to the horn, patrol deployment, arrest and escape, challenge gates, passenger and courier settlements, repeat cancellation, corrupted saves and generated entrance clearance. Tests that isolate mission state place the vehicle at checkpoints.
+- The scripted browser drive covers the bridge, Port Azure, pursuit, hazards, blockade, free roam, capture, retry and restart. The free roam harness exercises moving views, vehicle access, sprinting, jumping, map dismissal, showroom purchase, garage changes, clothing, stamina, both powered craft, swimming, rescue, submerged escape and reloading. The business and rescue checks use staged positions and test funds. This leaves continuous door-to-door travel, every patrol layout, every storefront configuration and long sessions for additional playtesting.
+- Reviewed successive browser frames from behind, beside and in front of the moving driver, including a 1280 × 720 sequence and a separate 864 × 486 orbit capture. The checks led to changes in arm phasing, toe-off, ankle locking, hand curl, airborne tuck and extension, entry geometry, camera blending, HUD placement, map dismissal, shoreline stepping and the watercraft collision check. A flat straight-line sample tracked the left ankle during the middle of stance. It stayed within 1 mm of its anchor over the measured intervals. This narrow check does not cover turns, uneven surfaces or the entire stride.
+
+The release build passed with a chunk size warning. All 74 Node tests passed. The driver test loads the shipped geometry and rig with placeholder textures, checks foot stability through walking and jogging, verifies that the knee tuck relaxes before landing and checks the seated detail switch. Playwright used the actual textures. The bank check exercised deposit, withdrawal, the pattern puzzle, alarm and cancellation. A separate simulation tested the getaway payout.
+
+### Performance
+
+The same Chromium ANGLE Vulkan SwiftShader harness ran against the original main and the updated story drive at 640 × 360 on Low. Each row averages three draws after the first at that station, with a synchronous pixel readback. These are short software-renderer samples. The timing includes browser and rendering work. The last character-only change after this comparison varies the airborne pose by vertical velocity.
+
+| Station | Original ms | Updated ms | Original calls | Updated calls | Original triangles | Updated triangles |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bridge at 1,550 m | 141.8 | 148.5 | 86 | 86 | 156,802 | 157,790 |
+| Pursuit at 4,580 m | 229.7 | 237.8 | 156 | 156 | 294,728 | 295,716 |
+| Escape at 12,425 m | 229.1 | 303.2 | 143 | 160 | 280,165 | 413,217 |
+| Free roam at 12,830 m | 265.8 | 268.6 | 133 | 144 | 303,816 | 330,812 |
+
+Boot to title went from 12.35 to 14.14 seconds. The largest regression here was the handoff at 12,425 m. The first synchronized draw at that location took 1,017 ms versus 312 ms on the original. Across eight pursuit retries the updated live JS heap after GC ranged from 44.12 to 44.48 MiB, versus 40.44 to 40.70 MiB originally. Updated Three.js counters stayed at 267 geometries, 54 textures, 157 programs and 60 scene children. GPU memory was unmeasured.
+
+Separate warmed browser loops measured roughly 0.013–0.039 ms for a driver pose plus world matrices, 0.003–0.012 ms per route computation and 0.80–1.49 ms per forced scenery refresh across changing stations. These CPU timings exclude drawing. Some motion captures ran concurrently. The 30 and 60 FPS hardware targets are unverified and were not reached with software rendering.
+
+## Remaining limitations and priorities
+
+1. Animation is authored in code. There are no captured motion clips or facial performance recordings. Hair uses textured cards, folds are in the clothing mesh and textures, and alternate jackets are colour treatments. Hands, seat depth, soles, ankle reach and the cockpit detail switch can still show errors, especially when pivoting quickly, crossing a high sill or boarding from the passenger side. The camera uses sampled clearance and may pop in confined spaces.
+2. Free roam removes the lane correction in the city. The original road-relative world frame and finite scenery are still in use. There are hard limits at the outer extents, approximate off-road heights, simplified collision boxes, and some decorative scenery has no collision. Not all distant ground or hillside geometry matches physics. Surface marks, knocked props and water spray are temporary visual effects.
+3. Crowds have a limited local horizon. Sidewalk formations, avoidance, gestures, shop visits and reactions are approximations. Pedestrians or traffic can overlap or get stuck in tight spaces. Passing incidents and challengers use short scripted routes. Passenger boarding uses an interpolated approach. The same passenger can become visible again after unloading a district. The signal launcher has no damage or injury simulation.
+4. Boats use four hull samples and share a simplified near-shore depth model. Jet-ski lift is driven by buoyancy. Rough impacts, cross-dock collision and transitions at steep shorelines need more testing. Swimming is confined to the surface. There is no diving, dedicated underwater rendering pass or fluid simulation.
+5. Further work should include profiling on laptop and discrete GPUs, sustained play across districts and loading tests on slower networks. The production build warns about the size of the main JavaScript bundle. The GLB loads during startup. Early movement and newly visible materials can still incur shader work.
+
+---
+
+# Archive · Coastline GT · Milestone 2
 
 This pass starts at `10d008f776bae9aed77bab1e8983a7a36e58fbb7` on main. The original mission and controller still own simulation. No new input bindings, purchases, on-foot control, missions or progression states were added.
 
