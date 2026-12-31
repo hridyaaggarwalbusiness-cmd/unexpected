@@ -209,6 +209,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     uniforms: {
       clock,
       normalMap: { value: kit.normal },
+      clouds: { value: kit.sky },
       sun: { value: new T.Vector3(-0.96, 0.44, -0.07).normalize() },
     },
     transparent: true,
@@ -236,20 +237,38 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
     fragmentShader: `
-    uniform float clock;uniform sampler2D normalMap;uniform vec3 sun;
+    uniform float clock;uniform sampler2D normalMap, clouds;uniform vec3 sun;
     varying vec2 st;varying vec3 P,N;
     void main(){
       vec3 v=normalize(cameraPosition-P);
       vec2 ripple=texture2D(normalMap,st*.051+clock*.016).xy+texture2D(normalMap,st.yx*.11-clock*.023).xy-1.;
-      vec3 n=normalize(N+vec3(ripple.x,0.,ripple.y)*.59);
+      // Short wind chop rides over long gravity waves. Break up the
+      // highlight at different scales without a planar reflection camera.
+      vec2 chop=texture2D(normalMap,.018*st.yx+vec2(clock*.009,0.)).gr-.5;
+      float a=dot(st,vec2(2.7,.91))+clock*1.4+6.*chop.x;
+      float b=dot(st,vec2(-1.9,4.2))-clock*2.1+8.*chop.y;
+      vec2 facets=.032*vec2(sin(a)+.71*cos(b),cos(a*.43+b)+.6*cos(a));
+      vec3 n=normalize(N+vec3(.7*ripple+facets+.53*chop,0.).xzy);
       float shore=-261.+2.4*sin(st.y*.061)+1.5*sin(st.y*.127);
       float depth=mix(9.,(shore-st.x)*.103+P.y-60.8,smoothstep(12899.,12912.,st.y)*(1.-smoothstep(13280.,13293.,st.y)));
       float f=.045+.79*pow(1.-clamp(dot(v,n),0.,1.),4.);
       vec3 r=reflect(-v,n);
       vec3 sea=mix(vec3(.064,.362,.32),vec3(.015,.084,.128),smoothstep(.2,6.,depth));
-      vec3 c=mix(sea,vec3(.32,.53,.67)*(.82+.36*r.y+ripple.y*.43),f*.81);
-      c+=vec3(.024,.048,.036)*sin(st.x*1.5+st.y*.22-clock*1.1+3.*ripple.y);
+      float h=clamp(r.y,0.,1.);
+      vec2 skyUV=vec2(fract(.44+atan(r.x,-r.z)/6.2831853),.5+asin(h)/3.14159265);
+      vec3 sky=mix(vec3(.48,.61,.71),vec3(.105,.244,.45),smoothstep(.02,.75,h));
+      sky*=.69+.78*sqrt(clamp(texture2D(clouds,skyUV).rgb,vec3(0.),vec3(2.)));
+      vec3 c=mix(sea,sky,f*.79)*(.93+.84*chop.y+.56*ripple.x+.12*sin(a)*cos(b));
       c+=vec3(1.,.8,.52)*pow(max(dot(r,sun),0.),308.)*3.;
+      // Nearest berth on the regular four-pier grid, in road metres.
+      float pier=12723.+51.*clamp(floor((st.y-12723.)/51.+.5),0.,3.);
+      float lane=clamp(floor((-st.x-246.)/11.+.5),0.,2.);
+      float scale=lane<.5?1.33:lane<1.5?.86:.34;
+      float berth=lane<.5?9.:lane<1.5?6.5:3.8;
+      vec2 local=vec2(st.x+246.+lane*11.,abs(st.y-pier)-berth)+ripple;
+      float hull=length(local/(scale*vec2(2.35,5.95)));
+      float dock=length(max(vec2(0.),abs(st-vec2(-251.,pier))-vec2(25.,1.57)));
+      c*=1.-.58*max(1.-smoothstep(.56,1.46,hull),1.-smoothstep(.0,1.46,dock));
       float foam=(1.-smoothstep(.02,.27,abs(depth+.23*ripple.x-.07)))*(.76+1.6*ripple.y);
       c=mix(c,vec3(.94,.94,.87),clamp(foam,0.,1.));
       gl_FragColor=vec4(mix(c,vec3(.39,.48,.56),smoothstep(150.,620.,distance(P,cameraPosition))),.36+.62*smoothstep(-.1,1.3,depth)+.25*foam);

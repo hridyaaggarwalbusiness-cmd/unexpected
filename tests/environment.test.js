@@ -129,3 +129,36 @@ test('shallow water intersects the graded foreshore and floats within the wave e
     for (const t of [0, 1, 19]) assert.ok(Math.abs(waterHeight(-237, s, t) - 60.8) < 0.224)
   }
 })
+test('a startled walker retreats from danger and avoids choosing a new crossing', () => {
+  const pop = new Population({ benches: [], locations: [] })
+  const c = { x: 1, s: 4220, speed: 0, yaw: 0 },
+    p = { fleet: { cars: [] } }
+  pop.step(c, p, 1, 0.02, 25)
+  const a = [...pop.pedestrians.values()].find((a) => !a.activity)
+  const cross = pop.graph.edges.find((l) => l.cross)
+  const footway = cross.a.links.find((l) => !l.cross && l.length > 40)
+  const corner = cross.a
+  const other = footway.a === corner ? footway.b : footway.a
+  const x = (corner.x + other.x) / 2,
+    s = (corner.s + other.s) / 2
+  Object.assign(a, {
+    x,
+    s,
+    to: other,
+    edge: footway,
+    stimulus: 'accident',
+    source: other,
+    delay: 1,
+    next: 20,
+  })
+  pop.step(c, p, 1.01, 0.01, 25)
+  assert.equal(a.state, 'react')
+  assert.equal(a.to, corner)
+  a.x = corner.x
+  a.s = corner.s
+  a.rng = () => 0
+  pop.step(c, p, 1.87, 0.02, 25)
+  assert.ok(!a.edge.cross)
+  pop.step(c, p, 1.89, 0.02, 25)
+  assert.equal(a.state, 'flee')
+})

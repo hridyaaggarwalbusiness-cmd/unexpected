@@ -220,7 +220,11 @@ export class Population {
         a.escapeUntil = a.reactUntil + (a.stimulus === 'siren' ? 0.52 : 1.31 + rng())
         a.cooldown = t + 4 + rng() * 5
         a.stimulus = null
-        if (a.edge?.cross) {
+        if (a.edge && !a.edge.cross) {
+          const { a: start, b: end } = a.edge
+          const toward = (a.source.x - a.x) * (a.to.x - a.x) + (a.source.s - a.s) * (a.to.s - a.s)
+          if (toward > 0) a.to = a.to === end ? start : end
+        } else if (a.edge?.cross) {
           const { a: start, b: end } = a.edge
           a.to = sq(a.x - start.x, a.s - start.s) < sq(a.x - end.x, a.s - end.s) ? start : end
         }
@@ -242,7 +246,9 @@ export class Population {
       if (distance < 0.11) {
         a.x = to.x
         a.s = to.s
-        const options = to.links.filter((l) => l !== edge)
+        // A startled walker can retreat to the nearer kerb. Never
+        // send them out into another traffic lane to escape a hazard.
+        const options = to.links.filter((l) => l !== edge && !(flee && l.cross))
         a.edge = options[Math.floor(rng() * options.length)] || edge
         a.to = a.edge.a === to ? a.edge.b : a.edge.a
         a.entered = false
@@ -251,7 +257,7 @@ export class Population {
       }
       dx /= distance
       ds /= distance
-      if (edge.cross && !a.entered && !flee) {
+      if (edge.cross && !a.entered) {
         const { node, ds: axis } = edge.cross
         unsafe = green(node, axis, t)
         nearby(traffic, a, 48, (v) => {
