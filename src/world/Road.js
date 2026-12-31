@@ -34,7 +34,8 @@ export class Road {
     if (s >= B.cityEnd) {
       const t = s - B.cityEnd
       return (
-        61 + 33 * MathUtils.smoothstep(s, BORDER + 948, BORDER + 1440) +
+        61 +
+        33 * MathUtils.smoothstep(s, BORDER + 948, BORDER + 1440) +
         D.rampRise +
         D.landingRise +
         1.15 * (1 - Math.cos(t / 88)) +

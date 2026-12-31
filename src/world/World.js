@@ -1,4 +1,4 @@
-import {crowd} from '../city/Crowd.js'
+import { crowd } from '../city/Crowd.js'
 import { reflection } from '../vehicle/Finishes.js'
 import { Group, Vector4, Vector3 } from 'three'
 import { loadKit } from '../city/Materials.js'
@@ -18,7 +18,8 @@ import { graphics } from '../config.js'
 
 export async function createWorld(renderer, road, d) {
   const { scene } = renderer
-  const shadowX=new Vector3(),shadowY=new Vector3()
+  const shadowX = new Vector3(),
+    shadowY = new Vector3()
   const cargo = cargoMaterial()
   const [pano, texture, ship, kit] = await Promise.all([
     new HDRLoader().loadAsync('/environment/pacific.hdr'),
@@ -40,7 +41,7 @@ export async function createWorld(renderer, road, d) {
   // Three traverses children even when their group is invisible in compile().
   const city = new Group()
   const district = scenery(city, road, kit)
-  const people=crowd(city,road,kit,d.pursuit)
+  const people = crowd(city, road, kit, d.pursuit)
   const traffic = actors(city, road, d.pursuit, kit, deck.uniforms)
   return {
     city,
@@ -61,19 +62,19 @@ export async function createWorld(renderer, road, d) {
           : 0
       // Quantize the light-space origin to one shadow texel.
       lighting(car.s, p.tunnel + dip)
-      const sun = deck.uniforms.sunlight.value.subVectors(key.position,key.target.position).normalize()
+      const sun = deck.uniforms.sunlight.value.subVectors(key.position, key.target.position).normalize()
       const tx = 52 / key.shadow.mapSize.x
       const across = shadowX.crossVectors(sun, key.up).normalize()
-      const vertical = shadowY.crossVectors(across,sun)
-      for(const axis of [across,vertical]){
+      const vertical = shadowY.crossVectors(across, sun)
+      for (const axis of [across, vertical]) {
         const d = key.target.position.dot(axis)
-        const snap=Math.round(d/tx)*tx-d
-        key.position.addScaledVector(axis,snap)
-        key.target.position.addScaledVector(axis,snap)
+        const snap = Math.round(d / tx) * tx - d
+        key.position.addScaledVector(axis, snap)
+        key.target.position.addScaledVector(axis, snap)
       }
-      district(car, renderer.low, d.clock, renderer.camera)
+      district(car, renderer.low, d.clock, renderer.camera, d.rear || !!p.events.camera.shot)
       traffic(car, renderer.camera)
-      people(car,renderer.low)
+      people(car, renderer.low)
       water.visible = car.s < 3900
       ship(d)
       effects.update(renderer)
@@ -92,8 +93,10 @@ export async function createWorld(renderer, road, d) {
     },
     dispose() {
       road.onSegmentChange = null
+      kit.disposeCrowd()
       streamCity.dispose()
-      for (const map of [pano, kit.sky, kit.rough, kit.normal, kit.rockNormal, kit.concrete]) map.dispose()
+      for (const map of [pano, kit.sky, kit.rough, kit.normal, kit.rock, kit.rockNormal, kit.concrete])
+        map.dispose()
       texture.dispose()
       deck.reflection.dispose()
     },

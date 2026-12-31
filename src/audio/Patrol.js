@@ -53,10 +53,14 @@ export class Patrol {
     this.wave = layer('noise', 790)
     this.breeze = layer('noise', 240)
     // Distant indistinct voices. Two staggered formant bands per speaker.
-    this.voices=[128,194,153].map(f=>{
-      const a=layer('sawtooth',f),b=layer('sawtooth',f)
-      for(const v of [a,b]){v.filter.type='bandpass';v.filter.Q.value=3.2}
-      return [a,b]
+    this.voices = [128, 194, 153].map((f) => {
+      const a = layer('sawtooth', f),
+        b = layer('sawtooth', f)
+      for (const v of [a, b]) {
+        v.filter.type = 'bandpass'
+        v.filter.Q.value = 3.2
+      }
+      return [a, b]
     })
     this.gull = layer('sine', 1290)
     this.pass = layer('noise', 580)
@@ -163,7 +167,7 @@ export class Patrol {
       closing = 0,
       horn = null
     for (const v of p.fleet.cars) {
-      v.horn=false
+      v.horn = false
       if (!v.active) continue
       const x = v.x - c.x,
         s = v.s - c.s,
@@ -194,28 +198,39 @@ export class Patrol {
     const pitch = h.active ? 343 / (343 - clamp((c.vs - h.v) * Math.sign(h.s - c.s), -65, 65)) : 1
     set(this.rotor, 0.089 * rotor, h.x / 75, 39 * pitch * p.d.scale)
     set(this.chop, 0.68 * rotor, h.x / 75, 163 * pitch * p.d.scale)
-    const coastX=c.s>BORDER+300?-231:c.s>4090&&c.s<4650?-182:-19
-    const coastPan=Math.sign(coastX-c.x)*Math.cos(c.yaw)*.74
-    set(this.breeze,(.096+.042*Math.sin(p.time*.73))*(1-p.tunnel),Math.sin(p.time*.33)*.49,246+55*Math.sin(.51*p.time))
-    let crowdDistance=55, crowdPan=0
-    for(const a of p.population?.pedestrians.values()??[]){
-      if(a.state!=='talk')continue
-      const x=a.x-c.x,s=a.s-c.s,d=Math.hypot(x,s)
-      if(d>=crowdDistance)continue
-      crowdDistance=d
-      crowdPan=(x*Math.cos(c.yaw)-s*Math.sin(c.yaw))/Math.max(3,d)
+    const coastX = c.s > BORDER + 300 ? -231 : c.s > 4090 && c.s < 4650 ? -182 : -19
+    const coastPan = Math.sign(coastX - c.x) * Math.cos(c.yaw) * 0.74
+    set(
+      this.breeze,
+      (0.096 + 0.042 * Math.sin(p.time * 0.73)) * (1 - p.tunnel),
+      Math.sin(p.time * 0.33) * 0.49,
+      246 + 55 * Math.sin(0.51 * p.time),
+    )
+    let crowdDistance = 55,
+      crowdPan = 0
+    for (const a of p.population?.pedestrians.values() ?? []) {
+      if (a.state !== 'talk') continue
+      const x = a.x - c.x,
+        s = a.s - c.s,
+        d = Math.hypot(x, s)
+      if (d >= crowdDistance) continue
+      crowdDistance = d
+      crowdPan = (x * Math.cos(c.yaw) - s * Math.sin(c.yaw)) / Math.max(3, d)
     }
-    this.voices.forEach(([a,b],i)=>{
-      const u=p.time+i*13.78,syllable=Math.sin(u*(17.8+i*1.11))
-      const pitch=[128,194,153][i]+12*Math.sin(7.2*u)+syllable*11
-      const level=.051*(1-crowdDistance/55)**2*Math.max(0,Math.sin(u*1.81+i))*(.63+.37*syllable)
-      set(a,level,crowdPan,pitch);set(b,level*.59,crowdPan,pitch)
-      a.filter.frequency.setTargetAtTime(584+183*Math.sin(13*u),t,.047)
-      b.filter.frequency.setTargetAtTime(1318+448*syllable,t,.043)
+    this.voices.forEach(([a, b], i) => {
+      const u = p.time + i * 13.78,
+        syllable = Math.sin(u * (17.8 + i * 1.11))
+      const pitch = [128, 194, 153][i] + 12 * Math.sin(7.2 * u) + syllable * 11
+      const level =
+        0.051 * (1 - crowdDistance / 55) ** 2 * Math.max(0, Math.sin(u * 1.81 + i)) * (0.63 + 0.37 * syllable)
+      set(a, level, crowdPan, pitch)
+      set(b, level * 0.59, crowdPan, pitch)
+      a.filter.frequency.setTargetAtTime(584 + 183 * Math.sin(13 * u), t, 0.047)
+      b.filter.frequency.setTargetAtTime(1318 + 448 * syllable, t, 0.043)
     })
     set(
       this.wave,
-      ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x-coastX) / 58),
+      ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x - coastX) / 58),
       coastPan,
     )
     const call = p.time % 11.3
@@ -226,7 +241,7 @@ export class Patrol {
       1140 + 340 * Math.sin(call * 4),
     )
     set(this.pass, 0.63 / (1 + nearest / 4), pan, (490 * 343) / (343 - clamp(closing, -130, 130)))
-    if(horn)horn.horn=p.time%3.77<.31
+    if (horn) horn.horn = p.time % 3.77 < 0.31
     set(this.horn, horn?.horn ? 0.088 : 0, pan)
   }
 }

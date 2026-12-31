@@ -1,10 +1,11 @@
-import {marina} from './Marina.js'
+import { piazza } from './Plaza.js'
+import { marina } from './Marina.js'
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
 import { place, heading } from '../world/Path.js'
-import { architecture } from "./Architecture.js"
-import { reservation,transform } from "./Places.js"
-import { roads,quarter, nodes, random, ramps, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
+import { architecture } from './Architecture.js'
+import { reservation, transform } from './Places.js'
+import { roads, quarter, nodes, random, ramps, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
 import { masonry as concreteFinish, facade, wind, leaves, lettering, shopfront } from './Materials.js'
 
 const pi = Math.PI
@@ -33,7 +34,7 @@ class Stream {
   batch(shape, material, budget, shadow = true, detail = true) {
     const pool = new Pool(this.parent, shape, material, budget, detail)
     pool.castShadow = pool.receiveShadow = shadow
-    pool.streamId=this.pools.length
+    pool.streamId = this.pools.length
     this.pools.push(pool)
     return pool
   }
@@ -47,54 +48,68 @@ class Stream {
     obj.rotation.set(rx, heading(s) + angle, rz, 'YXZ')
     obj.scale.set(w, y, d)
     obj.updateMatrix()
-    cell.push(pool.streamId,x,s,range,0,...obj.matrix.elements)
+    cell.push(pool.streamId, x, s, range, 0, ...obj.matrix.elements)
     color.set(tint)
-    cell.push(color.r,color.g,color.b)
+    cell.push(color.r, color.g, color.b)
   }
   // Contiguous transforms avoid a typed array, buffer and object per prop.
-  seal(){
-    for(const [key,cell] of this.cells)this.cells.set(key,new Float32Array(cell))
+  seal() {
+    for (const [key, cell] of this.cells) this.cells.set(key, new Float32Array(cell))
   }
-  update(c, low, camera) {
+  update(c, low, camera, rear) {
     const a = heading(c.s) - this.angles.setFromQuaternion(camera.quaternion, 'YXZ').y
     const dir = Math.round(a * 6)
     const sin = Math.sin(a),
       cos = Math.cos(a)
     const key = Math.round(c.s / 10) * 128 + Math.round(c.x / 10)
-    const zoom=Math.round(camera.projectionMatrix.elements[5]*4)
-    if (key === this.key && low === this.low && this.dir === dir && zoom===this.zoom) return
-    this.zoom=zoom
-    const leadX=(c.vx||0)*.24,leadS=(c.vs||0)*.24
+    const zoom = Math.round(camera.projectionMatrix.elements[5] * 4)
+    if (key === this.key && low === this.low && this.dir === dir && zoom === this.zoom && this.rear === rear)
+      return
+    this.zoom = zoom
+    this.rear = rear
+    const leadX = (c.vx || 0) * 0.24,
+      leadS = (c.vs || 0) * 0.24
     this.dir = dir
     this.key = key
     this.low = low
     for (const p of this.pools) p.count = 0
+    const margin = rear ? 140 : low ? 33 : 72
+    const slope = Math.max(1.06, (camera.aspect / camera.projectionMatrix.elements[5]) * 1.32)
     const ix = Math.floor(c.x / 128),
       is = Math.floor(c.s / 128)
     for (let i = is - 7; i <= is + 7; i++)
       for (let j = ix - 7; j <= ix + 7; j++) {
         const cell = this.cells.get(i * 100 + j)
         if (!cell) continue
-        for(let index=0;index<cell.length;index+=24){
-          const pool=this.pools[cell[index]],x=cell[index+1],s=cell[index+2],range=cell[index+3]
+        for (let index = 0; index < cell.length; index += 24) {
+          const pool = this.pools[cell[index]],
+            x = cell[index + 1],
+            s = cell[index + 2],
+            range = cell[index + 3]
           const r = low && range < 500 ? 0.74 * range : range
           const ds = s - c.s,
             dx = x - c.x,
             dist = ds * ds + dx * dx
-          if (Math.min(dist,(dx-leadX)**2+(ds-leadS)**2) > r * r) continue
+          if (Math.min(dist, (dx - leadX) ** 2 + (ds - leadS) ** 2) > r * r) continue
           const z = ds * cos + dx * sin
-          if (dist > (low?88:132) ** 2 && (z < -36 || Math.abs(dx * cos - ds * sin) > z * 1.91 + 58)) continue
-          const lodRange=(low?51:79)*Math.min(1.6,zoom/7)*(cell[index+4]?1.19:1)
-          cell[index+4]=dist<lodRange*lodRange
-          const p = !cell[index+4] && pool.far ? pool.far : pool
+          const big = range > 380
+          if (
+            dist > margin * margin &&
+            (z < -margin || Math.abs(dx * cos - ds * sin) > z * (big ? 1.92 : slope) + (big ? 64 : 29))
+          )
+            continue
+          if (low && pool.small && dist > 49 * 49) continue
+          const lodRange = (low ? 35 : 69) * Math.min(1.6, zoom / 7) * (cell[index + 4] ? 1.19 : 1)
+          cell[index + 4] = dist < lodRange * lodRange
+          const p = !cell[index + 4] && pool.far ? pool.far : pool
           if (p.count >= p.instanceMatrix.count) continue
           const a = p.instanceMatrix.array,
             b = p.instanceColor.array,
             n = p.count++
-          for (let k = 0; k < 16; k++) a[n * 16 + k] = cell[index+5+k]
-          b[3 * n] = cell[index+21]
-          b[3 * n + 1] = cell[index+22]
-          b[3 * n + 2] = cell[index+23]
+          for (let k = 0; k < 16; k++) a[n * 16 + k] = cell[index + 5 + k]
+          b[3 * n] = cell[index + 21]
+          b[3 * n + 1] = cell[index + 22]
+          b[3 * n + 2] = cell[index + 23]
         }
       }
     for (const p of this.pools) p.flush()
@@ -113,18 +128,20 @@ export function scenery(scene, road, kit) {
     clock = { value: 0 }
   const structure = batch(cube, masonry, 8300),
     detail = batch(cube, masonry, 8500, false)
+  detail.small = true
   const blocks = batch(cube, facade(kit.concrete), 1250, true, false)
   const trunk = batch(rod, masonry, 1460)
   const glow = batch(cube, new T.MeshBasicMaterial(), 1800, false, false)
-  const tuft=new T.PlaneGeometry(1,1,3,2)
-  const blade=tuft.attributes.position
-  for(let i=0;i<blade.count;i++){
-    const x=blade.getX(i),y=blade.getY(i)
-    blade.setZ(i,.11-.63*x*x-.21*y*y)
+  const tuft = new T.PlaneGeometry(1, 1, 3, 2)
+  const blade = tuft.attributes.position
+  for (let i = 0; i < blade.count; i++) {
+    const x = blade.getX(i),
+      y = blade.getY(i)
+    blade.setZ(i, 0.11 - 0.63 * x * x - 0.21 * y * y)
   }
   tuft.computeVertexNormals()
   const leaf = batch(tuft, leaves(clock), 3400)
-  const windowBay=batch(cube,shopfront(kit.concrete),1250,false)
+  const windowBay = batch(cube, shopfront(kit.concrete), 1250, false)
   const stone = batch(
     kit.model.stone,
     new T.MeshStandardMaterial({ map: kit.rock, normalMap: kit.rockNormal, roughness: 0.94 }),
@@ -138,61 +155,172 @@ export function scenery(scene, road, kit) {
     pool.far = batch(kit.model['far' + i], palmMat, 165, false, false)
   })
   for (const pool of [structure, blocks, trunk, leaf, stone]) {
-    pool.far = batch(pool===leaf?panel:pool.geometry, pool.material, pool.instanceMatrix.count, false, pool.layers.mask === 2)
+    pool.far = batch(
+      pool === leaf ? panel : pool.geometry,
+      pool.material,
+      pool.instanceMatrix.count,
+      false,
+      pool.layers.mask === 2,
+    )
   }
-  const metal=batch(cube,new T.MeshStandardMaterial({roughness:.36,metalness:.7}),2300,false)
-  const glass=batch(cube,new T.MeshStandardMaterial({roughness:.16,metalness:.41,transparent:true,opacity:.43,depthWrite:false}),770,false)
-  kit.parked=[]
-  kit.locations=[]
-  kit.benches=[]
-  const house=architecture({windowBay,road,kit,structure,detail,blocks,glass,metal,trunk,glow,sign,pick,rng})
+  // Use the same metric UVs and light pulses on the diffuse distance tier.
+  const distant = concreteFinish(kit.concrete, kit.light, true)
+  structure.far.material = trunk.far.material = detail.material = distant
+  structure.far.renderOrder = trunk.far.renderOrder = blocks.far.renderOrder = 2
+  leaf.renderOrder = leaf.far.renderOrder = 3
+  const metal = batch(cube, new T.MeshStandardMaterial({ roughness: 0.36, metalness: 0.7 }), 2300, false)
+  const glass = batch(
+    cube,
+    new T.MeshStandardMaterial({
+      roughness: 0.16,
+      metalness: 0.41,
+      transparent: true,
+      opacity: 0.43,
+      depthWrite: false,
+    }),
+    770,
+    false,
+  )
+  kit.parked = []
+  kit.locations = []
+  kit.benches = []
+  const house = architecture({
+    windowBay,
+    road,
+    kit,
+    structure,
+    detail,
+    blocks,
+    glass,
+    metal,
+    trunk,
+    glow,
+    sign,
+    pick,
+    rng,
+  })
   const signs = new Map()
   function sign(text, x, s, h, w, height, angle = 0, bg, ink, square = false) {
     if (!signs.has(text)) signs.set(text, batch(panel, lettering(text, bg, ink, square), 80, false, false))
-    put(signs.get(text), x, s, h, w, height, 1, 0xffffff, text.includes("WAY")||text.includes("TUNNEL")?410:162, angle)
+    put(
+      signs.get(text),
+      x,
+      s,
+      h,
+      w,
+      height,
+      1,
+      0xffffff,
+      text.includes('WAY') || text.includes('TUNNEL') ? 410 : 162,
+      angle,
+    )
   }
   // A tuft is one cutout-free instance with blades bent away from its root.
-  const grassGeo=new T.BufferGeometry(), blades=[],tints=[]
-  for(let i=0;i<26;i++){
-    const x=rng()-.5,z=rng()-.5,y=.16+rng()*.38
-    blades.push(x-.026,0,z,x+.026,0,z,x*1.37,y,z*1.48)
-    tints.push(.16,.18,.12,.17,.18,.12,1,.97,.64)
+  const grassGeo = new T.BufferGeometry(),
+    blades = [],
+    tints = []
+  for (let i = 0; i < 26; i++) {
+    const x = rng() - 0.5,
+      z = rng() - 0.5,
+      y = 0.16 + rng() * 0.38
+    blades.push(x - 0.026, 0, z, x + 0.026, 0, z, x * 1.37, y, z * 1.48)
+    tints.push(0.16, 0.18, 0.12, 0.17, 0.18, 0.12, 1, 0.97, 0.64)
   }
-  grassGeo.setAttribute('position',new T.Float32BufferAttribute(blades,3))
-  grassGeo.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  grassGeo.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
+  grassGeo.setAttribute('color', new T.Float32BufferAttribute(tints, 3))
   grassGeo.computeVertexNormals()
-  const grass=batch(grassGeo,wind(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),clock),575,false)
-  const flower=batch(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial(),480,false)
-  function verge(x,s){
-    const scale=.51+rng()*.89
-    put(grass,x,s,.025,scale,scale,scale,0xa9ac5e,71,rng()*6)
-    if(rng()<.26)for(let j=0;j<4;j++)put(flower,x+rng()*.31,s+rng()*.34,.32*scale,.062,.044,.058,pick([0xf3ce6e,0xd88dba,0xece7d8]),49)
+  const grass = batch(
+    grassGeo,
+    wind(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), clock),
+    575,
+    false,
+  )
+  const flower = batch(new T.IcosahedronGeometry(1), new T.MeshLambertMaterial(), 480, false)
+  function verge(x, s) {
+    const scale = 0.51 + rng() * 0.89
+    put(grass, x, s, 0.025, scale, scale, scale, 0xa9ac5e, 71, rng() * 6)
+    if (rng() < 0.26)
+      for (let j = 0; j < 4; j++)
+        put(
+          flower,
+          x + rng() * 0.31,
+          s + rng() * 0.34,
+          0.32 * scale,
+          0.062,
+          0.044,
+          0.058,
+          pick([0xf3ce6e, 0xd88dba, 0xece7d8]),
+          49,
+        )
   }
   function bush(x, s, h, w, y = w, tint = 0x9fa475, range = 150) {
     const a = rng() * pi
     for (let j = 0; j < 2; j++)
-      put(leaf, x, s, h + y * 0.38, w, y, y*.7, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
+      put(leaf, x, s, h + y * 0.38, w, y, y * 0.7, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
   }
   function tree(x, s, h, scale, palm = false) {
     if (palm) {
       put(pick(palms), x, s, h, scale, scale, scale, pick([0xdfdeb0, 0xffffff, 0xfff7cb]), 275, 6 * rng())
       return
     }
-    const height = scale * (4.6+rng()*2.5)
-    const bark=pick([0x594c40,0x584638,0x746658])
-    const lean=(rng()-.5)*.18
-    put(trunk,x,s,h+height*.38,.206*scale,height*.8,.18*scale,bark,255,0,lean)
-    const tip=height*.76
-    for(let j=0;j<8;j++){
-      const a=j*2.4+rng()*.66,r=scale*(j===0?.1:1.19+rng()*1.71)
-      const dx=r*Math.cos(a),ds=r*Math.sin(a)
-      const y=height*(1.08-j*.049+rng()*.17)
-      const climb=y-Math.min(tip-.14,y*.62)
-      put(trunk,x+dx*.5,s+ds*.5,h+y-climb*.5,.087*scale,Math.hypot(r,climb),.078*scale,bark,123,a,0,-Math.atan2(r,climb))
-      const w=(3.32+rng()*2.26)*scale
-      if(j<4)put(trunk,x+dx*.99,s+ds*.99,h+y,.042*scale,w*.45,.042*scale,bark,69,a,0,-.63)
-      const tint=pick([0xc0c58b,0xd1c388,0x919979,0xa8ae76,0x929567])
-      for(let k=0;k<2;k++)put(leaf,x+dx,s+ds,h+y,w,w*(.77+rng()*.45),w*.51,tint,j<4?267:115,a+k*1.57,.18+rng()*.76,(rng()-.5)*1.48)
+    const height = scale * (4.6 + rng() * 2.5)
+    const bark = pick([0x594c40, 0x584638, 0x746658])
+    const lean = (rng() - 0.5) * 0.18
+    put(trunk, x, s, h + height * 0.38, 0.206 * scale, height * 0.8, 0.18 * scale, bark, 255, 0, lean)
+    const tip = height * 0.76
+    for (let j = 0; j < 8; j++) {
+      const a = j * 2.4 + rng() * 0.66,
+        r = scale * (j === 0 ? 0.1 : 1.19 + rng() * 1.71)
+      const dx = r * Math.cos(a),
+        ds = r * Math.sin(a)
+      const y = height * (1.08 - j * 0.049 + rng() * 0.17)
+      const climb = y - Math.min(tip - 0.14, y * 0.62)
+      put(
+        trunk,
+        x + dx * 0.5,
+        s + ds * 0.5,
+        h + y - climb * 0.5,
+        0.087 * scale,
+        Math.hypot(r, climb),
+        0.078 * scale,
+        bark,
+        123,
+        a,
+        0,
+        -Math.atan2(r, climb),
+      )
+      const w = (3.32 + rng() * 2.26) * scale
+      if (j < 4)
+        put(
+          trunk,
+          x + dx * 0.99,
+          s + ds * 0.99,
+          h + y,
+          0.042 * scale,
+          w * 0.45,
+          0.042 * scale,
+          bark,
+          69,
+          a,
+          0,
+          -0.63,
+        )
+      const tint = pick([0xc0c58b, 0xd1c388, 0x919979, 0xa8ae76, 0x929567])
+      for (let k = 0; k < 2; k++)
+        put(
+          leaf,
+          x + dx,
+          s + ds,
+          h + y,
+          w,
+          w * (0.77 + rng() * 0.45),
+          w * 0.51,
+          tint,
+          j < 4 ? 267 : 115,
+          a + k * 1.57,
+          0.18 + rng() * 0.76,
+          (rng() - 0.5) * 1.48,
+        )
     }
   }
   function lamp(x, s, angle) {
@@ -223,12 +351,16 @@ export function scenery(scene, road, kit) {
     const { a, b, dx, ds, length, width } = e
     const second = a.s >= BORDER
     for (const side of [-1, 1]) {
-      const zone=quarter(a.x+dx*length*.5+side*ds*14,a.s+ds*length*.5-dx*side*14)
-      const mountain=zone==='Mountain'
-      const coast=side<0 && ds && (a.x<0 || (a.x===0&&(a.s<4110||a.s>=4610&&a.s<BORDER+340))) && !mountain
-      const beach=coast && second && zone==='Beach'
-      const villa=zone==='Residential'
-      const reserved=reservation(e,side)
+      const zone = quarter(a.x + dx * length * 0.5 + side * ds * 14, a.s + ds * length * 0.5 - dx * side * 14)
+      const mountain = zone === 'Mountain'
+      const coast =
+        side < 0 &&
+        ds &&
+        (a.x < 0 || (a.x === 0 && (a.s < 4110 || (a.s >= 4610 && a.s < BORDER + 340)))) &&
+        !mountain
+      const beach = coast && second && zone === 'Beach'
+      const villa = zone === 'Residential'
+      const reserved = reservation(e, side)
       const angle = Math.atan2(-side * ds, -side * dx)
       const origin = a.s === START ? 0 : a.radius
       const end = length - b.radius
@@ -253,40 +385,75 @@ export function scenery(scene, road, kit) {
         )
         const [cx, cs] = point(t, width + 0.12)
         put(detail, cx, cs, 0.14, 0.24, 0.12, span - 0.032, ivory, 175, dx ? -pi / 2 : 0, pitch)
-        for(const end of [-1,1])put(detail,x+dx*span*.499*end,s+ds*span*.499*end,.149,2.62,.007,.018,0x77746b,52,dx?-pi/2:0,pitch)
-        if((j-origin)%20===0){
-          for(let k=0;k<6;k++)put(detail,cx+dx*k*.113,cs+ds*k*.113,.211,.19,.016,.059,slate,64,dx?-pi/2:0,pitch)
+        for (const end of [-1, 1])
+          put(
+            detail,
+            x + dx * span * 0.499 * end,
+            s + ds * span * 0.499 * end,
+            0.149,
+            2.62,
+            0.007,
+            0.018,
+            0x77746b,
+            52,
+            dx ? -pi / 2 : 0,
+            pitch,
+          )
+        if ((j - origin) % 20 === 0) {
+          for (let k = 0; k < 6; k++)
+            put(
+              detail,
+              cx + dx * k * 0.113,
+              cs + ds * k * 0.113,
+              0.211,
+              0.19,
+              0.016,
+              0.059,
+              slate,
+              64,
+              dx ? -pi / 2 : 0,
+              pitch,
+            )
         }
-        if(villa||mountain)verge(...point(t,width+3.46))
+        if (villa || mountain) verge(...point(t, width + 3.46))
         if (beach) continue
         if (coast) {
           if (!second && rng() < 0.82) bush(x - 2.54, s, 0.09, 4.8, 0.78 + rng() * 0.75, 0xa4ad64)
           const [xx, ss] = point(t, width + 5)
           put(structure, xx, ss, -1.81, 4.2, 3.82, span + 0.04, 0xc8bca6, 580, 0, pitch)
-          if(second&&Math.abs((ss-BORDER-373+51)%51-25.5)>21.2) continue
+          if (!second && a.x === 0 && [3577, 3712, 3820, 3960, 4052].some((d) => Math.abs(ss - d) < 4.2))
+            continue
+          if (second && Math.abs(((ss - BORDER - 373 + 51) % 51) - 25.5) > 21.2) continue
           put(structure, xx - 2, ss, 0.38, 0.35, 0.81, span + 0.04, 0xc7c1b3, 350)
           put(detail, xx - 2, ss, 0.981, 0.092, 0.08, span + 0.04, slate, 180)
           if (!second && j % 15 === origin % 15) ridge(xx - 6, ss, 4, 1.6)
         } else {
+          if (mountain && side < 0 && ds && a.x === 0) continue
           const [xx, ss] = point(t, width + 19.3)
           put(structure, xx, ss, -1.26, 32.8, 2.39, span + 0.18, 0x646348, 400, dx ? -pi / 2 : 0, pitch)
         }
       }
       for (let t = origin + 7; t < end - 3; t += 13 + rng() * 9) {
-        const [x, s] = point(t, width + .91)
-        if (reserved && t>origin+12 && t<origin+38)continue
-        tree(x, s, 0.16, 0.78 + rng() * 0.62, coast || (!mountain&&!villa && rng() < 0.43))
+        const [x, s] = point(t, width + 0.91)
+        if (reserved && t > origin + 12 && t < origin + 38) continue
+        tree(x, s, 0.16, 0.78 + rng() * 0.62, coast || (!mountain && !villa && rng() < 0.43))
         if (rng() < 0.84) {
-          put(structure,x,s,.28,.96,.34,2.68,0x8b7969,98,dx?-pi/2:0)
-          bush(x,s,.37,2.12,.74,pick(green))
+          put(structure, x, s, 0.28, 0.96, 0.34, 2.68, 0x8b7969, 98, dx ? -pi / 2 : 0)
+          bush(x, s, 0.37, 2.12, 0.74, pick(green))
         }
         if (rng() < 0.35) lamp(...point(t + 4, width + 0.68), dx ? -pi / 2 : 0)
-        if(!coast&&!mountain&&rng()<.19){
-          const [px,ps]=point(t+3,width+4.5)
-          kit.parked.push({x:px,s:ps,model:pick(['sedan','hatch','sport']),yaw:dx?pi/2:0,id:Math.floor(7*rng())})
-          for(const k of [-1,1]){
-            const [bx,bs]=point(t+3+2.69*k,width+4.5)
-            put(detail,bx,bs,.171,2.4,.021,.078,ivory,107,dx?-pi/2:0)
+        if (!coast && !mountain && rng() < 0.19) {
+          const [px, ps] = point(t + 3, width + 4.5)
+          kit.parked.push({
+            x: px,
+            s: ps,
+            model: pick(['sedan', 'hatch', 'sport']),
+            yaw: dx ? pi / 2 : 0,
+            id: Math.floor(7 * rng()),
+          })
+          for (const k of [-1, 1]) {
+            const [bx, bs] = point(t + 3 + 2.69 * k, width + 4.5)
+            put(detail, bx, bs, 0.171, 2.4, 0.021, 0.078, ivory, 107, dx ? -pi / 2 : 0)
           }
         }
       }
@@ -298,77 +465,135 @@ export function scenery(scene, road, kit) {
         put(detail, sx, ss, 0.64, 0.62, 0.13, 3.63, 0x82654c, 129, angle)
         for (const end of [-2.46, 2.46])
           put(detail, sx + dx * end, ss + ds * end, 1.52, 0.09, 2.77, 0.13, slate, 147, angle)
-        put(glass,sx+side*ds*.33,ss-side*dx*.33,1.58,.049,2.49,4.97,0x778f97,145,angle)
-        put(detail,sx+side*ds*.23,ss-side*dx*.23,.91,.073,.43,3.61,0x986442,118,angle)
-        for(const k of [-1,1])put(metal,sx+dx*1.48*k,ss+ds*1.48*k,.38,.43,.42,.09,slate,93,angle)
-        kit.benches.push({x:sx,s:ss,yaw:Math.atan2(-side*ds,side*dx)})
+        put(
+          glass,
+          sx + side * ds * 0.33,
+          ss - side * dx * 0.33,
+          1.58,
+          0.049,
+          2.49,
+          4.97,
+          0x778f97,
+          145,
+          angle,
+        )
+        put(
+          detail,
+          sx + side * ds * 0.23,
+          ss - side * dx * 0.23,
+          0.91,
+          0.073,
+          0.43,
+          3.61,
+          0x986442,
+          118,
+          angle,
+        )
+        for (const k of [-1, 1])
+          put(metal, sx + dx * 1.48 * k, ss + ds * 1.48 * k, 0.38, 0.43, 0.42, 0.09, slate, 93, angle)
+        kit.benches.push({ x: sx, s: ss, yaw: Math.atan2(-side * ds, side * dx) })
       }
-      if(coast)continue
-      if(mountain){
-        if(ds&&side<0&&a.x===0){
-          for(let t=origin+8;t<end-3;t+=5){
-            const s=a.s+t
-            put(trunk,-8.7,s,.47,.07,.95,.07,slate,247)
-            put(structure,-8.7,s,.89,.13,.26,5.32,zinc,252,0,.07)
-            if(t%3===0)tree(-22,s,-2,1.32+rng()*.81)
+      if (coast) continue
+      if (mountain) {
+        if (ds && side < 0 && a.x === 0) {
+          for (let t = origin + 8; t < end - 3; t += 5) {
+            const s = a.s + t
+            put(trunk, -8.7, s, 0.47, 0.07, 0.95, 0.07, slate, 247)
+            put(structure, -8.7, s, 0.89, 0.13, 0.26, 5.32, zinc, 252, 0, 0.07)
+            if (t % 3 === 0) tree(-22, s, -2, 1.32 + rng() * 0.81)
+            for (let j = 0; j < 3; j++) bush(-11 - j * 1.1, s + j, -0.41, 4.13, 1.31 + j * 0.48, pick(green))
+            if (Math.floor(t) % 2 === 0) ridge(-19, s, 3.81, 3.41)
           }
           continue
         }
-        for(let t=origin+10;t<end-7;t+=8+rng()*6){
-          const [x,s]=point(t,width+7+rng()*6)
-          tree(x,s,0,1.36+rng()*.6)
-          if(ds&&a.x===128&&side>0)ridge(x+17,s,10+rng()*6,10+rng()*28)
-          for(let j=0;j<4;j++)bush(...point(t+j*1.9,width+3+rng()*3),0,2+rng()*2,1+rng()*2,pick(green))
+        for (let t = origin + 10; t < end - 7; t += 8 + rng() * 6) {
+          const [x, s] = point(t, width + 7 + rng() * 6)
+          tree(x, s, 0, 1.36 + rng() * 0.6)
+          if (ds && side > 0) ridge(x + 17, s, 10 + rng() * 6, 10 + rng() * 28)
+          for (let j = 0; j < 4; j++)
+            bush(...point(t + j * 1.9, width + 3 + rng() * 3), 0, 2 + rng() * 2, 1 + rng() * 2, pick(green))
         }
         continue
       }
-      if(zone==='Industrial'&&side>0&&ds){
+      if (zone === 'Industrial' && side > 0 && ds) {
         // Leave a sightline from the freight street to the gantry.
-        if(!reserved){
-          for(let j=0;j<9;j++)put(metal, a.x+width+7, a.s+origin+j*12,1.46,.092,2.89,.092,slate,221)
+        if (!reserved) {
+          for (let j = 0; j < 9; j++)
+            put(metal, a.x + width + 7, a.s + origin + j * 12, 1.46, 0.092, 2.89, 0.092, slate, 221)
         }
-        for(let t=origin+34;t<end-15;t+=15){
-          const [x,s]=point(t,width+41)
-          for(let j=0;j<4;j++) {
-            put(structure,x+j*3,s,1.31,2.72,2.82,12.2,pick([0x963628,0x345b72,0xd09a39]),416)
-            for(let k=-5;k<=5;k++)put(detail,x+j*3-1.36,s+k,1.31,.073,2.76,.12,slate,135)
+        for (let t = origin + 34; t < end - 15; t += 15) {
+          const [x, s] = point(t, width + 41)
+          for (let j = 0; j < 4; j++) {
+            const tier = (j + Math.floor(t / 15)) % 3
+            for (let m = 1; m <= tier; m++) {
+              put(
+                structure,
+                x + j * 3,
+                s,
+                1.31 + 2.85 * m,
+                2.72,
+                2.82,
+                12.2,
+                [0x923829, 0x35637e, 0x438079][(j + m) % 3],
+                417,
+              )
+              for (const z of [-5.94, 5.94])
+                put(detail, x + j * 3 - 1.37, s + z, 1.31 + 2.85 * m, 0.14, 2.8, 0.15, zinc, 157)
+            }
+            put(structure, x + j * 3, s, 1.31, 2.72, 2.82, 12.2, pick([0x963628, 0x345b72, 0xd09a39]), 416)
+            for (let k = -5; k <= 5; k++)
+              put(detail, x + j * 3 - 1.36, s + k, 1.31, 0.073, 2.76, 0.12, slate, 135)
           }
         }
-        const [x,s]=point(length*.52,width+45)
-        for(const k of [-1,1])put(structure,x+13*k,s,14,.94,29,1.37,0xbe612c,518)
-        for(const y of [27,30])put(structure,x,s,y,54,.92,2.78,0xbe612c,537)
-        for(let j=-8;j<=8;j++)put(structure,x+3*j,s,28.5,.35,4,.49,0xcd6d33,425,0,0,(j%2?1:-1)*.78)
-        put(metal,x-19,s,20,.14,14,.14,slate,360)
-        put(structure,x-19,s,13,3,.46,2.2,slate,330)
+        const [x, s] = point(length * 0.52, width + 45)
+        for (const k of [-1, 1]) put(structure, x + 13 * k, s, 14, 0.94, 29, 1.37, 0xbe612c, 518)
+        for (const y of [27, 30]) put(structure, x, s, y, 54, 0.92, 2.78, 0xbe612c, 537)
+        for (let j = -8; j <= 8; j++)
+          put(structure, x + 3 * j, s, 28.5, 0.35, 4, 0.49, 0xcd6d33, 425, 0, 0, (j % 2 ? 1 : -1) * 0.78)
+        put(metal, x - 19, s, 20, 0.14, 14, 0.14, slate, 360)
+        put(structure, x - 19, s, 13, 3, 0.46, 2.2, slate, 330)
       }
-      if(zone==='Industrial'&&side>0&&ds&&!reserved)continue
+      if (zone === 'Industrial' && side > 0 && ds && !reserved) continue
       // Keep perpendicular parcels out of the same corner.
-      for (let t = origin + (ds?16:31); t < end - (ds?21:47); ) {
-        const widthHouse = Math.min(end - t - (ds?6:30), 16 + rng() * 12)
+      for (let t = origin + (ds ? 16 : 31); t < end - (ds ? 21 : 47);) {
+        const widthHouse = Math.min(end - t - (ds ? 6 : 30), 16 + rng() * 12)
         const center = t + widthHouse / 2
+        if (ds && a.x === 0 && a.s === BORDER + 340 && side === 1 && center > 62 && center < 144) {
+          t += widthHouse + 4
+          continue
+        }
         const at = (pool, z, y, w, h, d, c, range, rx = 0, off = 0) => {
           const [x, s] = point(center + off * side, width + 3.2 + z)
           if (!pool) return [x, s]
           const terrain = road.elevation(a.s + center * ds) - road.elevation(s)
           put(pool, x, s, y + terrain, w, h, d, c, range, angle, rx)
         }
-        house(at,angle,widthHouse,zone,t===origin+16?reserved:null,side)
+        house(at, angle, widthHouse, zone, t === origin + 16 ? reserved : null, side)
         t += widthHouse + 3 + rng() * 6
       }
     }
   }
   for (const e of roads) if (!e.highway) town(e)
+  piazza({ batch, put, structure, metal, detail, trunk, tree, kit, road })
   // Belvedere terrace over the escarpment.
-  for(const s of [BORDER+1114,BORDER+1386]){
-    const y=road.elevation(s)
-    put(structure,-14,s,-1,13,2.3,15,sand,365)
-    for(const z of [-6,-3,0,3,6])put(metal,-20,s+z,.67,.09,1.13,.09,slate,153)
-    for(const h of [.47,1.17])put(metal,-20,s,h,.09,.09,14,slate,205)
-    sign('BELVEDERE',-9,s,2.24,3.7,1,pi/2)
-    put(trunk,-9,s,1,.091,2,.091,slate,167)
-    kit.locations.push({id:'vista-'+s,type:'viewpoint',position:transform(-15,s,y+.15).position,
-      entrance:transform(-8,s,y+.15,pi/2),interactionRadius:3,npcSpawns:[transform(-18,s,y+.15)],
-      vehicleSpawns:[transform(-3,s,y)],recovery:transform(-7,s,y+.15),interior:null})
+  for (const s of [BORDER + 1114, BORDER + 1386]) {
+    const y = road.elevation(s)
+    put(structure, -14, s, -1, 13, 2.3, 15, sand, 365)
+    for (const z of [-6, -3, 0, 3, 6]) put(metal, -20, s + z, 0.67, 0.09, 1.13, 0.09, slate, 153)
+    for (const h of [0.47, 1.17]) put(metal, -20, s, h, 0.09, 0.09, 14, slate, 205)
+    sign('BELVEDERE', -9, s, 2.24, 3.7, 1, pi / 2)
+    put(trunk, -9, s, 1, 0.091, 2, 0.091, slate, 167)
+    kit.locations.push({
+      id: 'vista-' + s,
+      type: 'viewpoint',
+      position: transform(-15, s, y + 0.15).position,
+      entrance: transform(-8, s, y + 0.15, pi / 2),
+      interactionRadius: 3,
+      npcSpawns: [transform(-18, s, y + 0.15)],
+      vehicleSpawns: [transform(-3, s, y)],
+      recovery: transform(-7, s, y + 0.15),
+      interior: null,
+    })
   }
   for (const n of nodes) {
     // Close off missing approaches at the edges of the two street grids.
@@ -388,12 +613,14 @@ export function scenery(scene, road, kit) {
     }
     if (n.lanes.length < 3) continue
     // Flared pavement corners. The strips end at the junction square.
-    for(const x of [-1,1])for(const z of [-1,1]){
-      const w=n.lanes.find(l=>l.ds===z)?.road.width??n.radius
-      const d=n.lanes.find(l=>l.dx===x)?.road.width??n.radius
-      const a=n.radius+3-w,b=n.radius+3-d
-      put(structure,n.x+x*(w+a*.5),n.s+z*(d+b*.5),-.181,a,.65,b,sand,249)
-    }
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        const w = n.lanes.find((l) => l.ds === z)?.road.width ?? n.radius
+        const d = n.lanes.find((l) => l.dx === x)?.road.width ?? n.radius
+        const a = n.radius + 3 - w,
+          b = n.radius + 3 - d
+        put(structure, n.x + x * (w + a * 0.5), n.s + z * (d + b * 0.5), -0.181, a, 0.65, b, sand, 249)
+      }
     for (const l of n.lanes) {
       const x = n.x + l.dx * (n.radius + 4),
         s = n.s + l.ds * (n.radius + 4)
@@ -402,7 +629,8 @@ export function scenery(scene, road, kit) {
       const px = x - l.ds * (l.road.width + 0.62),
         ps = s + l.dx * (l.road.width + 0.62)
       put(trunk, px, ps, 2.44, 0.083, 4.88, 0.083, slate, 198)
-      for(let i=0;i<3;i++)put(metal,px-l.dx*.26,ps-l.ds*.26,4.13+i*.35,.38,.054,.26,slate,119,l.yaw)
+      for (let i = 0; i < 3; i++)
+        put(metal, px - l.dx * 0.26, ps - l.ds * 0.26, 4.13 + i * 0.35, 0.38, 0.054, 0.26, slate, 119, l.yaw)
       put(structure, px, ps, 4.32, 0.52, 1.3, 0.42, 0x222725, 190, l.yaw)
     }
   }
@@ -427,7 +655,7 @@ export function scenery(scene, road, kit) {
   }
   highway()
   const land = landscape(group, road, kit)
-  const shore=marina(group,road,kit,clock,{put,batch,structure,detail,trunk,metal,tree})
+  const shore = marina(group, road, kit, clock, { put, batch, structure, detail, trunk, metal, tree })
   function highway() {
     for (let s = MOTORWAY + 10; s < BORDER - 9; s += 5) {
       const merge = ramps.some((end) => s <= end && s >= end - 145)
@@ -442,14 +670,22 @@ export function scenery(scene, road, kit) {
           put(detail, side * 10.04, s, 2.3, 0.24, 4.81, 4.87, 0x9da5a3, 175, 0, pitch)
           put(structure, side * 9.9, s, 1.11, 0.17, 0.42, 5.15, 0x377574, 273, 0, pitch)
           put(structure, side * 9.09, s, 6.72, 0.71, 4.13, 5.26, 0x525359, 308, 0, pitch, side * 0.75)
-          for(const y of [4.37,4.59,4.76])put(trunk,side*9.89,s,y,.066,5.13,.066,slate,178,0,pi/2+pitch)
-          put(detail,side*9.87,s,2.1,.069,.14,5.12,0x156762,265,0,pitch)
-          put(detail,side*5.54,s,7.64,.69,.24,3.46,slate,186,0,pitch)
-          if(s%40===0){
-            put(trunk,side*1.87,s,6.91,.61,4.37,.61,zinc,209,0,pi/2)
-            for(const k of [-1,1]){
-              put(trunk,side*1.87,s+k*2.2,6.91,.53,.05,.53,0x151b20,201,0,pi/2)
-              for(let j=0;j<4;j++)put(detail,side*1.87,s+k*2.24,6.91,.083,.94,.047,zinc,95,0,0,j*pi/4)
+          for (const y of [4.37, 4.59, 4.76])
+            put(trunk, side * 9.89, s, y, 0.066, 5.13, 0.066, slate, 178, 0, pi / 2 + pitch)
+          put(detail, side * 9.87, s, 2.1, 0.069, 0.14, 5.12, 0x156762, 265, 0, pitch)
+          put(detail, side * 9.87, s, 2.37, 0.069, 0.061, 5.12, 0x28635c, 246, 0, pitch)
+          if (s % 100 === 0) {
+            put(structure, side * 9.74, s, 1.72, 0.24, 3.16, 1.6, 0x214541, 191, 0, pitch)
+            put(glow, side * 9.55, s, 3.37, 0.19, 0.19, 1.7, 0x54ffaf, 211)
+            put(metal, side * 9.58, s, 1.42, 0.079, 0.069, 1.16, ivory, 125)
+          }
+          put(detail, side * 5.54, s, 7.64, 0.69, 0.24, 3.46, slate, 186, 0, pitch)
+          if (s % 40 === 0) {
+            put(trunk, side * 1.87, s, 6.91, 0.61, 4.37, 0.61, zinc, 209, 0, pi / 2)
+            for (const k of [-1, 1]) {
+              put(trunk, side * 1.87, s + k * 2.2, 6.91, 0.53, 0.05, 0.53, 0x151b20, 201, 0, pi / 2)
+              for (let j = 0; j < 4; j++)
+                put(detail, side * 1.87, s + k * 2.24, 6.91, 0.083, 0.94, 0.047, zinc, 95, 0, 0, (j * pi) / 4)
             }
           }
           put(glow, side * 5.54, s, 7.39, 0.35, 0.15, 2.82, 0xffe4b3, 405, 0, pitch)
@@ -497,7 +733,10 @@ export function scenery(scene, road, kit) {
           }
         if (s % 120 === 0) {
           for (const x of [15, 46]) put(structure, x, s, 10, 1.2, 20, 1.4, 0xb74727, 490)
-          put(structure, 32, s, 20, 46, 2, 2, 0xb74727, 490)
+          put(structure, 32, s, 23, 46, 0.78, 2, 0xc8643c, 490)
+          for (let k = -7; k <= 7; k++)
+            put(structure, 32 + k * 3, s, 21.5, 0.31, 4, 0.32, 0xc8643c, 360, 0, 0, k % 2 ? 0.79 : -0.79)
+          put(structure, 32, s, 20, 46, 0.89, 2, 0xb74727, 490)
           put(structure, 24, s, 15, 0.2, 9, 0.2, slate, 300)
         }
         continue
@@ -516,8 +755,9 @@ export function scenery(scene, road, kit) {
         if (s % 15 === 0) ridge(38 + rng() * 12, s, 24 + rng() * 8, 21 + rng() * 47)
         if (s % 10 === 0) ridge(20 + rng() * 5, s, 9 + rng() * 2, 5 + rng() * 15)
         if (s % 10 === 0) tree(13 + rng() * 3.1, s, 0, 1.1 + rng() * 1.12)
-        for(let k=0;k<5;k++)verge(k===0?-11.4:11+rng(),s+k*.99)
-        if(s%10===0)for(let j=0;j<5;j++)ridge(15+rng()*4,s+rng()*9,1+rng()*2,1+rng()*4)
+        for (let k = 0; k < 5; k++) verge(k === 0 ? -11.4 : 11 + rng(), s + k * 0.99)
+        if (s % 10 === 0)
+          for (let j = 0; j < 5; j++) ridge(15 + rng() * 4, s + rng() * 9, 1 + rng() * 2, 1 + rng() * 4)
         if (rng() < 0.53) tree(-13.1, s, -1, 1.06 + rng() * 1.16)
         put(structure, 14.4, s, -0.75, 8.3, 1.56, 5.8, 0x636044, 375, 0, pitch)
         put(structure, -12.9, s, -1.25, 4.6, 2.36, 5.8, 0x6c6c43, 325, 0, pitch)
@@ -600,13 +840,16 @@ export function scenery(scene, road, kit) {
     }
   }
   stream.seal()
-  kit.stream=stream
-  return (car, low, t, camera) => {
+  kit.stream = stream
+  return (car, low, t, camera, rear) => {
     group.visible = car.s > 2630
     clock.value = t
-    if (group.visible) { stream.update(car, low, camera);shore(car) }
+    if (group.visible) {
+      stream.update(car, low, camera, rear)
+      shore(car)
+    }
     land.visible = car.s > 2700
-    if (land.visible) land.stream(car.s)
+    if (land.visible) land.stream(car.s, low)
   }
 }
 
@@ -645,6 +888,7 @@ function landscape(parent, road, kit) {
     material.side = T.DoubleSide
     const mesh = new T.Mesh(geo, material)
     mesh.layers.set(1)
+    mesh.renderOrder = 5
     group.add(mesh)
     chunks.push({ geo, stride: (rows - 1) * 6 })
   }
@@ -676,7 +920,10 @@ function landscape(parent, road, kit) {
     // Lambert only supplies a view position for specific material variants.
     shader.vertexShader =
       'varying float altitude;varying vec3 cliff,contour;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n altitude=position.y;cliff=position;contour=normal;')
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n altitude=position.y;cliff=position;contour=normal;',
+      )
     shader.fragmentShader = 'varying float altitude;varying vec3 cliff,contour;\n' + shader.fragmentShader
   }
   for (const side of [-1, 1])
@@ -699,22 +946,34 @@ function landscape(parent, road, kit) {
           const r = j / 12
           const x =
             side *
-            ((side < 0 ? 344 + 74 * Math.sin(i * 0.032) + layer * 295 + 204 * r : 480 + layer * 227 + r * 179)
-             + 208*T.MathUtils.smoothstep(s,BORDER-520,BORDER-30)+11*Math.sin(i*.17+r*6)+rng()*8)
-          const h = heights[i] * r + (j === 0 ? -15 : rng()*16 + 11*Math.sin(i*.32+r*7) - 21*Math.abs(Math.sin(i*.22-r*4)))
+            ((side < 0
+              ? 344 + 74 * Math.sin(i * 0.032) + layer * 295 + 204 * r
+              : 480 + layer * 227 + r * 179) +
+              208 * T.MathUtils.smoothstep(s, BORDER - 520, BORDER - 30) +
+              11 * Math.sin(i * 0.17 + r * 6) +
+              rng() * 8)
+          const h =
+            heights[i] * r +
+            (j === 0
+              ? -15
+              : rng() * 16 + 11 * Math.sin(i * 0.32 + r * 7) - 21 * Math.abs(Math.sin(i * 0.22 - r * 4)))
           return [x, 58 + h, h > 206 ? 0xc8ccca : h > 159 ? 0x72797a : h > 82 ? 0x465856 : 0x23352c]
         },
         mountain,
       )
     }
-  ribbon(15,(i,j,s)=>{
-    const active=T.MathUtils.smoothstep(s,BORDER+904,BORDER+970)
-    const h=road.elevation(s)
-    const r=j/14
-    const x=-8-r*332
-    const y=T.MathUtils.lerp(h-.43,57,Math.min(1,r*2))+Math.sin(s*.18+r*11)*r*2
-    return [x,T.MathUtils.lerp(44,y,active),0x686c4a]
-  },mountain)
+  ribbon(
+    15,
+    (i, j, s) => {
+      const active = T.MathUtils.smoothstep(s, BORDER + 904, BORDER + 970)
+      const h = road.elevation(s)
+      const r = j / 14
+      const x = -8 - r * 332
+      const y = T.MathUtils.lerp(h - 0.43, 57, Math.min(1, r * 2)) + Math.sin(s * 0.18 + r * 11) * r * 2
+      return [x, T.MathUtils.lerp(44, y, active), 0x686c4a]
+    },
+    mountain,
+  )
   const sea = new T.MeshStandardMaterial({
     color: 0x286566,
     metalness: 0.07,
@@ -733,8 +992,15 @@ function landscape(parent, road, kit) {
     `,
     )
   }
-  ribbon(5, (i,j,s)=>[[-1000,-381,-353,-200,490][j],
-    (j===2||j===3)&&s>BORDER+265&&s<BORDER+958?58.9:60.8,0xffffff],sea)
+  ribbon(
+    5,
+    (i, j, s) => [
+      [-1000, -381, -353, -200, 490][j],
+      (j === 2 || j === 3) && s > BORDER + 265 && s < BORDER + 958 ? 58.9 : 60.8,
+      0xffffff,
+    ],
+    sea,
+  )
   for (const side of [-1, 1])
     ribbon(
       2,
@@ -744,9 +1010,11 @@ function landscape(parent, road, kit) {
             ? (s >= MOTORWAY && s < BORDER ? 18 : 0) + j * 626
             : s >= 4100 && s < 4620
               ? -172 * j
-              : s >= BORDER + 170
-                ? -222 * j
-                : -9 * j
+              : s >= BORDER + 944
+                ? -8 * j
+                : s >= BORDER + 170
+                  ? -222 * j
+                  : -9 * j
         const hill = side > 0 && s > 5220 && s < BORDER - 740
         return [x, road.elevation(s) - 1.55 + (hill ? j * 80 : 0), 0x5b633d]
       },
@@ -754,9 +1022,9 @@ function landscape(parent, road, kit) {
     )
   // Cull terrain outside the local fog range in both directions.
 
-  group.stream = (s) => {
-    const first = Math.max(0, Math.floor((s - 3380 - 1250) / 10))
-    for (const { geo, stride } of chunks) geo.setDrawRange(first * stride, 252 * stride)
+  group.stream = (s, low) => {
+    const first = Math.max(0, Math.floor((s - 3380 - (low ? 760 : 1250)) / 10))
+    for (const { geo, stride } of chunks) geo.setDrawRange(first * stride, (low ? 155 : 252) * stride)
   }
   return group
 }

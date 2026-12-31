@@ -1,262 +1,386 @@
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
-import { place,heading } from '../world/Path.js'
-import { roads,green,random,quarter,clamp,delta,MOTORWAY,BORDER,START } from './Network.js'
-import { body,character,pose } from './Humanoid.js'
+import { place, heading } from '../world/Path.js'
+import {
+  cameraClearance,
+  roads,
+  green,
+  random,
+  quarter,
+  clamp,
+  delta,
+  MOTORWAY,
+  BORDER,
+  START,
+} from './Network.js'
+import { body, character, pose } from './Humanoid.js'
 
-const sq=(x,s)=>x*x+s*s
-const cell=(x,s,size)=>Math.floor(x/size)+4096*Math.floor(s/size)
-function insert(map,key,value) {
-  if(!map.has(key))map.set(key,[])
+const sq = (x, s) => x * x + s * s
+const cell = (x, s, size) => Math.floor(x / size) + 4096 * Math.floor(s / size)
+function insert(map, key, value) {
+  if (!map.has(key)) map.set(key, [])
   map.get(key).push(value)
 }
-function nearby(map,point,size,visit){
-  const key=cell(point.x,point.s,size)
-  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){
-    const list=map.get(key+a*4096+b)
-    if(list)for(const entry of list)visit(entry)
-  }
+function nearby(map, point, size, visit) {
+  const key = cell(point.x, point.s, size)
+  for (let a = -1; a < 2; a++)
+    for (let b = -1; b < 2; b++) {
+      const list = map.get(key + a * 4096 + b)
+      if (list) for (const entry of list) visit(entry)
+    }
 }
 
 // Separate nodes for each corner and each end of a zebra. A crossing
 // carries the same phase reference as the fleet's approaching lane.
-export function pavements(){
-  const nodes=[],edges=[],corners=new Map()
-  function link(a,b,cross=null){
-    const length=Math.hypot(a.x-b.x,a.s-b.s)
-    const edge={a,b,length,cross}
+export function pavements() {
+  const nodes = [],
+    edges = [],
+    corners = new Map()
+  function link(a, b, cross = null) {
+    const length = Math.hypot(a.x - b.x, a.s - b.s)
+    const edge = { a, b, length, cross }
     edges.push(edge)
-    a.links.push(edge);b.links.push(edge)
+    a.links.push(edge)
+    b.links.push(edge)
   }
-  for(const road of roads){
-    if(road.highway)continue
-    const {a,b,dx,ds,width}=road
+  for (const road of roads) {
+    if (road.highway) continue
+    const { a, b, dx, ds, width } = road
     let previous
-    for(const n of [a,b]){
-      const k=n===a?1:-1
-      const end=[-1,1].map(side=>{
-        const point={x:n.x+k*dx*(n.radius+4)+side*ds*(width+1.98),
-          s:n.s+k*ds*(n.radius+4)-side*dx*(width+1.98),links:[],angle:Math.atan2(k*dx,k*ds),side:side*k}
-        insert(corners,n,point);nodes.push(point);return point
+    for (const n of [a, b]) {
+      const k = n === a ? 1 : -1
+      const end = [-1, 1].map((side) => {
+        const point = {
+          x: n.x + k * dx * (n.radius + 4) + side * ds * (width + 1.98),
+          s: n.s + k * ds * (n.radius + 4) - side * dx * (width + 1.98),
+          links: [],
+          angle: Math.atan2(k * dx, k * ds),
+          side: side * k,
+        }
+        insert(corners, n, point)
+        nodes.push(point)
+        return point
       })
-      if(n.lanes.length>=3)link(end[0],end[1],{node:n,ds})
-      if(previous)for(let i=0;i<2;i++)link(previous[i],end[i])
-      previous=end
+      if (n.lanes.length >= 3) link(end[0], end[1], { node: n, ds })
+      if (previous) for (let i = 0; i < 2; i++) link(previous[i], end[i])
+      previous = end
     }
   }
-  for(const [n,ends] of corners){
-    if(ends.length<4)continue
-    const approaches=ends.filter(p=>p.side>0).sort((a,b)=>a.angle-b.angle)
-    for(let i=0;i<approaches.length;i++){
-      const start=approaches[i],next=approaches[(i+1)%approaches.length]
-      const end=ends.find(p=>p.side<0&&p.angle===next.angle)
-      if((next.angle-start.angle+Math.PI*2)%(Math.PI*2)<2)link(start,end)
-      else if(n.lanes.length===2)link(start,end)
+  for (const [n, ends] of corners) {
+    if (ends.length < 4) continue
+    const approaches = ends.filter((p) => p.side > 0).sort((a, b) => a.angle - b.angle)
+    for (let i = 0; i < approaches.length; i++) {
+      const start = approaches[i],
+        next = approaches[(i + 1) % approaches.length]
+      const end = ends.find((p) => p.side < 0 && p.angle === next.angle)
+      if ((next.angle - start.angle + Math.PI * 2) % (Math.PI * 2) < 2) link(start, end)
+      else if (n.lanes.length === 2) link(start, end)
     }
   }
-  return {nodes,edges}
+  return { nodes, edges }
 }
 
-export function perceived(agent,vehicle,chasing){
-  const dx=vehicle.x-agent.x, ds=vehicle.s-agent.s
-  const d=Math.hypot(dx,ds)
-  if(d>48)return
+export function perceived(agent, vehicle, chasing) {
+  const dx = vehicle.x - agent.x,
+    ds = vehicle.s - agent.s
+  const d = Math.hypot(dx, ds)
+  if (d > 48) return
   // Sound travels around corners. Visual stimuli require a forward cone
   // and a clear strip on one of the adjacent streets.
-  if(vehicle.police&&chasing&&d<46)return 'siren'
-  if(vehicle.horn&&d<31)return 'horn'
-  if(d>24||dx*Math.sin(agent.yaw)+ds*Math.cos(agent.yaw)<-.22*d)return
-  if(Math.min(Math.abs(dx),Math.abs(ds))>12)return
-  if(vehicle.crash>.25||vehicle.hit>.2||vehicle.damage>.45)return 'accident'
-  const closing=-(dx*(vehicle.vx || vehicle.speed*Math.sin(vehicle.yaw))+
-                   ds*(vehicle.vs || vehicle.speed*Math.cos(vehicle.yaw)))/Math.max(.1,d)
-  if((d<7&&Math.abs(vehicle.speed)>3)||(closing>8&&d<closing*1.3))return 'traffic'
+  if (vehicle.police && chasing && d < 46) return 'siren'
+  if (vehicle.horn && d < 31) return 'horn'
+  if (d > 24 || dx * Math.sin(agent.yaw) + ds * Math.cos(agent.yaw) < -0.22 * d) return
+  if (Math.min(Math.abs(dx), Math.abs(ds)) > 12) return
+  if (vehicle.crash > 0.25 || vehicle.hit > 0.2 || vehicle.damage > 0.45) return 'accident'
+  const closing =
+    -(
+      dx * (vehicle.vx || vehicle.speed * Math.sin(vehicle.yaw)) +
+      ds * (vehicle.vs || vehicle.speed * Math.cos(vehicle.yaw))
+    ) / Math.max(0.1, d)
+  if ((d < 7 && Math.abs(vehicle.speed) > 3) || (closing > 8 && d < closing * 1.3)) return 'traffic'
 }
-const spacing={Downtown:15,Waterfront:17,Residential:32,Industrial:45,Mountain:61,Beach:14}
+const spacing = { Downtown: 15, Waterfront: 17, Residential: 32, Industrial: 45, Mountain: 61, Beach: 14 }
 export class Population {
-  sites=new Map()
-  pedestrians=new Map()
-  graph=pavements()
-  constructor(kit){
-    const rng=random(92)
-    let id=0
-    const add=site=>{
-      site.id=id++
-      site.seed=rng()*121
-      insert(this.sites,cell(site.x,site.s,128),site)
+  sites = new Map()
+  pedestrians = new Map()
+  graph = pavements()
+  constructor(kit) {
+    const rng = random(92)
+    let id = 0
+    const add = (site) => {
+      site.id = id++
+      site.seed = rng() * 121
+      insert(this.sites, cell(site.x, site.s, 128), site)
     }
-    for(const edge of this.graph.edges){
-      if(edge.length<45)continue
-      const {a,b,length}=edge
-      const count=Math.max(1,Math.round(length/spacing[quarter(a.x,(a.s+b.s)*.5)]))
-      for(let i=0;i<count;i++){
-        const u=(i+.18+.64*rng())/count,x=a.x+(b.x-a.x)*u,s=a.s+(b.s-a.s)*u
-        if(rng()<.16){
-          for(const k of [-1,1])add({x:x+k*.64*(b.x-a.x)/length,s:s+k*.64*(b.s-a.s)/length,
-            yaw:Math.atan2(-k*(b.x-a.x),-k*(b.s-a.s)),activity:'talk'})
-        }else add({x,s,edge,forward:rng()<.5})
+    for (const edge of this.graph.edges) {
+      if (edge.length < 45) continue
+      const { a, b, length } = edge
+      const count = Math.max(1, Math.round(length / spacing[quarter(a.x, (a.s + b.s) * 0.5)]))
+      for (let i = 0; i < count; i++) {
+        const u = (i + 0.18 + 0.64 * rng()) / count,
+          x = a.x + (b.x - a.x) * u,
+          s = a.s + (b.s - a.s) * u
+        if (rng() < 0.16) {
+          for (const k of [-1, 1])
+            add({
+              x: x + (k * 0.64 * (b.x - a.x)) / length,
+              s: s + (k * 0.64 * (b.s - a.s)) / length,
+              yaw: Math.atan2(-k * (b.x - a.x), -k * (b.s - a.s)),
+              activity: 'talk',
+            })
+        } else add({ x, s, edge, forward: rng() < 0.5 })
       }
     }
-    for(const p of kit.benches)add({...p,activity:'sit'})
-    for(const p of kit.locations){
-      if(p.shopkeeper)add({...p.shopkeeper,yaw:Math.sign(p.vehicleSpawns[0].x-p.entrance.x)*Math.PI/2,activity:'idle',floor:p.interior.floor})
-      else add({...p.npcSpawns[0],yaw:-1.57,activity:'look'})
+    for (const p of kit.benches) add({ ...p, activity: 'sit' })
+    for (const p of kit.locations) {
+      if (p.shopkeeper)
+        add({
+          ...p.shopkeeper,
+          yaw: (Math.sign(p.vehicleSpawns[0].x - p.entrance.x) * Math.PI) / 2,
+          activity: 'idle',
+          floor: p.interior.floor,
+        })
+      else add({ ...p.npcSpawns[0], yaw: -1.57, activity: 'look' })
     }
   }
-  populate(c,limit){
-    const choices=[]
-    nearby(this.sites,c,128,site=>{
-      const live=this.pedestrians.get(site.id)
-      const d=sq((live||site).x-c.x,(live||site).s-c.s)
-      if(d<102**2)choices.push({site,d:live?d*.67:d})
+  populate(c, limit) {
+    const choices = []
+    nearby(this.sites, c, 128, (site) => {
+      const live = this.pedestrians.get(site.id)
+      const d = sq((live || site).x - c.x, (live || site).s - c.s)
+      if (d < 102 ** 2) choices.push({ site, d: live ? d * 0.67 : d })
     })
-    choices.sort((a,b)=>a.d-b.d)
-    const chosen=new Set(choices.slice(0,limit).map(a=>a.site.id))
-    for(const id of this.pedestrians.keys())if(!chosen.has(id))this.pedestrians.delete(id)
-    for(const {site} of choices){
-      if(!chosen.has(site.id)||this.pedestrians.has(site.id))continue
-      const {edge,forward}=site,to=forward?edge?.b:edge?.a
-      this.pedestrians.set(site.id,{...site,to,yaw:site.yaw??Math.atan2(to.x-site.x,to.s-site.s),
-        rng:random(site.id+439),speed:1.13+site.seed%1*.51,state:site.activity||'walk',distance:site.seed,
-        look:0,blend:site.activity?0:1,next:0,cooldown:0,wait:0,delay:0,offset:0})
+    choices.sort((a, b) => a.d - b.d)
+    const chosen = new Set(choices.slice(0, limit).map((a) => a.site.id))
+    for (const id of this.pedestrians.keys()) if (!chosen.has(id)) this.pedestrians.delete(id)
+    for (const { site } of choices) {
+      if (!chosen.has(site.id) || this.pedestrians.has(site.id)) continue
+      const { edge, forward } = site,
+        to = forward ? edge?.b : edge?.a
+      this.pedestrians.set(site.id, {
+        ...site,
+        to,
+        yaw: site.yaw ?? Math.atan2(to.x - site.x, to.s - site.s),
+        rng: random(site.id + 439),
+        speed: 1.13 + (site.seed % 1) * 0.51,
+        state: site.activity || 'walk',
+        distance: site.seed,
+        look: 0,
+        blend: site.activity ? 0 : 1,
+        next: 0,
+        cooldown: 0,
+        wait: 0,
+        delay: 0,
+        offset: 0,
+      })
     }
   }
-  step(c,p,t,dt,limit){
-    if(t<this.time||!this.time||this.limit!==limit){this.pedestrians.clear();this.lastCell=null}
-    this.time=t;this.limit=limit
-    const key=cell(c.x,c.s,12)
-    if(this.lastCell!==key||t>this.check){
-      this.populate(c,limit)
-      this.lastCell=key;this.check=t+1.6
+  step(c, p, t, dt, limit) {
+    if (t < this.time || !this.time) {
+      this.pedestrians.clear()
+      this.lastCell = null
     }
-    const people=new Map(),traffic=new Map()
-    for(const a of this.pedestrians.values())insert(people,cell(a.x,a.s,2),a)
-    for(const v of [c,...p.fleet.cars])if(v===c||v.active)insert(traffic,cell(v.x,v.s,48),v)
-    for(const a of this.pedestrians.values()){
-      const {rng}=a
-      let unsafe=false
-      if(t>=a.next){
-        a.next=t+.125+rng()*.1
-        nearby(traffic,a,48,v=>{
-          if(t<a.cooldown||a.stimulus||a.floor)return
-          const stimulus=perceived(a,v,p.chasing)
-          if(!stimulus)return
-          a.stimulus=stimulus;a.delay=t+.14+rng()*.46
-          a.source={x:v.x,s:v.s}
+    if (this.limit !== limit) this.lastCell = null
+    this.time = t
+    this.limit = limit
+    const key = cell(c.x, c.s, 12)
+    if (this.lastCell !== key || t > this.check) {
+      this.populate(c, limit)
+      this.lastCell = key
+      this.check = t + 1.6
+    }
+    const people = new Map(),
+      traffic = new Map()
+    for (const a of this.pedestrians.values()) insert(people, cell(a.x, a.s, 2), a)
+    for (const v of [c, ...p.fleet.cars]) if (v === c || v.active) insert(traffic, cell(v.x, v.s, 48), v)
+    for (const a of this.pedestrians.values()) {
+      const { rng } = a
+      let unsafe = false
+      if (t >= a.next) {
+        a.next = t + 0.125 + rng() * 0.1
+        nearby(traffic, a, 48, (v) => {
+          if (t < a.cooldown || a.stimulus || a.floor) return
+          const stimulus = perceived(a, v, p.chasing)
+          if (!stimulus) return
+          if (stimulus === 'traffic' || stimulus === 'accident') {
+            // Reject sightlines passing behind a block, beyond the widest
+            // footway. Audio remains audible outside the forward cone.
+            for (let i = 1; i < 5; i++)
+              if (cameraClearance(a.x + ((v.x - a.x) * i) / 5, a.s + ((v.s - a.s) * i) / 5) > 5) return
+          }
+          a.stimulus = stimulus
+          a.delay = t + 0.14 + rng() * 0.46
+          a.source = { x: v.x, s: v.s }
         })
       }
-      if(a.stimulus&&t>=a.delay){
-        a.look=clamp(delta(Math.atan2(a.source.x-a.x,a.source.s-a.s)-a.yaw),-1,1)
-        a.reactUntil=t+.31+rng()*.49
-        a.escapeUntil=a.reactUntil+(a.stimulus==='siren'?.52:1.31+rng())
-        a.cooldown=t+4+rng()*5
-        a.stimulus=null
-        if(a.edge?.cross){
-          const {a:start,b:end}=a.edge
-          a.to=sq(a.x-start.x,a.s-start.s)<sq(a.x-end.x,a.s-end.s)?start:end
+      if (a.stimulus && t >= a.delay) {
+        a.look = clamp(delta(Math.atan2(a.source.x - a.x, a.source.s - a.s) - a.yaw), -1, 1)
+        a.reactUntil = t + 0.31 + rng() * 0.49
+        a.escapeUntil = a.reactUntil + (a.stimulus === 'siren' ? 0.52 : 1.31 + rng())
+        a.cooldown = t + 4 + rng() * 5
+        a.stimulus = null
+        if (a.edge?.cross) {
+          const { a: start, b: end } = a.edge
+          a.to = sq(a.x - start.x, a.s - start.s) < sq(a.x - end.x, a.s - end.s) ? start : end
         }
       }
-      const startled=t<a.reactUntil,flee=t<a.escapeUntil
-      if(!flee)a.look=Math.sin(a.seed+t*.91)*.21+(a.activity==='look'?.53*Math.sin(t*.58):0)
-      if(startled||a.activity||t<a.wait){
-        a.state=startled&&a.activity!=='sit'?'react':a.activity||'look'
-        a.blend=T.MathUtils.damp(a.blend,0,12,dt)
+      const startled = t < a.reactUntil,
+        flee = t < a.escapeUntil
+      if (!flee)
+        a.look = Math.sin(a.seed + t * 0.91) * 0.21 + (a.activity === 'look' ? 0.53 * Math.sin(t * 0.58) : 0)
+      if (startled || a.activity || t < a.wait) {
+        a.state = startled && a.activity !== 'sit' ? 'react' : a.activity || 'look'
+        a.blend = T.MathUtils.damp(a.blend, 0, 12, dt)
         continue
       }
-      const edge=a.edge,to=a.to
-      let dx=to.x-a.x,ds=to.s-a.s
-      const distance=Math.hypot(dx,ds)
-      if(distance<.11){
-        a.x=to.x;a.s=to.s
-        const options=to.links.filter(l=>l!==edge)
-        a.edge=options[Math.floor(rng()*options.length)]||edge
-        a.to=a.edge.a===to?a.edge.b:a.edge.a
-        a.entered=false
-        if(!flee&&rng()<.13)a.wait=t+1+rng()*3.7
+      const edge = a.edge,
+        to = a.to
+      let dx = to.x - a.x,
+        ds = to.s - a.s
+      const distance = Math.hypot(dx, ds)
+      if (distance < 0.11) {
+        a.x = to.x
+        a.s = to.s
+        const options = to.links.filter((l) => l !== edge)
+        a.edge = options[Math.floor(rng() * options.length)] || edge
+        a.to = a.edge.a === to ? a.edge.b : a.edge.a
+        a.entered = false
+        if (!flee && rng() < 0.13) a.wait = t + 1 + rng() * 3.7
         continue
       }
-      dx/=distance;ds/=distance
-      if(edge.cross&&!a.entered&&!flee){
-        const {node,ds:axis}=edge.cross
-        unsafe=green(node,axis,t)
-        nearby(traffic,a,48,v=>{
-          const vx=v.vx||v.speed*Math.sin(v.yaw),vs=v.vs||v.speed*Math.cos(v.yaw)
-          const u=(a.x-v.x)*ds-(a.s-v.s)*dx
-          const rate=vx*ds-vs*dx
-          const near=clamp(u/(Math.abs(rate)>.01?rate:.01),0,2.8)
-          const along=(v.x+near*vx-a.x)*dx+(v.s+near*vs-a.s)*ds
-          if(Math.abs(u-near*rate)<4&&along>-1&&along<edge.length+1)unsafe=true
+      dx /= distance
+      ds /= distance
+      if (edge.cross && !a.entered && !flee) {
+        const { node, ds: axis } = edge.cross
+        unsafe = green(node, axis, t)
+        nearby(traffic, a, 48, (v) => {
+          const vx = v.vx || v.speed * Math.sin(v.yaw),
+            vs = v.vs || v.speed * Math.cos(v.yaw)
+          const u = (a.x - v.x) * ds - (a.s - v.s) * dx
+          const rate = vx * ds - vs * dx
+          const near = clamp(u / (Math.abs(rate) > 0.01 ? rate : 0.01), 0, 2.8)
+          const along = (v.x + near * vx - a.x) * dx + (v.s + near * vs - a.s) * ds
+          if (Math.abs(u - near * rate) < 4 && along > -1 && along < edge.length + 1) unsafe = true
         })
-        if(unsafe){a.state='wait';a.look=.81*Math.sin(t*2+a.seed);a.blend=0;continue}
-        a.entered=true
+        if (unsafe) {
+          a.state = 'wait'
+          a.look = 0.81 * Math.sin(t * 2 + a.seed)
+          a.blend = 0
+          continue
+        }
+        a.entered = true
       }
-      let dodge=0,pace=flee?3.17:edge.cross?1.88:a.speed
-      nearby(people,a,2,b=>{
-        if(a===b)return
-        const x=b.x-a.x,s=b.s-a.s
-        const ahead=x*dx+s*ds
-        if(ahead>0&&ahead<1.64&&Math.abs(x*ds-s*dx)<.61){
-          dodge=.69
-          if(ahead<.69)pace*=.42
+      let dodge = 0,
+        pace = flee ? 3.17 : edge.cross ? 1.88 : a.speed
+      nearby(people, a, 2, (b) => {
+        if (a === b) return
+        const x = b.x - a.x,
+          s = b.s - a.s
+        const ahead = x * dx + s * ds
+        if (ahead > 0 && ahead < 1.64 && Math.abs(x * ds - s * dx) < 0.61) {
+          dodge = 0.69
+          if (ahead < 0.69) pace *= 0.42
         }
       })
-      const along=Math.min(distance,pace*dt)
-      const steer=T.MathUtils.damp(a.offset,dodge,5,dt)-a.offset
-      a.offset+=steer
-      a.x+=along*dx+steer*ds;a.s+=along*ds-steer*dx
-      a.distance+=Math.hypot(along,steer)
-      a.yaw+=delta(Math.atan2(dx,ds)-a.yaw)*Math.min(1,dt*8)
-      a.state=flee?'flee':edge.cross?'cross':'walk'
-      a.blend=T.MathUtils.damp(a.blend,1,10,dt)
+      const along = Math.min(distance, pace * dt)
+      const steer = T.MathUtils.damp(a.offset, dodge, 5, dt) - a.offset
+      a.offset += steer
+      a.x += along * dx + steer * ds
+      a.s += along * ds - steer * dx
+      a.distance += Math.hypot(along, steer)
+      a.yaw += delta(Math.atan2(dx, ds) - a.yaw) * Math.min(1, dt * 8)
+      a.state = flee ? 'flee' : edge.cross ? 'cross' : 'walk'
+      a.blend = T.MathUtils.damp(a.blend, 1, 10, dt)
     }
   }
 }
 
-export function crowd(parent,road,kit,pursuit){
-  const population=new Population(kit)
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.79})
-  const variants=Array.from({length:12},(_,i)=>[body(i,false),body(i,true)])
-  const group=new T.Group();parent.add(group)
-  const pool=Array.from({length:32},()=>{
-    const mesh=character(variants[0][0],material)
+export function crowd(parent, road, kit, pursuit) {
+  const population = new Population(kit)
+  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.79 })
+  const variants = Array.from({ length: 12 }, (_, i) => [body(i, false), body(i, true)])
+  const group = new T.Group()
+  parent.add(group)
+  const pool = Array.from({ length: 32 }, () => {
+    const mesh = character(variants[0][0], material)
+    mesh.frustumCulled = true
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.96, 0), 1.31)
     group.add(mesh)
     return mesh
   })
-  const shadows=new Pool(group,new T.PlaneGeometry(),new T.ShaderMaterial({
-    vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec2 v;void main(){gl_FragColor=vec4(.021,.017,.015,.48*(1.-smoothstep(.03,.49,length(v-.5))));}',
-    transparent:true,depthWrite:false
-  }),pool.length)
-  kit.population=pursuit.population=population
-  let last=-1
-  return (c,low)=>{
-    group.visible=c.s>START-105&&(c.s<MOTORWAY+88||c.s>BORDER-85)
-    if(!group.visible){last=-1;return}
-    const t=pursuit.time
-    if(last<0||t<last){population.time=0;last=t}
-    const dt=clamp(t-last,0,.17)
-    population.step(c,pursuit,t,dt,low?16:32)
-    last=t
-    for(const mesh of pool)mesh.visible=false
-    shadows.count=0
-    let i=0
-    for(const a of population.pedestrians.values()){
-      const mesh=pool[i++]
-      const dist=sq(a.x-c.x,a.s-c.s)
-      const near=dist<(low?17:29)**2
-      mesh.visible=true;mesh.castShadow=near
-      const changed=mesh.userData.id!==a.id
-      mesh.userData.id=a.id
-      mesh.geometry=variants[a.id%variants.length][Number(near)]
+  const shadows = new Pool(
+    group,
+    new T.PlaneGeometry(),
+    new T.ShaderMaterial({
+      vertexShader:
+        'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+      fragmentShader:
+        'varying vec2 v;void main(){gl_FragColor=vec4(.021,.017,.015,.48*(1.-smoothstep(.03,.49,length(v-.5))));}',
+      transparent: true,
+      depthWrite: false,
+    }),
+    pool.length,
+  )
+  kit.population = pursuit.population = population
+  kit.disposeCrowd = () => {
+    for (const pair of variants) for (const g of pair) g.dispose()
+  }
+  let last = -1
+  return (c, low) => {
+    group.visible = c.s > START - 105 && (c.s < MOTORWAY + 88 || c.s > BORDER - 85)
+    if (!group.visible) {
+      last = -1
+      return
+    }
+    const t = pursuit.time
+    if (last < 0 || t < last) {
+      population.time = 0
+      last = t
+    }
+    const dt = clamp(t - last, 0, 0.5)
+    const steps = Math.max(1, Math.ceil(dt * 15))
+    for (let i = 1; i <= steps; i++)
+      population.step(c, pursuit, t - dt + (dt * i) / steps, dt / steps, low ? 13 : 32)
+    last = t
+    for (const mesh of pool) mesh.visible = false
+    shadows.count = 0
+    let i = 0
+    for (const a of population.pedestrians.values()) {
+      const mesh = pool[i++]
+      const dist = sq(a.x - c.x, a.s - c.s)
+      const near = dist < (low ? 13 : 26) ** 2
+      mesh.visible = true
+      mesh.castShadow = near
+      const changed = mesh.userData.id !== a.id
+      mesh.userData.id = a.id
+      mesh.geometry = variants[a.id % variants.length][Number(near)]
       mesh.scale.fromArray(mesh.geometry.userData.scale)
-      const h=a.floor??(road.elevation(a.s)+(a.edge?.cross&&a.entered?.025:.152))
-      place(mesh.position,a.x,h,a.s)
-      mesh.rotation.y=heading(a.s)+Math.PI-a.yaw
-      if(changed||near||t>=mesh.userData.next){
-        pose(mesh,{...a,time:t+a.seed,state:a.state==='cross'?'walk':a.state})
-        mesh.userData.next=t+(dist>50**2?.16:.069)
+      const crossing = a.edge?.cross && a.entered
+      const curb = crossing
+        ? Math.abs((a.edge.cross.ds ? a.x : a.s) - (a.edge.cross.ds ? a.edge.a.x : a.edge.a.s))
+        : 0
+      const footway = crossing
+        ? 0.025 + 0.127 * (1 - T.MathUtils.smoothstep(Math.min(curb, a.edge.length - curb), 1.66, 2.2))
+        : 0.152
+      const h = a.floor ?? road.elevation(a.s) + footway
+      place(mesh.position, a.x, h, a.s)
+      mesh.rotation.y = heading(a.s) + Math.PI - a.yaw
+      if (changed || near || t >= mesh.userData.next || last === 0) {
+        pose(mesh, { ...a, time: t + a.seed, state: a.state === 'cross' ? 'walk' : a.state })
+        mesh.userData.next = t + (dist > 50 ** 2 ? 0.16 : 0.069)
       }
-      if(dist<47**2)shadows.box(mesh.position.x,h+.023,mesh.position.z,.79,1.06,1,0xffffff,-Math.PI/2,mesh.rotation.y)
+      if (dist < 47 ** 2)
+        shadows.box(
+          mesh.position.x,
+          h + 0.023,
+          mesh.position.z,
+          0.79,
+          1.06,
+          1,
+          0xffffff,
+          -Math.PI / 2,
+          mesh.rotation.y,
+        )
     }
     shadows.flush()
   }

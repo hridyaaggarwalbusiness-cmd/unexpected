@@ -22,7 +22,6 @@ export async function loadKit(renderer) {
   const model = {}
   glb.scene.traverse((o) => {
     if (o.isMesh) model[o.name] = o.geometry
-
   })
   const stone = model.stone.toNonIndexed(),
     pos = stone.attributes.position
@@ -43,8 +42,8 @@ export async function loadKit(renderer) {
   return { model, sky, rock, rockNormal, normal, rough, aniso, concrete }
 }
 
-export function masonry(map, light) {
-  const m = new T.MeshStandardMaterial({roughness:.84})
+export function masonry(map, light, low = false) {
+  const m = low ? new T.MeshLambertMaterial() : new T.MeshStandardMaterial({ roughness: 0.84 })
   m.onBeforeCompile = (shader) => {
     shader.uniforms.cement = { value: map }
     shader.uniforms.patrol = light
@@ -66,6 +65,10 @@ export function masonry(map, light) {
         `
     #include <color_fragment>
     float grit=texture2D(cement,tile*.38).r;
+    vec2 grout=abs(fract(tile*vec2(1.42,1.17))-.5);
+    float slab=1.-smoothstep(.002,.013+fwidth(tile.x)*.25,min(grout.x,grout.y));
+    float nearTile=1.-smoothstep(12.,34.,distance(cameraPosition,site));
+    diffuseColor.rgb*=1.-.26*slab*nearTile;
     diffuseColor.rgb*=clamp(.46+.72*grit,.43,1.1)*(.86+.14*smoothstep(.0,.32,tile.y));
     vec3 offset=site-patrol.xyz;
     if(patrol.w>2.)totalEmissiveRadiance+=vec3(4.,1.1,.15)*(patrol.w-2.)/(1.+dot(offset,offset)*.035);
@@ -78,31 +81,33 @@ export function masonry(map, light) {
 // Bake one repeatable window bay. Occlusion is the solid angle of the
 // adjacent soffit and reveals, strongest at their common edge. G and B
 // encode finish roughness and metalness. Non-colour data throughout.
-function bayFinish(){
- const n=128, pixels=new Uint8Array(n*n*4)
- for(let i=0;i<n*n;i++){
-   const x=(i%n+.5)/n,y=(Math.floor(i/n)+.5)/n
-   const reveal=Math.abs(Math.abs(x-.5)-.345)
-   const pane=Math.abs(x-.5)<.345&&y>.23&&y<.912
-   const shade=Math.atan2(.042,1-y)+.45*Math.atan2(.021,reveal)
-   pixels.set([255-72*shade,pane?50:207,pane?106:0,255],i*4)
- }
- const t=new T.DataTexture(pixels,n,n)
- t.generateMipmaps=true
- t.minFilter=T.LinearMipmapLinearFilter
- t.magFilter=T.LinearFilter
- t.wrapS=t.wrapT=T.RepeatWrapping
- t.anisotropy=4
- t.needsUpdate=true
- return t
+function bayFinish() {
+  const n = 128,
+    pixels = new Uint8Array(n * n * 4)
+  for (let i = 0; i < n * n; i++) {
+    const x = ((i % n) + 0.5) / n,
+      y = (Math.floor(i / n) + 0.5) / n
+    const reveal = Math.abs(Math.abs(x - 0.5) - 0.345)
+    const pane = Math.abs(x - 0.5) < 0.345 && y > 0.23 && y < 0.912
+    const shade = Math.atan2(0.042, 1 - y) + 0.45 * Math.atan2(0.021, reveal)
+    pixels.set([255 - 72 * shade, pane ? 50 : 207, pane ? 106 : 0, 255], i * 4)
+  }
+  const t = new T.DataTexture(pixels, n, n)
+  t.generateMipmaps = true
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.magFilter = T.LinearFilter
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.anisotropy = 4
+  t.needsUpdate = true
+  return t
 }
 export function facade(concrete) {
-  const bay=bayFinish()
+  const bay = bayFinish()
   const m = new T.MeshStandardMaterial({ roughness: 0.81 })
-  m.addEventListener('dispose',()=>bay.dispose())
+  m.addEventListener('dispose', () => bay.dispose())
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.bay={value:bay}
-    shader.uniforms.plaster={value:concrete}
+    shader.uniforms.bay = { value: bay }
+    shader.uniforms.plaster = { value: concrete }
     shader.vertexShader =
       'varying vec3 sight; varying vec3 facePoint; varying float variation;\n' +
       shader.vertexShader.replace(
@@ -233,39 +238,62 @@ export function wind(material, clock) {
 export function leaves(clock) {
   const rng = random(991)
   const map = paint(512, 512, (g) => {
-    function branch(x,y,a,len,depth) {
-      const u=x+Math.sin(a)*len,v=y-Math.cos(a)*len
-      g.lineWidth=depth*.94+.6
-      g.strokeStyle='#62563f'
-      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
-      if(depth) {
-        for(let k=-1;k<=1;k++)branch(u,v,a+k*(.3+rng()*.74)+rng()*.29-.145,len*(.56+rng()*.21),depth-1)
+    function branch(x, y, a, len, depth) {
+      const u = x + Math.sin(a) * len,
+        v = y - Math.cos(a) * len
+      g.lineWidth = depth * 0.94 + 0.6
+      g.strokeStyle = '#62563f'
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(u, v)
+      g.stroke()
+      if (depth) {
+        for (let k = -1; k <= 1; k++)
+          branch(
+            u,
+            v,
+            a + k * (0.3 + rng() * 0.74) + rng() * 0.29 - 0.145,
+            len * (0.56 + rng() * 0.21),
+            depth - 1,
+          )
       } else {
-        for(let i=0;i<16;i++){
-          const t=rng()*6.28,r=rng()*33
-          g.fillStyle='hsl('+(64+37*rng())+',30%,'+(21+31*rng()+20*(1-v/512))+'%)'
-          g.beginPath();g.ellipse(u+r*Math.sin(t),v+r*Math.cos(t),4+rng()*8,2+rng()*4,t,0,6.29);g.fill()
+        for (let i = 0; i < 16; i++) {
+          const t = rng() * 6.28,
+            r = rng() * 33
+          g.fillStyle = 'hsl(' + (64 + 37 * rng()) + ',30%,' + (21 + 31 * rng() + 20 * (1 - v / 512)) + '%)'
+          g.beginPath()
+          g.ellipse(u + r * Math.sin(t), v + r * Math.cos(t), 4 + rng() * 8, 2 + rng() * 4, t, 0, 6.29)
+          g.fill()
         }
       }
     }
-    for(let k=-2;k<=2;k++)branch(256,397,k*.49,87+rng()*17,4)
+    for (let k = -2; k <= 2; k++) branch(256, 397, k * 0.49, 87 + rng() * 17, 4)
   })
   return wind(new T.MeshLambertMaterial({ map, alphaTest: 0.41, side: T.DoubleSide }), clock)
 }
 
 // Parallax display cases behind the unenterable shop windows.
-export function shopfront(concrete){
- const m=new T.MeshStandardMaterial({roughness:.23,metalness:.31})
- m.onBeforeCompile=shader=>{
-   shader.uniforms.dirt={value:concrete}
-   shader.vertexShader='varying vec3 localEye;varying vec2 windowUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+export function shopfront(concrete) {
+  const m = new T.MeshStandardMaterial({ roughness: 0.23, metalness: 0.31 })
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.dirt = { value: concrete }
+    shader.vertexShader =
+      'varying vec3 localEye;varying vec2 windowUV;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
    #include <begin_vertex>
    vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
    localEye=(cameraPosition-p)*mat3(normalize(instanceMatrix[0].xyz),normalize(instanceMatrix[1].xyz),normalize(instanceMatrix[2].xyz));
    windowUV=position.xy+.5;
    windowUV.x*=length(instanceMatrix[0].xyz)*.5;
-   `)
-   shader.fragmentShader='varying vec3 localEye;varying vec2 windowUV;uniform sampler2D dirt;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   `,
+      )
+    shader.fragmentShader =
+      'varying vec3 localEye;varying vec2 windowUV;uniform sampler2D dirt;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
    #include <color_fragment>
    vec2 back=windowUV-.36*localEye.xy/max(.9,abs(localEye.z));
    float mullion=step(.027,fract(windowUV.x))*step(.014,abs(windowUV.y-.81));
@@ -275,7 +303,8 @@ export function shopfront(concrete){
    vec3 shop=mix(vec3(.025,.048,.061),vec3(.23,.142,.081),.42*goods+.61*shelves+blind);
    diffuseColor.rgb=mix(vec3(.036),shop,mullion)*(.76+.44*texture2D(dirt,windowUV).r);
    totalEmissiveRadiance+=vec3(.51,.36,.17)*mullion*step(.955,fract(back.y))*step(.6,back.y)*step(.32,fract(back.x*.74));
-   `)
- }
- return m
+   `,
+      )
+  }
+  return m
 }

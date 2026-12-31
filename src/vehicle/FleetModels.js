@@ -55,13 +55,16 @@ export const models = {
 export function vehicleAnchors(name) {
   const [, w, h, ax] = name === 'aurex' ? [2.32, 1, 1.22, 1.4] : models[name]
   const commercial = h > 2
-  const z = commercial ? -ax + .31 : .13
-  const hip = commercial ? (name === 'van' ? .89 : 1.12) : h * .31
-  const doors = [-1,1].map(side => ({
-    side, hinge:[side * w, hip, z - .84], entry:[side * (w + .72), 0, z],
-    yaw: -side * Math.PI / 2, seat:[side * .407, hip, z],
+  const z = commercial ? -ax + 0.31 : 0.13
+  const hip = commercial ? (name === 'van' ? 0.89 : 1.12) : h * 0.31
+  const doors = [-1, 1].map((side) => ({
+    side,
+    hinge: [side * w, hip, z - 0.84],
+    entry: [side * (w + 0.72), 0, z],
+    yaw: (-side * Math.PI) / 2,
+    seat: [side * 0.407, hip, z],
   }))
-  return { doors, driver: doors[0].seat, recovery: [0,0, (models[name]?.[0] ?? 2.32) + 1] }
+  return { doors, driver: doors[0].seat, recovery: [0, 0, (models[name]?.[0] ?? 2.32) + 1] }
 }
 const white = 0xffffff
 function dent(body, l, front) {
@@ -107,12 +110,15 @@ export class FleetModels {
       side: T.DoubleSide,
     })
     glass.forceSinglePass = true
-    glass.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    glass.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
         float edge = pow(1.-abs(dot(normal,normalize(vViewPosition))),4.);
         diffuseColor.a = mix(.61,.98,edge);
         outgoingLight += edge*.075;
-        #include <opaque_fragment>`)
+        #include <opaque_fragment>`,
+      )
     }
     const trim = new T.MeshStandardMaterial({
       vertexColors: true,
@@ -165,8 +171,13 @@ export class FleetModels {
     const [l, w, h, ax, r] = models[name]
     const distance = Math.max(0.1, pose.position.distanceTo(cam.position))
     const size = (l * cam.projectionMatrix.elements[5]) / distance
+    const bias = v.parked && !v.display ? 1.34 : 1
     const level = (v.lod =
-      force || size > (v.lod === 2 ? 0.108 : 0.146) ? 2 : size > (v.lod === 1 ? 0.032 : 0.043) ? 1 : 0)
+      force || size / bias > (v.lod === 2 ? 0.108 : 0.146)
+        ? 2
+        : size / bias > (v.lod === 1 ? 0.032 : 0.043)
+          ? 1
+          : 0)
     if (!level) {
       this.part(name + 'Far', 0, 0, 0, col)
       return

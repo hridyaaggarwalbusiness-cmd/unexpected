@@ -24,7 +24,12 @@ export class Navigator {
       edge(this.streets, a, b)
     }
     for (let s = 3220; s <= BORDER + 1640; s += 20)
-      line(this.coast, s > 4060 && s < 4650 ? -206 : s > BORDER + 560 ? -263 : s > BORDER + 310 ? -235 : -26, s, s === 3220)
+      line(
+        this.coast,
+        s > 4060 && s < 4650 ? -206 : s > BORDER + 560 ? -263 : s > BORDER + 310 ? -235 : -26,
+        s,
+        s === 3220,
+      )
     for (let s = BORDER + 1640; s >= 3220; s -= 100) line(this.coast, -630, s)
     this.coast.closePath()
   }

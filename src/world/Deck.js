@@ -205,6 +205,7 @@ export class Deck {
     const material = new T.ShaderMaterial({ uniforms, lights: true, vertexShader, fragmentShader })
     material.defaultAttributeValues.street = [0, 0, 0, 0]
     this.streets = asphalt(scene, road, material)
+    this.streets.renderOrder = -1
     this.slabs = buildSlabs(scene, road)
     this.mesh = new T.Mesh(this.slabs.surface, material)
     this.mesh.frustumCulled = false

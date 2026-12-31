@@ -90,7 +90,7 @@ export class Renderer {
     this.scene.traverse((o) => {
       if (o.isInstancedMesh) resources.add(o)
       if (o.shadow) resources.add(o.shadow)
-      if(o.isSkinnedMesh)resources.add(o.skeleton)
+      if (o.isSkinnedMesh) resources.add(o.skeleton)
       if (o.geometry) resources.add(o.geometry)
       if (o.material) {
         resources.add(o.material)
