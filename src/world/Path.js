@@ -10,21 +10,23 @@ const end = start + length,
 // Eight eased headlands, straight tangents at both city grids.
 const period = (BORDER - MOTORWAY) / 8
 const wave = (s) => (MathUtils.clamp(s - MOTORWAY, 0, BORDER - MOTORWAY) * Math.PI) / period
-export const curvature = (s) =>
+const climb = BORDER + 946
+const bend = s => Math.min(1,Math.max(0,(s-climb)/476))*Math.PI*2
+export const curvature = (s) => s > climb ? .19*Math.cos(bend(s))*Math.PI*2/476*Number(s<climb+476) :
   s >= MOTORWAY
     ? ((0.31 * Math.PI) / period) * Math.sin(2 * wave(s)) * Math.sign(Math.sin(wave(s)))
     : k * MathUtils.clamp(Math.min(s - start, end - s) / ease, 0, 1)
 export function heading(s) {
   if (s >= MOTORWAY) {
     const w = Math.sin(wave(s))
-    return k * (length - ease) + 0.31 * w * Math.abs(w)
+    return k * (length - ease) + 0.31 * w * Math.abs(w) + .19*Math.sin(bend(s))
   }
   const t = MathUtils.clamp(s - start, 0, length)
   if (t < ease) return (k * t * t) / (2 * ease)
   if (t > length - ease) return k * (length - ease - (length - t) ** 2 / (2 * ease))
   return k * (t - ease * 0.5)
 }
-const samples = BORDER - start
+const samples = BORDER + 1450 - start
 const X = new Float64Array(samples + 1),
   Z = new Float64Array(samples + 1)
 Z[0] = -start

@@ -1,4 +1,4 @@
-import { MOTORWAY, LENGTH } from '../city/Network.js'
+import { BORDER, MOTORWAY, LENGTH } from '../city/Network.js'
 import { place, heading } from '../world/Path.js'
 import { Vector3, MathUtils } from 'three'
 import { bridge as B, disaster as D } from '../config.js'
@@ -34,7 +34,7 @@ export class Road {
     if (s >= B.cityEnd) {
       const t = s - B.cityEnd
       return (
-        61 +
+        61 + 33 * MathUtils.smoothstep(s, BORDER + 948, BORDER + 1440) +
         D.rampRise +
         D.landingRise +
         1.15 * (1 - Math.cos(t / 88)) +

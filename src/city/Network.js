@@ -65,10 +65,36 @@ export const exit = node(0, MOTORWAY),
 const stations = Array.from({ length: 26 }, (_, i) => MOTORWAY + (i * LENGTH) / 25)
 for (let i = 1; i < stations.length; i++) street(node(0, stations[i - 1]), node(0, stations[i]), 9.7)
 street(boundary, node(0, BORDER + 180), 9.2)
+// Append to keep the original junction ids (and their signal phases) stable.
+function connect(x, z, x2, z2, width = 5) {
+  street(node(x, BORDER+z),node(x2,BORDER+z2),width)
+}
+connect(128,730,316,730)
+connect(316,560,316,730)
+for (const [i,z] of [180,340,560,730,930].entries()) {
+  connect(316,z,496,z,7)
+  if(i) connect(496,[180,340,560,730][i-1],496,z,6.8)
+}
+for(const x of [-214,0,128,316]) connect(x,730,x,930,x===0?9.2:5)
+for(const [x,x2] of [[-214,0],[0,128],[128,316]]) connect(x,930,x2,930)
+for(const x of [0,128]){
+  connect(x,930,x,1190)
+  connect(x,1190,x,1440)
+}
+connect(0,1190,128,1190)
+connect(0,1440,128,1440)
+export function quarter(x,s) {
+  if (s >= BORDER+944) return 'Mountain'
+  if (s < BORDER) return x>=257?'Residential':x<74?'Waterfront':'Downtown'
+  if (x < -145) return s >= BORDER+560 ? 'Beach' : 'Waterfront'
+  if (x >= 395) return 'Industrial'
+  if (x >= 218 || s >= BORDER+722) return 'Residential'
+  return 'Downtown'
+}
 export const onHighway = (c) => c.s > MOTORWAY + 10 && c.s < BORDER
 export const district = (x, s) =>
   s >= BORDER
-    ? 'Bellavista'
+    ? 'Bellavista · ' + quarter(x,s)
     : s > MOTORWAY + 10
       ? 'Cape Highway'
       : x > 257

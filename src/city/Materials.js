@@ -44,7 +44,7 @@ export async function loadKit(renderer) {
 }
 
 export function masonry(map, light) {
-  const m = new T.MeshLambertMaterial()
+  const m = new T.MeshStandardMaterial({roughness:.84})
   m.onBeforeCompile = (shader) => {
     shader.uniforms.cement = { value: map }
     shader.uniforms.patrol = light
@@ -75,28 +75,62 @@ export function masonry(map, light) {
   }
   return m
 }
-export function facade() {
+// Bake one repeatable window bay. Occlusion is the solid angle of the
+// adjacent soffit and reveals, strongest at their common edge. G and B
+// encode finish roughness and metalness. Non-colour data throughout.
+function bayFinish(){
+ const n=128, pixels=new Uint8Array(n*n*4)
+ for(let i=0;i<n*n;i++){
+   const x=(i%n+.5)/n,y=(Math.floor(i/n)+.5)/n
+   const reveal=Math.abs(Math.abs(x-.5)-.345)
+   const pane=Math.abs(x-.5)<.345&&y>.23&&y<.912
+   const shade=Math.atan2(.042,1-y)+.45*Math.atan2(.021,reveal)
+   pixels.set([255-72*shade,pane?50:207,pane?106:0,255],i*4)
+ }
+ const t=new T.DataTexture(pixels,n,n)
+ t.generateMipmaps=true
+ t.minFilter=T.LinearMipmapLinearFilter
+ t.magFilter=T.LinearFilter
+ t.wrapS=t.wrapT=T.RepeatWrapping
+ t.anisotropy=4
+ t.needsUpdate=true
+ return t
+}
+export function facade(concrete) {
+  const bay=bayFinish()
   const m = new T.MeshStandardMaterial({ roughness: 0.81 })
+  m.addEventListener('dispose',()=>bay.dispose())
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.bay={value:bay}
+    shader.uniforms.plaster={value:concrete}
     shader.vertexShader =
-      'varying vec3 facePoint; varying float variation;\n' +
+      'varying vec3 sight; varying vec3 facePoint; varying float variation;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
       vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-      facePoint=(position+vec3(.5))*size;
+      vec3 ray=(instanceMatrix*vec4(position,1.)).xyz-cameraPosition;
+      vec3 local=ray*mat3(instanceMatrix)/size;
+      bool front=abs(normal.z)>.5;
+      sight=vec3(front?local.x:local.z,local.y,abs(dot(local,normal)));
+      facePoint=vec3((front?position.x:position.z)+.5,position.y+.5,0.);
+      facePoint.x*=max(1.,floor((front?size.x:size.z)/3.35+.5));
+      facePoint.y*=size.y;
+      if(abs(normal.y)>.5) facePoint.y=0.;
       variation=fract(instanceMatrix[3].x*.0797+instanceMatrix[3].z*.31);
     `,
       )
     shader.fragmentShader =
-      'varying vec3 facePoint; varying float variation;\n' +
+      'uniform sampler2D bay,plaster;varying vec3 sight; varying vec3 facePoint; varying float variation;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `
       #include <color_fragment>
-      vec2 grid=vec2((facePoint.x+facePoint.z)/mix(2.28,3.9,variation),facePoint.y/3.43);
+      vec2 grid=vec2(facePoint.x,facePoint.y/3.43);
+      vec3 finish=texture2D(bay,grid).rgb;
+      float aging=texture2D(plaster,grid*vec2(.89,.42)).r;
       vec2 uv=fract(grid);
       float light=fract(sin(dot(floor(grid)+variation,vec2(2.93,37.78)))*187.32);
       float width=variation>.68?.029:.155;
@@ -109,20 +143,29 @@ export function facade() {
       float curtain=step(.66,light)*step(.25,flank);
       vec3 wall=diffuseColor.rgb*(.84+.16*smoothstep(.03,.39,uv.y));
       vec3 glass=mix(vec3(.031,.057,.081),vec3(.18,.31,.38),.32+.54*light);
+      // Intersect the view ray with a three metre deep room in bay space.
+      vec3 roomRay=normalize(sight+vec3(.0001));
+      vec3 origin=vec3(uv,.0);
+      vec3 hit=(step(vec3(0.),roomRay)-origin)/(roomRay+vec3(.00001));
+      vec3 room=origin+roomRay*min(hit.z,min(hit.x,hit.y));
+      float back=step(.999,room.z);
+      float furnishing=back*step(room.y,.47)*step(.22,room.x)*step(room.x,.82);
+      glass*=.56+.24*back+.31*room.y-.19*furnishing;
+      glass+=vec3(.21,.162,.093)*step(.997,room.y)*step(.79,light);
       glass*=.56+.44*smoothstep(.015,.45,.5-flank)*smoothstep(.05,.27,1.-uv.y);
       glass=mix(glass,vec3(.47,.42,.33),.53*max(curtain,shade));
       diffuseColor.rgb=mix(wall,mix(vec3(.065),glass,inner*(1.-frame)),pane);
-      diffuseColor.rgb*=.88+.12*smoothstep(0.,4.,facePoint.y);
+      diffuseColor.rgb*=finish.r*(.82+.16*smoothstep(0.,2.,facePoint.y))*(.83+.31*aging);
       totalEmissiveRadiance+=vec3(.51,.31,.16)*step(.961,light)*inner;
     `,
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor=mix(.79,.19,inner);',
+          '#include <roughnessmap_fragment>\nroughnessFactor=mix(.82,finish.g,inner);',
         )
         .replace(
           '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor=.49*inner;',
+          '#include <metalnessmap_fragment>\nmetalnessFactor=finish.b*inner;',
         )
   }
   return m
@@ -179,7 +222,7 @@ export function wind(material, clock) {
         '#include <begin_vertex>',
         `
     #include <begin_vertex>
-    transformed.x+=sin(instanceMatrix[3].z+position.y*.37+breeze*1.36)*.013*max(0.,position.y);
+    transformed.x+=sin(instanceMatrix[3].z+instanceMatrix[3].x*.3+position.y*.37+breeze*1.36)*.019*max(0.,position.y+.49);
     `,
       )
   }
@@ -190,27 +233,22 @@ export function wind(material, clock) {
 export function leaves(clock) {
   const rng = random(991)
   const map = paint(512, 512, (g) => {
-    for (let j = 0; j < 100; j++) {
-      const a = rng() * 6.28,
-        r = 192 * Math.sqrt(rng()),
-        x = 256 + r * Math.cos(a),
-        y = 253 + r * Math.sin(a)
-      g.strokeStyle = '#544e36'
-      g.lineWidth = 2
-      g.beginPath()
-      g.moveTo(256, 360)
-      g.lineTo(x, y)
-      g.stroke()
-      for (let i = 0; i < 103; i++) {
-        const t = rng() * 6.28,
-          d = 49 * Math.sqrt(rng())
-        const l = 18 + 38 * rng() + 19 * (1 - y / 512)
-        g.fillStyle = 'hsl(' + (68 + 31 * rng()) + ',32%,' + l + '%)'
-        g.beginPath()
-        g.ellipse(x + d * Math.cos(t), y + d * Math.sin(t), 4 + rng() * 9, 2 + rng() * 4, t + 0.4, 0, 6.29)
-        g.fill()
+    function branch(x,y,a,len,depth) {
+      const u=x+Math.sin(a)*len,v=y-Math.cos(a)*len
+      g.lineWidth=depth*.94+.6
+      g.strokeStyle='#62563f'
+      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+      if(depth) {
+        for(let k=-1;k<=1;k++)branch(u,v,a+k*(.3+rng()*.74)+rng()*.29-.145,len*(.56+rng()*.21),depth-1)
+      } else {
+        for(let i=0;i<26;i++){
+          const t=rng()*6.28,r=rng()*31
+          g.fillStyle='hsl('+(64+37*rng())+',30%,'+(21+31*rng()+20*(1-v/512))+'%)'
+          g.beginPath();g.ellipse(u+r*Math.sin(t),v+r*Math.cos(t),5+rng()*9,2+rng()*4,t,0,6.29);g.fill()
+        }
       }
     }
+    for(let k=-2;k<=2;k++)branch(256,426,k*.51,119+rng()*21,4)
   })
   return wind(new T.MeshLambertMaterial({ map, alphaTest: 0.41, side: T.DoubleSide }), clock)
 }

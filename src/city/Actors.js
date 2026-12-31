@@ -190,13 +190,14 @@ export function actors(scene, road, p, kit, uniforms) {
     const [l, w, h] = models[name]
     const col = police ? white : colors[(v.id ?? 2) % colors.length]
     const slope = (road.elevation(s + 1) - road.elevation(s - 1)) * 0.5
-    frame(x, s, 0.046, yaw, slope * Math.cos(yaw), -slope * Math.sin(yaw))
+    const curb = v.parked ? .174 : 0
+    frame(x, s, curb+0.046, yaw, slope * Math.cos(yaw), -slope * Math.sin(yaw))
     part(shadow, 0, 0, 0, w * 3.23, 2 * l + 1.8, 1, white, 0, -Math.PI / 2)
     const pivot = v.com || 0.6
     frame(
       x,
       s,
-      (v.lift || 0) + pivot - (v.compression || 0),
+      curb+(v.lift || 0) + pivot - (v.compression || 0),
       yaw,
       (v.pitch || 0) + slope * Math.cos(yaw),
       (v.roll || 0) - slope * Math.sin(yaw),
@@ -521,6 +522,11 @@ export function actors(scene, road, p, kit, uniforms) {
     for (const v of p.fleet.cars) {
       if (!v.active || Math.abs(v.s - c.s) > 360 || Math.abs(v.x - c.x) > 260) continue
       vehicle(v, v.x, v.s, v.yaw, v.police, p.fade)
+    }
+    for(const v of kit.parked){
+      if((v.x-c.x)**2+(v.s-c.s)**2>112**2)continue
+      v.parked=true
+      vehicle(v,v.x,v.s,v.yaw)
     }
     for (const n of nodes)
       if (n.lanes.length >= 3 && Math.abs(n.x - c.x) < 160 && Math.abs(n.s - c.s) < 160) {

@@ -22,7 +22,7 @@ void main(){
   vec3 hdr=texture2D(pano,uv).rgb;
   float glow=max(0., dot(d,sun));
   float horizon=exp(-h*5.4);
-  vec3 color=pow(hdr,vec3(1.23))*mix(vec3(0.046,0.11,0.243), vec3(1.08,0.229,0.047),horizon);
+  vec3 color=pow(hdr,vec3(1.23))*mix(vec3(0.084,0.14,0.224), vec3(0.91,0.34,0.141),horizon);
   color+=vec3(1.0,0.42,0.127)*(0.42+pow(glow,9.)*0.12)*horizon;
   color+=vec3(1.,0.44,0.1)*(2.5*pow(glow,240.)+6.*pow(glow,1450.));
   color+=vec3(8.,6.,3.)*(1.-smoothstep(.019,.0205,distance(d,sun)));
@@ -30,6 +30,8 @@ void main(){
   vec3 air=mix(vec3(.59,.69,.75),vec3(.105,.244,.45),smoothstep(.02,.75,h));
   vec3 natural=air*(.69+.78*pow(min(vec3(2.),clouds),vec3(.52)))+vec3(1.,.79,.45)*(.65*pow(glow,24.)+2.2*pow(glow,850.));
   natural+=vec3(6.,5.,3.)*(1.-smoothstep(.012,.014,distance(d,sun)));
+  float scatter=pow(glow,47.)*(.21+.12*clouds.r);
+  natural+=vec3(1.,.79,.53)*scatter;
   gl_FragColor=vec4(mix(color,natural,coast),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -232,12 +234,12 @@ export function makeCoast(scene, pano, lateSky) {
     sky.material.uniforms.coast.value = k
     sun.lerpVectors(dusk, gold, k).normalize()
     scene.fog.color.lerpColors(fogA, fogB, k)
-    scene.fog.density = 0.00115 + 0.00048 * k
+    scene.fog.density = 0.00115 + 0.00087 * k
     fill.color.lerpColors(bounceA, bounceB, k)
-    fill.intensity = (0.59 + 0.33 * k) * (1 - 0.56 * tunnel)
+    fill.intensity = (0.59 + 0.15 * k) * (1 - 0.56 * tunnel)
     key.color.lerpColors(keyA, keyB, k)
-    key.intensity = (3.35 - 0.94 * k) * (1 - 0.92 * tunnel)
-    scene.environmentIntensity = (0.53 + 0.25 * k) * (1 - 0.83 * tunnel)
+    key.intensity = (3.35 - 0.53 * k) * (1 - 0.92 * tunnel)
+    scene.environmentIntensity = (0.53 + 0.06 * k) * (1 - 0.83 * tunnel)
     key.position.copy(key.target.position).addScaledVector(sun, 84)
   }
   const streamCity = skyline(scene)

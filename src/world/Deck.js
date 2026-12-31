@@ -40,7 +40,7 @@ varying vec4 mirror;
 uniform sampler2D asphalt;
 uniform sampler2D reflected, relief, grain;
 uniform vec4 emergency[3];
-uniform vec3 spot, ignition;
+uniform vec3 spot, ignition, sunlight;
 uniform float coast;
 
 uniform float laneWidth;
@@ -70,24 +70,31 @@ void main(){
   float portal=smoothstep(${TUNNEL}.,${TUNNEL + 5}.,chart.y)*(1.-smoothstep(${PORTAL - 4}.,${PORTAL}.,chart.y));
   float dist=distance(cameraPosition,point);
   vec3 v=normalize(cameraPosition-point);
-  float g=texture2D(asphalt,d).r;
-  float variation=texture2D(asphalt,d*vec2(.15,.085)).r;
+  // The scan is sRGB. Keep the calibration of the original wear masks
+  // in encoded space and use linear reflectance for the diffuse lobe.
+  float albedo=texture2D(asphalt,d).r;
+  float g=1.055*pow(max(.0001,albedo),.41667)-.055;
+  float variation=1.055*pow(texture2D(asphalt,d*vec2(.15,.085)).r,.41667)-.055;
   float rut=abs(mod(x,laneWidth)-.5*laneWidth);
   float track=(1.-smoothstep(.001,.38,abs(rut-.82)));
-  float large=texture2D(asphalt,d*vec2(.064,.025)+.62).r;
+  float large=1.055*pow(texture2D(asphalt,d*vec2(.064,.025)+.62).r,.41667)-.055;
   float micro=texture2D(grain,d).r;
   vec2 normalTex=texture2D(relief,d*1.6).rg*2.-1.;
+  normalTex+=.48*(texture2D(relief,d.yx*4.7).gr*2.-1.);
   float moisture=texture2D(grain,chart*vec2(.042,.074)).r;
   vec2 q=chart*vec2(.32,.21);
   float mask=.72*patchNoise(q)+.28*patchNoise(q*3.7)+.56*(variation-.12)+.45*(large-.12)+.36*(g-.12)+(.831-moisture)*.41;
   mask+=.17*smoothstep(width-3.5,width,abs(x))-.065*track;
-  float wet=smoothstep(.32,.73,mask);
-  float pool=smoothstep(.65,.765,mask);
-  vec3 col=vec3(.035,.041,.054)*(0.55+32.*g*g)*(1.-.32*track);
+  float wet=smoothstep(.36,.73,mask)*(1.-portal*.94);
+  float pool=smoothstep(.685,.786,mask)*(1.-portal);
+  vec3 col=vec3(.038,.041,.045)*(.43+40.*albedo)*(1.-.23*track);
   float fissure=abs(fract((s+1.1*sin(x*.46)+2.8*(variation-.14)+g)*.038)-.53);
   float repair=step(.87,fract(s/51.))*step(.55,fract(x*.14+.7+g*.13));
   col*=1.-.13*repair-.42*(1.-smoothstep(.0004,.0025,fissure));
   col*=1.35-.29*wet+.17*(micro-.5)+.18*normalTex.x;
+  float seam=abs(fract((x+patchNoise(chart*.72)*.49+patchNoise(chart*4.3)*.08)*.217)-.56);
+  float splitMask=(1.-smoothstep(.0007,.003+fwidth(seam),seam))*smoothstep(.53,.7,mask);
+  col*=1.-.55*splitMask*(1.-smoothstep(12.,34.,dist));
   float lines=max(stroke(x,.075),stroke(abs(x)-laneWidth,.075));
   float dash=stroke(mod(s+3.,11.)-5.5,1.75);
   float edge=stroke(abs(x)-laneWidth*2.,.085);
@@ -116,6 +123,10 @@ void main(){
   }
   float shadow=getShadowMask();
   col*=mix(vec3(.43,.49,.57),vec3(1.13,1.08,1.01),shadow);
+  float roughness=mix(clamp(.55+.38*micro-.13*track,.38,.93),.105,pool);
+  vec3 n=normalize(vec3(normalTex.x*roughness,1.,normalTex.y*roughness));
+  float spec=pow(max(0., dot(n,normalize(sunlight+v))),mix(360.,11.,roughness));
+  col+=vec3(1.,.82,.54)*spec*(.025+.51*wet)*shadow*(1.-portal);
   col+=vec3(1.,.68,.25)*studs;
   vec2 coord=.5*mirror.xy/mirror.w+.5;
   float distortion=(g-.138)*.115+(variation-.138)*.07;
@@ -167,12 +178,14 @@ export class Deck {
   origin = new T.Vector3()
   constructor(scene, road, texture, maps) {
     this.road = road
+    texture.colorSpace = T.SRGBColorSpace
     texture.wrapS = texture.wrapT = T.RepeatWrapping
     texture.anisotropy = maps.aniso
     const uniforms = (this.uniforms = T.UniformsUtils.merge([
       T.UniformsLib.lights,
       {
         coast: { value: 0 },
+        sunlight: { value: new T.Vector3() },
         spot: { value: new T.Vector3() },
         ignition: { value: new T.Vector3() },
         emergency: { value: Array.from({ length: 3 }, () => new T.Vector4()) },

@@ -1,5 +1,5 @@
 import { reflection } from '../vehicle/Finishes.js'
-import { Group, Vector4 } from 'three'
+import { Group, Vector4, Vector3 } from 'three'
 import { loadKit } from '../city/Materials.js'
 import { scenery } from '../city/Scenery.js'
 import { actors } from '../city/Actors.js'
@@ -17,6 +17,7 @@ import { graphics } from '../config.js'
 
 export async function createWorld(renderer, road, d) {
   const { scene } = renderer
+  const shadowX=new Vector3(),shadowY=new Vector3()
   const cargo = cargoMaterial()
   const [pano, texture, ship, kit] = await Promise.all([
     new HDRLoader().loadAsync('/environment/pacific.hdr'),
@@ -26,7 +27,7 @@ export async function createWorld(renderer, road, d) {
   ])
   const { key, water, streamCity, lighting } = makeCoast(scene, pano, kit.sky)
   key.shadow.mapSize.setScalar(graphics.shadowMapSize)
-  const show = makeBridge(scene, road, texture)
+  const show = makeBridge(scene, road, kit.concrete)
   const vehicles = makeVehicles(scene, cargo, kit)
   const shore = landing(scene, road)
   const effects = new Effects(scene, water)
@@ -41,6 +42,7 @@ export async function createWorld(renderer, road, d) {
   const traffic = actors(city, road, d.pursuit, kit, deck.uniforms)
   return {
     city,
+    kit,
     preloadCity: streamCity.preload,
     deck,
     effects,
@@ -55,7 +57,18 @@ export async function createWorld(renderer, road, d) {
         incident?.kind === 'tunnel' && incident.fired
           ? 0.07 * Math.max(0, 1 - Math.abs(car.s - incident.s) / 38)
           : 0
+      // Quantize the light-space origin to one shadow texel.
       lighting(car.s, p.tunnel + dip)
+      const sun = deck.uniforms.sunlight.value.subVectors(key.position,key.target.position).normalize()
+      const tx = 52 / key.shadow.mapSize.x
+      const across = shadowX.crossVectors(sun, key.up).normalize()
+      const vertical = shadowY.crossVectors(across,sun)
+      for(const axis of [across,vertical]){
+        const d = key.target.position.dot(axis)
+        const snap=Math.round(d/tx)*tx-d
+        key.position.addScaledVector(axis,snap)
+        key.target.position.addScaledVector(axis,snap)
+      }
       district(car, renderer.low, d.clock, renderer.camera)
       traffic(car, renderer.camera)
       water.visible = car.s < 3900

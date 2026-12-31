@@ -89,7 +89,8 @@ export function makeBridge(scene, road, texture) {
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
-      local=vec3((instanceMatrix*vec4(position,1.)).z,position.y*instanceMatrix[1][1],position.y);
+      vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
+      local=vec3(world.z,abs(normal.y)>.5?world.x:world.y,position.y);
     `,
       )
     shader.fragmentShader =
@@ -100,7 +101,10 @@ export function makeBridge(scene, road, texture) {
       #include <color_fragment>
       float fine=texture2D(grit,local.xy/3.5).r;
       float dirt=texture2D(grit,local.xy/vec2(1.65,11.)).r;
-      diffuseColor.rgb*=clamp(.13+2.4*fine+1.87*dirt,.3,1.2);
+      diffuseColor.rgb*=clamp(.29+.56*fine+.39*dirt,.38,1.14);
+      float panel=abs(fract(local.x*.25)-.5);
+      float stain=texture2D(grit,local.xy*vec2(1.23,.076)).r;
+      diffuseColor.rgb*=1.-.22*(1.-smoothstep(.002,.008,panel))-.14*stain;
       diffuseColor.rgb*=.59+.35*smoothstep(-.5,.15,local.z);
     `,
       )
@@ -108,7 +112,7 @@ export function makeBridge(scene, road, texture) {
   const lamp = new T.MeshBasicMaterial({ color: new T.Color(5, 2.6, 1.0) })
   const cube = new T.BoxGeometry()
   const cylinder = new T.CylinderGeometry(1, 1, 1, 6)
-  const towers = new Instances(cube, metal, 2150)
+  const towers = new Instances(cube, stone, 2150)
   const cables = new Instances(cylinder, metal, 1220)
   const rails = new Instances(cube, stone, 760)
   const fine = new Instances(cube, metal, 145, false)
