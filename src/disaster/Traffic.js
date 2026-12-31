@@ -20,7 +20,7 @@ export class Traffic {
     const random = randomSeed(seed)
     this.advice = null
     this.list = []
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 13; i++) {
       const lane = i % 2 === 0 ? 3 : 0
       const speed = 16 + random() * 8
       const s = 127 + i * 149 + random() * 57 + (retry ? speed * 14 : 0)
@@ -87,7 +87,6 @@ export class Traffic {
       { s: 1890 + offset, side: side, kind: 'wire', length: 3, width: 3.5, x: side * 6 },
       { s: 2150, side, kind: 'steel', length: 6, width: 3.4, x: side * 6.1 },
       { s: 2485 + ((seed >> 1) % 2) * 35, side: -side, kind: 'pole', length: 5, width: 4, x: -side * 6.34 },
-      { s: 3005, side, kind: 'steel', length: 9, width: 3.5, x: side * 6 },
     ]
     for (const o of this.blockages)
       Object.assign(o, { y: road.elevation(o.s), age: -1, hit: false, sideSign: o.side })
@@ -95,19 +94,16 @@ export class Traffic {
   tick(d, c, road, dt) {
     this.advice = null
     let nearest = Infinity
-    this.jumpDistance = d.active ? D.jumpStart - c.s : Infinity
+
     const warn = (s, x, kind, side) => {
       const distance = s - c.s
       const blocked = kind === 'gap' || kind === 'container'
       // A small obstacle on the shoulder must never mask a missing lane.
-      const rank = distance + (kind === 'jump' ? (c.speed < 26 ? -150 : 170) : blocked ? 0 : 345)
-      const range = sightDistance(c.speed, Math.max(4, Math.abs(c.x) + 2))
-      if (
-        rank < nearest &&
-        distance >= -6 &&
-        distance < range &&
-        (blocked || kind === 'jump' || Math.abs(c.x - x) < 4.6)
-      ) {
+      const rank = distance + (blocked ? 0 : 345)
+      const range = blocked
+        ? sightDistance(c.speed, Math.max(4, Math.abs(c.x) + 2))
+        : Math.max(95, Math.abs(c.speed) * 2.75)
+      if (rank < nearest && distance >= 0 && distance < range && (blocked || Math.abs(c.x - x) < 4.6)) {
         this.advice = { distance, kind, side, x }
         nearest = rank
       }
@@ -115,7 +111,7 @@ export class Traffic {
     if (d.active) {
       for (const gap of d.structure.partial)
         if (c.s < gap.s + gap.length) warn(Math.max(gap.s, c.s), 0, 'gap', gap.side)
-      if (c.s < D.jumpStart) warn(D.jumpStart, 0, 'jump', 0)
+
       for (const o of this.blockages) {
         const heavy = o.kind === 'container' || o.kind === 'trailer'
         const lead = Math.max(heavy ? 235 : 96, c.speed * (heavy ? 3.7 : 1.58) + 16)
@@ -186,6 +182,8 @@ export class Traffic {
         if (c.s > a.s && c.s - a.s < 52 && Math.abs(c.x - a.x) < 2.4)
           target = Math.min(target, Math.max(0, c.speed + (c.s - a.s - 13) * 0.52))
         if (a.state === 'alerted' && a.style === 3) target = 6
+        // Keep the run-up clear even for a driver who waits before impact.
+        if (a.s > 2350) target = Math.min(target, Math.max(0, (2500 - a.s) * 0.42))
         a.brake = MathUtils.damp(a.brake, target < a.speed - 1 || a.disabled ? 1 : 0, 8, dt)
         a.speed += clamp(target - a.speed, -8.8 * dt, 3.2 * dt)
         a.s += a.speed * dt
@@ -211,6 +209,18 @@ export class Traffic {
     }
   }
   contact(c, a, d, dt) {
+    if (d.reason || d.won || d.flight) return
+    if (
+      a.truck !== undefined &&
+      !a.heard &&
+      a.s - c.s < 8 &&
+      a.s >= c.s &&
+      c.vs - a.speed > 15 &&
+      Math.abs(a.x - c.x) < 10
+    ) {
+      a.heard = true
+      d.emit('pass', a.x, a.y, a.s, Math.min(1, (c.vs - a.speed) / 60))
+    }
     const dz = a.s - c.s,
       dx = a.x - c.x
     const end = a.length * 0.5 + 2.27,

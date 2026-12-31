@@ -99,12 +99,35 @@ export class Effects {
     this.arc = new Pool(scene, new T.BoxGeometry(), new T.MeshBasicMaterial({ toneMapped: false }), 90)
     this.seed = randomSeed(32)
     this.crowns = []
-    const mat = new T.MeshBasicMaterial({
-      color: 0xcbe7e9,
+    const mat = new T.ShaderMaterial({
       transparent: true,
-      opacity: 0.67,
-      side: T.DoubleSide,
       depthWrite: false,
+      side: T.DoubleSide,
+      vertexShader: `
+        varying vec3 locus;varying float rim;
+        void main(){
+          rim=float(gl_VertexID%2);
+          locus=position;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `
+        varying vec3 locus;varying float rim;
+        float hash(vec2 v){
+           vec3 a=fract(vec3(v.xyx)*.1031);
+           a+=dot(a,a.yzx+33.33);
+           return fract((a.x+a.y)*a.z);
+        }
+        float foam(vec2 v){
+           vec2 i=floor(v),f=fract(v);
+           f=f*f*(3.-2.*f);
+           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+        }
+        void main(){
+          vec2 p=vec2(atan(locus.z,locus.x)*21.,locus.y);
+          float froth=.56*foam(p)+.3*foam(p*3.)+.14*foam(p*15.);
+          float opacity=smoothstep(.27,.86,froth)*.57*(1.-smoothstep(.04,.97,rim));
+          gl_FragColor=vec4(mix(vec3(.44,.68,.76),vec3(1.),froth),opacity);
+        }`,
     })
     for (let i = 0; i < this.waves.length; i++) {
       const geometry = new T.BufferGeometry()
@@ -149,17 +172,17 @@ export class Effects {
       const dx = Math.cos(a),
         dz = Math.sin(a),
         h = rand()
-      const mist = i % 5 === 0
+      const mist = i % 7 === 0
       this.plumes.add(
         t + rand() * 0.25,
         x + dx * r * 0.55,
         0.65,
         z + dz * r * 0.55,
-        dx * r * 0.85,
+        dx * r * 0.85 - (k > 2 ? 4 : 0),
         (mist ? 6 + rand() * 9 : 9 + h * 20) * Math.sqrt(k),
-        dz * r,
+        dz * r * (k > 2 ? 1.55 : 1),
         mist ? 3.8 : 2.8 + h * 1.2,
-        (mist ? 11 : 0.43 + rand() ** 2 * 2.6) * k,
+        (mist ? 8 : 0.33 + rand() ** 2 * 2.26) * k,
         mist ? -1 : 9.81,
         0.85,
         0.944,
@@ -169,7 +192,52 @@ export class Effects {
   }
   burst(type, x, y, s, power) {
     const { clock: t, game } = this.d
+    if (type === 'landing') {
+      for (let i = 0; i < 86; i++) {
+        const side = i % 2 ? 1 : -1
+        this.plumes.add(
+          t + this.seed() * 0.04,
+          x + side * 0.82,
+          y - 0.04,
+          -s - 1.24,
+          side * (1 + this.seed() * 4),
+          this.seed() * 3.4,
+          -game.car.vs * (0.35 + 0.45 * this.seed()),
+          0.3 + this.seed() * 0.33,
+          0.18 + 0.35 * this.seed(),
+          9.81,
+          0.86,
+          0.86,
+          0.87,
+        )
+      }
+      return
+    }
+    if (type === 'graze') {
+      // Cross the shoulder just ahead of the car. These chips are visual
+      // only and are deflected outside its swept footprint below.
+      for (let i = 0; i < 7; i++) {
+        const b = this.bits[this.head++ % this.bits.length]
+        Object.assign(b, {
+          start: t + i * 0.019,
+          x,
+          y: y + i * 0.13,
+          z: -s,
+          vx: -Math.sign(x) * (6 + i * 0.29),
+          vy: 2 + i * 0.37,
+          vz: 3 + i,
+          size: 0.08 + 0.024 * i,
+          road: true,
+          rod: false,
+          wet: false,
+          spin: 8,
+          graze: true,
+        })
+      }
+      return
+    }
     if (type === 'water' || type === 'impact') {
+      if (type === 'water' && this.d.sinking) power *= 0.74
       if (Math.abs(game.car.s - s) < 590) this.splash(x, -s, type === 'impact' ? 2.23 : power)
       if (type === 'water') return
     }
@@ -181,7 +249,7 @@ export class Effects {
     const r = this.seed,
       big = type === 'impact' || type === 'fracture',
       spark = type === 'snap' || type === 'strike'
-    const count = big ? 34 : spark ? 6 : 9
+    const count = Math.ceil((big ? 34 : spark ? 6 : 9) * (this.economy ? 0.58 : 1))
     for (let i = 0; i < count; i++) {
       const a = this.bits[this.head++ % this.bits.length]
       Object.assign(a, {
@@ -193,13 +261,15 @@ export class Effects {
         vy: r() * 13,
         vz: (r() - 0.5) * 20,
         size: (0.16 + r() * 0.9) * (big ? 1.44 : type === 'tear' ? 0.61 : 0.38),
+        graze: false,
         road: type === 'tear',
         rod: spark || i % 5 === 0,
         wet: false,
         spin: r() * 4,
       })
     }
-    for (let i = 0; i < (big ? 130 : spark ? 43 : 24); i++) {
+    const dustScale = s > D.jumpStart - 50 && !spark ? 0.39 : 1
+    for (let i = 0; i < (big ? 98 : spark ? 43 : 22) * dustScale; i++) {
       if (spark)
         this.plumes.add(
           t + r() * 0.19,
@@ -225,8 +295,8 @@ export class Effects {
           (r() - 0.5) * 12,
           2 + r() * 8,
           (r() - 0.5) * 12,
-          1.8 + r() * 1.6,
-          (big ? 10 : type === 'tear' ? 5.2 : 3) * (0.37 + r()),
+          (1.8 + r() * 1.6) * Math.sqrt(dustScale),
+          (big ? 8.5 : type === 'tear' ? 4.9 : 3) * (0.37 + r()) * dustScale,
           -1,
           0.74,
           0.69,
@@ -238,7 +308,7 @@ export class Effects {
     const { d, plumes } = this,
       { clock: t, time } = d
     const rand = this.seed
-    this.economy = renderer.economy
+    this.economy = renderer.low
     this.time.value = t
     this.boat.set(d.shipX, -pier, d.shipSpeed, time)
     const c = d.game.car
@@ -294,12 +364,22 @@ export class Effects {
     for (const b of this.bits) {
       const u = t - b.start
       if (u < 0 || u > 5.7) continue
-      const x = b.x + u * b.vx,
+      const distance = (1 - Math.exp(-0.19 * u)) / 0.19
+      let x = b.x + distance * b.vx,
         y = b.y + u * (b.vy - 4.905 * u),
-        z = b.z + u * b.vz
+        z = b.z + distance * b.vz
+      if (b.graze) {
+        const clearance = 1.5 + b.size
+        const side = Math.sign(b.x)
+        if (Math.abs(z + c.s) < 5 && side * (x - c.x) < clearance && Math.abs(y - c.y) < 2.4) {
+          x = c.x + side * clearance
+          b.vx = side * 3
+          b.x = x - distance * b.vx
+        }
+      }
       if (y < 0) {
         if (!b.wet && b.size > 1.1 && Math.abs(c.s + z) < 190) {
-          this.splash(x, z, 0.09)
+          this.splash(x, z, 0.16 + b.size * 0.05)
           b.wet = true
         }
         continue

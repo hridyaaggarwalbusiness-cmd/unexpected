@@ -63,7 +63,7 @@ export function wheels(root, mat) {
     [0.312, 0.161],
     [0.315, 0.161],
   ])
-  ring(mat.chrome, [
+  ring(mat.fin, [
     [0.032, 0.081],
     [0.21, 0.081],
     [0.21, 0.06],
@@ -87,7 +87,7 @@ export function wheels(root, mat) {
     const angle = a + dir * 0.19
     const spoke = (u, v) => {
       const radius = 0.039 + u * 0.21,
-        t = angle - dir * 0.21 * u + (0.075 * (v - 0.5)) / (0.3 + u)
+        t = angle - dir * 0.21 * u + (0.146 * (v - 0.5)) / (0.3 + u)
       return [
         0.147 + 0.014 * Math.sin(u * 3.14) - 0.022 * Math.abs(v - 0.5),
         Math.cos(t) * radius,
@@ -95,7 +95,7 @@ export function wheels(root, mat) {
       ]
     }
     parts.patch(rim, 5, 4, spoke)
-    parts.patch(mat.chrome, 5, 1, (u, v) => spoke(u, v * 0.16))
+    parts.patch(mat.chrome, 5, 1, (u, v) => spoke(u, v * 0.21))
     if (i % 2)
       parts.add(
         mat.chrome,
@@ -119,7 +119,7 @@ export function wheels(root, mat) {
     const spin = prototype.clone()
     spin.rotation.y = side < 0 ? Math.PI : 0
     pivot.add(spin)
-    const brake = new T.Mesh(new T.BoxGeometry(0.045, 0.16, 0.06), caliper)
+    const brake = new T.Mesh(new T.BoxGeometry(0.045, 0.182, 0.073), caliper)
     brake.position.set(side * 0.108, 0.02, 0.165)
     pivot.add(brake)
     rig.push({ pivot, spin, front, side })

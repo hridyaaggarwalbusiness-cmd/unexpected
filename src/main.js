@@ -28,6 +28,7 @@ async function init() {
     audio.effect(...args)
   }
   d.onReset = () => {
+    renderer.blur.reset()
     world.effects.reset(d)
     audio.reset()
     rig.mode = 0
@@ -64,6 +65,7 @@ async function init() {
   }
   window.addEventListener('pointerdown', () => audio.start(), { once: true })
   game.addEventListener('phase', () => {
+    renderer.blur.reset()
     lastPhysics = 0
     audio.driving = game.phase === 'driving'
     audio.volume()
@@ -87,10 +89,19 @@ async function init() {
       }
       if (code === 'KeyR') {
         input.held.clear()
-        game.restart()
+        game.restart(!!d.reason)
         rig.reset()
       }
-      if (code === 'KeyC' && game.phase === 'driving') rig.switch()
+      if (
+        code === 'KeyC' &&
+        !d.flight &&
+        !d.reason &&
+        !(d.won && d.coast < 2.5) &&
+        game.phase === 'driving'
+      ) {
+        renderer.blur.reset()
+        rig.switch()
+      }
       if (game.phase === 'intro' && ['Enter', 'KeyW', 'ArrowUp'].includes(code)) start()
       else if (code === 'Escape') game.pause()
       else if (code === 'Enter' && game.phase !== 'driving') ui.close()
@@ -116,7 +127,9 @@ async function init() {
       else rig.update(car, Math.min(0.1, dt))
       if (game.phase !== 'intro') rig.disaster(car, d, ui.reduced)
       renderer.measure(dt, game.phase === 'driving')
-      spray(game.car, Math.min(0.066, dt), renderer.size.y)
+      renderer.blur.mode = ui.blur
+      renderer.low = ui.detail === 'Low' || (ui.detail === 'Auto' && renderer.economy)
+      spray(game.car, d.clock, renderer.size.y)
       renderer.draw(world, car)
       ui.tick(renderer)
       dirty = false
@@ -132,6 +145,7 @@ async function init() {
       rig,
       input,
       audio,
+      ui,
       renderOnce: () => {
         dirty = true
       },

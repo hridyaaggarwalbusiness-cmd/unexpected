@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at idle. Sound unlocks on the first interaction. Drive to the waterfront at the far end. Use the pause menu or Controls to reduce camera shake. This preference and your personal best are stored locally when available.
+Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at idle. Sound unlocks on the first interaction. Drive to the waterfront at the far end. Use Controls or the pause menu to select reduced camera shake, motion blur and effects quality. These preferences are saved locally when available.
 
 | Key | Action |
 | --- | --- |
@@ -20,8 +20,8 @@ Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at id
 | A / D or ← / → | Steer |
 | Space | Handbrake |
 | C | Cycle chase, low sports and bonnet views |
-| R | Restart the full drive with the next layout |
-| Enter on a result | Retry the current layout at speed, 186 m before the incident |
+| R | Restart the full drive, or skip a fall and retry the emergency |
+| Enter after failure | Retry the current layout at speed, 186 m before the incident |
 | Escape | Pause or resume |
 | M | Mute or unmute |
 | F3 | Show frame timing, geometry, telemetry and internal resolution |
@@ -44,6 +44,7 @@ The optional browser suite uses Python Playwright and Chromium. With the develop
 python -m pip install playwright
 python -m playwright install chromium
 python tests/browser.py --screens ../captures
+python tests/benchmark.py --frames 6
 ```
 
 Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actual key events and advances the fixed simulation between stills. Exterior shots and the bridge overview use a separate inspection camera. For real frame timing, use F3 in an ordinary tab or run `python tests/performance.py --url http://127.0.0.1:4173` against a production preview. The performance script uses regular browser timing and no game debug API.
@@ -60,32 +61,47 @@ Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actua
 
 The Node suite checks repeatability at 30, 60, 90 and 144 display updates per simulated second. It also checks lateral grip, reverse engagement, impact containment, all four wheel contacts, a 20 m gap and landing, restart and the one-shot progress marker. These are fixed-step simulation measurements. They do not measure GPU throughput.
 
-## Production timing
+## Performance checks
 
-Chromium with CPU-based SwiftShader, a 1,280 × 720 viewport and an 832 × 468 adaptive drawing buffer. Each run used the same timing script and ten warm-up frames, with W held and the F3 counter visible. The capture harness was disabled. The mirror switches off automatically at this frame rate.
+For controlled comparisons run `python tests/benchmark.py --swiftshader --frames 6` against the development server. It steps through the same route, warms up each option, and forces WebGL completion via a one-pixel readback. This isolates draw time from presentation cadence. Low uses a smaller buffer without multisampling and High uses a full-size multisampled target. The comparison includes the difference in sampling cost. Development controls and the test driver are absent from production builds.
 
-| Build and portion of crossing | Frames | FPS | Mean ms per frame | Draw calls |
+Chromium used CPU-only SwiftShader at 1,280 × 720, with an adaptive drawing buffer of 832 × 468. The production run held W from ignition. The emergency sample includes impact and ends at a lane obstruction at 52.67% progress. The hardware-accelerated laptop target remains unverified.
+
+| Production segment | Frames | Average FPS | Mean frame time | Worst frame | Draw calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Approach | 56 | 3.30 | 302.67 ms | 850.00 ms | 81–85 |
+| Ship impact | 13 | 2.90 | 344.86 ms | 933.30 ms | 82–89 |
+| Emergency including impact | 95 | 2.43 | 412.09 ms | 1,050.00 ms | 78–89 |
+
+The following controlled test used the same software renderer with an 832 × 468 viewport and Low effects. Each entry is the mean of six synchronized draws after three warm-up frames. These timings include readback and exclude browser presentation. The live mirror occasionally adds a pass.
+
+| Sample point | Blur off | Low blur | High blur | Draw calls across modes |
 | --- | ---: | ---: | ---: | ---: |
-| Original ca5ccb6, approach | 34 | 2.19 | 456.84 | 64 |
-| Updated, approach | 33 | 1.89 | 529.27 | 76–80 |
-| Updated, impact from 28% to 37% | 10 | 1.82 | 549.98 | 79–89 |
-| Original ca5ccb6, roughly 28% to 67% | 33 | 2.16 | 463.12 | 64 |
-| Updated, roughly 28% to 67% including impact | 34 | 2.02 | 494.59 | 75–89 |
+| Normal driving, 340 m | 601.3 ms | 297.6 ms | 643.5 ms | 136–137 |
+| Collision, 910 m | 542.6 ms | 274.9 ms | 543.6 ms | 87–89 |
+| Escape, 1,520 m | 504.2 ms | 250.8 ms | 531.6 ms | 81–105 |
+| Airborne, 3,095 m | 713.4 ms | 435.2 ms | 742.3 ms | 77–80 |
 
-These are software rasterizer results. The 30–60 FPS laptop targets require a separate hardware-accelerated test. F3 counts all passes, including shadows and the deck reflection.
+High blur added 1.0–42.2 ms per draw in these short samples. Low used fewer samples and pixels than the default multisampled canvas. Auto keeps a single-sample target under load. Six browser retries repeated the same resource counts of 77 geometries, 16 textures, 63 shader programs and 40 scene children. This checks allocation growth for those resources only.
+
+The five speed tests cleared the gap at 210, 250 and 310 km/h. The 150 and 180 km/h runs struck the far edge and fell. The eight traffic layouts passed from both starting points with digital steering. The camera tests check framing with landscape and portrait aspect ratios in each camera mode.
 
 ## Incident and recovery
 
 The 896 m marker starts the strike. Two earlier horn cues use estimated arrival time and bridge progress. Reversing holds the ship on approach. The ship has residual travel and bow deformation after contact. The deck stays driveable through the first shock. After the alert, follow **Keep left** or **Keep right** to avoid a blocked lane or a missing half-span. The amber bar measures the gap to the advancing main collapse front. Additional localized failures can occur ahead of it. A low frame rate automatically removes the live mirror.
 
-The clock allows 60 seconds after the alert. Cross onto the waterfront with wheel contact to stop it. The best score is the largest time remaining. The two finish actions work without a page reload. Retry uses the same layout with fresh traffic staged for the rolling start. Restart cycles to the next layout and starts on the near side.
+The clock allows 60 seconds after the alert. The last 480 m before the broken span are clear. Hold the accelerator, aim along a lane and follow the speed prompt. Landing on the far deck ends the countdown and starts a short countersteered slide. Steering, braking or applying the handbrake cancels the assist. The road continues into Port Azure with full driving controls. There is no finish menu.
+
+Missing the landing, losing the roadway or running out of time leads to a fall, water impact and a brief sink. Press R to skip the fall. Retry Emergency restores the same layout with a rolling start at 710 m. Restart Drive cycles to the next layout from the near side.
 
 ## Engineering notes
 
 - `src/config.js` stores the handling, geometry, lighting, timing and disaster constants. Distances are in metres, velocity in m/s and time in seconds. Forward is negative Z, right is positive X and up is positive Y.
 - `Game` owns phases and interpolation at 120 Hz with bounded catch-up. `Director` advances on the same ticks. It tracks independent horn, impact, shock, time, collapse, progress, failure and victory events. The original steering and powertrain are unchanged. A droop limit keeps the axle together when two wheels cross a torn seam. `Aurex.js` can be replaced independently of the wheel probes.
-- `Structure` controls the two independently failing halves of each 20 m span and the separate expansion joint. `Road.getRoadHeight` and `Slabs` use the same displacement function. Hangers are released from registered locations. Detached sections fall at 9.81 m/s² until submerged. Local buckling, recoil and rotation are directed animations. Debris uses ballistic trajectories, pooled meshes and GPU particles. Traffic and larger obstacles have simplified collision bounds. Small fragments are visual.
-- The jump at 2,820 m has a 14 m approach that rises 0.67 m, a 2.74° grade and a 6 m gap. A point travelling horizontally at speed v clears the far lip when `rise + gap × tan(angle) ≥ 9.81 × gap² / (2v²)`. This gives 48.9 km/h before allowing for tyre travel, curvature, pitch and braking. The HUD recommends 80 km/h. Tests drive the four wheel probes over the actual jump.
+- `Structure` controls the two independently failing halves of each 20 m span including the final full-width rupture. `Road.getRoadHeight` and `Slabs` use the same displacement function. Hangers are released from registered locations. Detached sections fall at 9.81 m/s² until submerged. Local buckling, recoil and rotation are directed animations. Debris uses ballistic trajectories, pooled meshes and GPU particles. Traffic and larger obstacles have simplified collision bounds. Small fragments are visual.
+- `Crossing` handles the final approach, flight, tyre contact, recovery and failure. At 3,080 m, two 20 m sections fall away. The last 32 m of the approach bend up through a 12 m easing curve into a 4° slope. The far edge is 0.16 m above the lip. The point-mass formula `v² = gL² / (2cos²(θ)(L tan(θ) − Δh))` gives 196.9 km/h. Four wheel probes, body pitch and tyre travel determine the actual outcome. The HUD recommends 210 km/h to leave a margin. The tests hold speed only on approach, then let the simulated vehicle fly freely.
+- The fixed-step clock consumes wall time according to the current playback rate. Flight eases to 0.38× and recovers before touchdown. Road movement, particles, timers and wheel spin share simulation time. The camera orbit uses elapsed wall time. Beyond 5,720 m only the rendered pose wraps into a repeated 1,320 m waterfront district. The simulated odometer continues increasing.
+- `MotionBlur` reconstructs positions from the depth buffer and reprojects them through the previous view. The player has a sharp oriented mask. Four nearby traffic vehicles receive approximate velocity compensation. The pass uses five to nine weighted taps and skips unsupported hardware. The HUD and mirror are drawn separately. The framebuffer and mirror share integer pixel dimensions so adding guidance cannot change the viewport.
 - `DisasterAudio` synthesises positioned horns, diesel, cable tension, steel, concrete and water in Web Audio. The engine bus ducks during impact. No music is loaded.
 - Rebuild the original freighter and pre-fractured pier with `blender -b -t 3 -P blender/make_ship.py` from the repository root. The generated GLB is included. The hull finish, instanced freight, displacement, wake and damage are applied at runtime.
 - `tests/disaster.test.js` covers both starts in every layout, low speed, stopping and reversing, the ramp, shock, failure reasons, timing at multiple refresh rates and repeated reset. The browser suite also checks the renderer's geometry, texture, program and scene counts across retries.

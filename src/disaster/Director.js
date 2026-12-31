@@ -1,5 +1,6 @@
 import { bridge as B, disaster as D } from '../config.js'
 import { MathUtils } from 'three'
+import { Crossing } from '../gameplay/Crossing.js'
 import { Traffic } from './Traffic.js'
 import { Structure } from './Structure.js'
 
@@ -9,6 +10,7 @@ export class Director {
     this.game = game
     this.structure = new Structure(game.road)
     this.traffic = new Traffic()
+    this.crossing = new Crossing(this)
     this.seed = seed % 8
     this.reset(false)
   }
@@ -21,6 +23,7 @@ export class Director {
       lastBeam: Infinity,
       active: false,
       clock: 0,
+      joint: undefined,
       horns: 0,
       firstHorn: 0,
       remainingTime: D.emergencyDuration,
@@ -37,6 +40,7 @@ export class Director {
       impactSpeed: 0,
       eta: Infinity,
     })
+    this.crossing.reset()
     this.structure.reset(this.seed)
     this.traffic.reset(this.seed, this.game.road, retry)
     this.onReset?.()
@@ -81,6 +85,10 @@ export class Director {
   tick(dt) {
     const { car: c, road } = this.game
     this.clock += dt
+    const joint = Math.floor((c.s + 1.39) / B.segmentLength)
+    if (this.joint !== undefined && this.joint !== joint && c.contacts >= 2 && Math.abs(c.speed) > 6)
+      this.emit('joint', c.x, c.y, joint * B.segmentLength, Math.min(1, Math.abs(c.speed) / 73))
+    this.joint = joint
     this.maxSpeed = Math.max(this.maxSpeed, Math.abs(c.speed) * 3.6)
     this.furthest = Math.max(this.furthest, c.s)
     if (!this.active) this.approach(c, dt)
@@ -89,6 +97,11 @@ export class Director {
       this.shipSpeed = this.impactSpeed * Math.exp(-t / 1.34)
       this.shipX = D.bowContact - (this.impactSpeed - this.shipSpeed) * 1.34
       if (t >= 1 && t - dt < 1) this.emit('alarm', c.x, c.y, c.s, 1)
+      if (t >= 0.16 && t - dt < 0.16) this.emit('strike', D.bowContact, 12, D.supports[1] - 5, 0.86)
+      if (t >= 0.89 && t - dt < 0.89) this.emit('strike', D.bowContact - 2, 14, D.supports[1] - 7, 0.65)
+      // The upper pier blocks hit later than the first bow wave.
+      if (t >= 2.25 && t - dt < 2.25) this.emit('water', 14, 0, D.supports[1] + 15, 0.56)
+      if (t >= 2.73 && t - dt < 2.73) this.emit('water', 11, 0, D.supports[1] - 16, 0.7)
       if (t >= 0.27 && t - dt < 0.27) this.emit('water', D.bowContact, 0, D.supports[1] - 10, 1.36)
       if (t >= 1.55 && t - dt < 1.55) this.emit('fracture', 13, 66, D.supports[1], 1)
       if (t >= D.collapseInitialDelay) {
@@ -110,31 +123,16 @@ export class Director {
       if (t >= 8.69 && t - dt < 8.69) this.emit('water', 13, 0, D.supports[1], 1.28)
       if (t >= this.lastBeam + 5.14 && t - dt < this.lastBeam + 5.14) this.emit('water', 22, 0, last, 1.1)
       this.structure.tick(this, c, dt)
-      if (!this.won) this.remainingTime = Math.max(0, D.emergencyDuration - Math.max(0, t - 1))
+      if (!this.won && !this.reason)
+        this.remainingTime = Math.max(0, D.emergencyDuration - Math.max(0, t - 1))
     }
     this.traffic.tick(this, c, road, dt)
-    if (this.won) {
-      this.coast += dt
-      if (this.coast > 2.4) this.game.change('complete')
-    } else if (c.y <= 1 || this.sinking) {
-      if (!this.sinking) this.emit('water', c.x, 0, c.s, 0.69)
-      this.sinking += dt
-      // Briefly follow the spray instead of freezing at the waterline.
-      c.vs *= Math.exp(-dt * 12)
-      c.vx *= Math.exp(-dt * 12)
-      c.speed *= Math.exp(-dt * 12)
-      if (this.sinking >= 0.39) this.fail('Vehicle lost in the ocean')
-    } else if (this.active) {
-      if (this.distanceToCollapse < 1) this.fail('Collapse overtook you')
-      else if (this.remainingTime <= 0) this.fail('Escape time expired')
-      else if (c.s >= B.length && c.contacts > 0) {
-        this.won = true
-        this.game.dispatchEvent(new Event('escape'))
-      }
+    if (!this.active || this.won || this.reason) return
+    if (this.distanceToCollapse < 1) this.crossing.fail('Collapse overtook you')
+    else if (this.remainingTime <= 0) this.crossing.fail('Escape time expired')
+    else if (!this.flight) {
+      this.final = this.furthest >= D.jumpStart - D.runUp
+      this.state = this.final ? 'FINAL_APPROACH' : this.time < 1 ? 'SHIP_IMPACT' : 'BRIDGE_ESCAPE'
     }
-  }
-  fail(reason) {
-    this.reason = reason
-    this.game.change('failed')
   }
 }

@@ -51,7 +51,9 @@ export class Engine {
     limiter.connect(ctx.destination)
     const master = (this.master = ctx.createGain())
     master.gain.value = 0
-    master.connect(limiter)
+    this.submerge = ctx.createBiquadFilter()
+    this.submerge.frequency.value = 19500
+    master.connect(this.submerge).connect(limiter)
     this.volume()
     const mix = ctx.createGain()
     mix.connect(master)
@@ -106,9 +108,17 @@ export class Engine {
     this.skid = noise('bandpass', 1340, 6.2)
     this.crash = noise('lowpass', 1650, 1.6)
     this.thud = noise('lowpass', 178, 2)
+    this.joint = noise('bandpass', 132, 1.36)
+    this.hiss = noise('bandpass', 2890, 1.28)
+    this.aero = noise('bandpass', 1470, 0.77)
+    this.deck = noise('bandpass', 88, 3.4)
   }
   effect(type, x, y, s, power) {
     if (!this.fx || this.muted || !this.driving) return
+    if (type === 'joint') {
+      this.pulse(this.joint.gain, power * 0.84, 0.124)
+      return
+    }
     if (type === 'impact') {
       const t = this.ctx.currentTime
       this.mix.cancelScheduledValues(t)
@@ -123,7 +133,19 @@ export class Engine {
     this.fx.reset()
     this.mix.cancelScheduledValues(0)
     this.mix.value = 1
-    for (const layer of [this.thud, this.crash]) {
+    this.submerge.frequency.cancelScheduledValues(0)
+    this.submerge.frequency.value = 19500
+    for (const layer of [
+      this.thud,
+      this.crash,
+      this.joint,
+      this.deck,
+      this.hiss,
+      this.aero,
+      this.skid,
+      this.road,
+      this.wind,
+    ]) {
       layer.gain.cancelScheduledValues(0)
       layer.gain.value = 0
     }
@@ -152,10 +174,27 @@ export class Engine {
     const t = this.ctx.currentTime,
       rpm = c.rpm / car.redline,
       v = Math.min(1, Math.abs(c.speed) / 86)
+    const d = this.director,
+      sub = Math.min(1, d.sinking * 2),
+      air = 1 - c.contacts / 4
+    this.submerge.frequency.setTargetAtTime(
+      19500 * Math.exp(-4.9 * sub) * (d.flight ? 0.37 + d.scale * 0.63 : 1),
+      t,
+      0.075,
+    )
     this.fx.update(c)
+    const speedMix = d.scale ?? 1
+    const tyre = v * (1 - air) * (1 - sub)
+    this.deck.gain.setTargetAtTime(c.s < 3200 ? tyre * 0.54 : 0, t, 0.15)
+    this.hiss.gain.setTargetAtTime((0.121 + 0.23 * Math.abs(c.slip)) * tyre, t, 0.047)
+    this.aero.gain.setTargetAtTime((0.26 * v ** 3 + 0.22 * air * v) * (1 - sub), t, 0.123)
+    this.aero.filter.frequency.setTargetAtTime(640 + 1590 * v * speedMix, t, 0.081)
     const load = c.throttle * (1 - 0.67 * Math.sin(c.shift * 20))
     const off = (1 - c.throttle) * rpm
-    const rev = c.rpm / 60 + 0.18 * Math.sin(41 * t) + 0.13 * Math.sin(57 * t)
+    const rev =
+      (c.rpm / 60) * (0.68 + 0.32 * speedMix) * (1 - 0.71 * sub) +
+      0.18 * Math.sin(41 * t) +
+      0.13 * Math.sin(57 * t)
     const base = this.layers[0],
       mid = this.layers[1],
       high = this.layers[2]
@@ -170,7 +209,7 @@ export class Engine {
     this.pipe.frequency.setTargetAtTime(470 + 2400 * rpm + 1380 * load, t, 0.047)
     this.intake.gain.setTargetAtTime(0.25 * load + 0.135 * off, t, 0.031)
     this.intake.filter.frequency.setTargetAtTime(150 + rpm * 930, t, 0.035)
-    this.wind.gain.setTargetAtTime(0.93 * v * v, t, 0.09)
+    this.wind.gain.setTargetAtTime(1.08 * v * v * (1 - sub) * (0.73 + 0.27 * speedMix), t, 0.09)
     this.wind.filter.frequency.setTargetAtTime(205 + v * 710, t, 0.115)
     this.road.gain.setTargetAtTime(c.contacts * 0.052 * v ** 0.68, t, 0.054)
     const scrub = Math.min(

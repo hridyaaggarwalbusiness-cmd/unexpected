@@ -66,7 +66,7 @@ export class Dynamics {
     const rev = Math.max(C.idle + this.throttle * 1950, (kmh / limit) * C.redline)
     this.rpm = damp(this.rpm, Math.min(C.redline, rev) - 210 * Math.sin(this.shift * 20), 20, dt)
   }
-  step(dt, input) {
+  step(dt, input, recoverySlip = 0) {
     this.impact *= Math.exp(-9 * dt)
     this.crash = 0
     const forward = input.gas,
@@ -125,7 +125,7 @@ export class Dynamics {
       0.69,
     )
     const drift = this.eBrake * C.handbrakeStrength
-    const slipTarget = this.steer * (0.009 + 0.48 * drift) * clamp(this.speed / 13, -1, 1)
+    const slipTarget = recoverySlip + this.steer * (0.009 + 0.48 * drift) * clamp(this.speed / 13, -1, 1)
     this.slip = damp(this.slip, slipTarget, (counter ? 10 : 5.4) * contact, dt)
     this.yaw = clamp(this.travelYaw + this.slip, -0.83, 0.83)
     const oldVx = this.vx

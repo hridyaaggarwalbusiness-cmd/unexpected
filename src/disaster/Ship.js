@@ -234,6 +234,17 @@ export async function makeShip(scene, cargo) {
   const uv = pier.geometry.attributes.uv
   const positions = pier.geometry.attributes.position
   const base = positions.array.slice()
+  // Each fracture island is tagged in the Blender mesh. Rotate it about
+  // its own centre of mass, without moving its shared rest boundary.
+  const pivots = Array.from({ length: 180 }, () => new T.Vector4(0, 0, 0, 0))
+  for (let i = 0; i < positions.count; i++) {
+    const p = pivots[Math.floor(uv.getX(i) * 180)]
+    p.x += positions.getX(i)
+    p.y += positions.getY(i)
+    p.z += positions.getZ(i)
+    p.w++
+  }
+  for (const p of pivots) p.divideScalar(p.w || 1)
   const bow = hull.geometry.attributes.position
   const rest = bow.array.slice()
   const rand = randomSeed(893)
@@ -306,14 +317,26 @@ export async function makeShip(scene, cargo) {
       const x = base[3 * i],
         y = base[3 * i + 1],
         z = base[3 * i + 2]
+      const pivot = pivots[tag],
+        a = fly * (0.65 + Math.sin(tag) * 0.36)
+      const q = fly * side * 0.53,
+        dx = x - pivot.x,
+        dy = y - pivot.y,
+        dz = z - pivot.z
+      const h = dy * Math.cos(q) - dz * Math.sin(q)
       positions.setXYZ(
         i,
-        x - spread * (col * 0.32 + Math.sin(tag) * 0.4) - fly * 2,
-        y - spread * 0.8 + fly * (3 + Math.sin(tag) * 3 - 4.905 * fly),
-        z + side * (spread * 0.14 + fly * 3.6),
+        pivot.x + dx * Math.cos(a) - h * Math.sin(a) - spread * (col * 0.32 + Math.sin(tag) * 0.4) - fly * 2,
+        pivot.y +
+          h * Math.cos(a) +
+          dx * Math.sin(a) -
+          spread * 0.8 +
+          fly * (3 + Math.sin(tag) * 3 - 4.905 * fly),
+        pivot.z + dz * Math.cos(q) + dy * Math.sin(q) + side * (spread * 0.14 + fly * 3.6),
       )
     }
     positions.needsUpdate = true
+    pier.geometry.computeVertexNormals()
     cargoes.count = 0
     for (const box of stacks) {
       const age = box.loose ? Math.min(4, Math.max(0, t - box.delay)) : 0

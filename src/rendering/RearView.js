@@ -35,8 +35,12 @@ export class RearView {
   }
   prepare(r, d) {
     const available =
-      !r.economy && (r.fps === 0 || r.fps > (d.rear ? 36 : 47)) && r.size.x > 800 && r.camera.aspect > 1.35
-    d.rear = available && d.active && d.time >= 3.5 && !d.won && d.game.phase === 'driving'
+      !r.economy &&
+      (r.fps === 0 || r.fps > (d.rear ? 36 : 47)) &&
+      r.viewport.x > 830 &&
+      r.camera.aspect > 1.35
+    d.rear =
+      available && d.active && d.time >= 3.5 && !d.won && !d.reason && !d.final && d.game.phase === 'driving'
     if (!d.rear) this.last = -1
   }
   draw({ gl, scene, size }, d, c) {
@@ -54,7 +58,7 @@ export class RearView {
       gl.shadowMap.autoUpdate = shadow
       this.last = d.clock
     }
-    const width = Math.round(Math.min(size.x * 0.236, size.y * 0.5))
+    const width = Math.round(Math.min(size.x * 0.212, size.y * 0.43))
     const h = Math.round(width * 0.25)
     gl.autoClear = false
     gl.setViewport(Math.floor((size.x - width) / 2), size.y - h - Math.round(size.y * 0.04), width, h)

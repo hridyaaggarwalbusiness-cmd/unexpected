@@ -54,6 +54,7 @@ function skyline(scene) {
       #include <color_fragment>
       vec2 wall=vec2((facade.x+facade.z)/3.,facade.y/3.9);
       vec2 id=floor(wall);
+      id.x=mod(id.x,440.);
       float lit=fract(sin(dot(id,vec2(21.7,53.5)))*412.72);
       float glass=step(.085,fract(wall.x))*step(.22,fract(wall.y));
       float fade=1.-smoothstep(450.,1350.,distance(cameraPosition, facade));
@@ -97,7 +98,33 @@ function skyline(scene) {
   for (const end of [0, -B.length]) {
     for (let i = 0; i < 245; i++) {
       const x = (rand() - 0.5) * 1380
-      tower(x, end + (end ? -1 : 1) * (125 + rand() * 615), 39 + rand() ** 2 * 240, 19 + rand() * 39)
+      const station = 125 + rand() * 615
+      const setback = end && Math.abs(x) < 64 ? x + (x < 0 ? -64 : 64) : x
+      const harbor = end && station < 326 && x > 0
+      tower(setback, end + (end ? -1 : 1) * station, 39 + rand() ** 2 * (harbor ? 46 : 240), 19 + rand() * 39)
+    }
+  }
+  // One repeatable waterfront district. Repeat the transforms exactly
+  // across the floating-origin boundary so the physics odometer never resets.
+  for (const side of [-1, 1]) {
+    const first = blocks.length
+    for (let i = 0; i < 30; i++) {
+      const s = B.cityLoopStart + i * 44
+      tower(side * (39 + rand() * 16), -s, 74 + rand() * 94, 24 + rand() * 15)
+      for (let j = 0; j < 3; j++)
+        tower(side * (96 + rand() * 430), -s, 72 + rand() ** 2 * 184, 33 + rand() * 31)
+    }
+    const last = blocks.length
+    for (let k = -1; k < 3; k++) {
+      if (!k) continue
+      for (let n = first; n < last; n++) {
+        const item = blocks[n],
+          s = item.s + k * B.cityPeriod
+        if (s < B.length + 310 || s > B.cityEnd) continue
+        const mat = item.mat.clone()
+        mat.elements[14] = -s
+        blocks.push({ s, mat, color: item.color })
+      }
     }
   }
   blocks.sort((a, b) => a.s - b.s)
@@ -129,7 +156,7 @@ function skyline(scene) {
   quay(0, 806, -1600, 605, 4500)
   quay(1, -710, -1600, 690, 4500)
   quay(2, 0, 473, 900, 800)
-  quay(3, 0, -B.length - 473, 900, 800)
+  quay(3, 0, -B.length - 2473, 1350, 4800)
   scene.add(banks)
   const vertices = [],
     indices = []

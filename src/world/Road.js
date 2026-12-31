@@ -1,5 +1,5 @@
 import { Vector3, MathUtils } from 'three'
-import { bridge as B } from '../config.js'
+import { bridge as B, disaster as D } from '../config.js'
 
 const { clamp } = MathUtils
 // s increases along the span, x is lateral offset. All sections share seam vertices
@@ -29,7 +29,13 @@ export class Road {
     return 0
   }
   elevation(s) {
-    return B.waterClearance + 5.8 * Math.sin((s * Math.PI) / B.length) + 0.78 * Math.sin(s * 0.009)
+    const span = B.waterClearance + 5.8 * Math.sin((s * Math.PI) / B.length) + 0.78 * Math.sin(s * 0.009)
+    const approach = MathUtils.lerp(
+      span,
+      61,
+      MathUtils.smoothstep(s, D.jumpStart - 110, D.jumpStart - D.rampLength),
+    )
+    return approach + (D.rampRise + D.landingRise) * MathUtils.smoothstep(s, D.jumpStart, D.farEdge)
   }
   surface(x, s, seg = this.getSegmentAtDistance(s)) {
     const joint = Math.abs(s - Math.round(s / B.segmentLength) * B.segmentLength)

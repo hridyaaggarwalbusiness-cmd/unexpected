@@ -9,7 +9,7 @@ export function landing(scene, road) {
   const group = new T.Group()
   scene.add(group)
   const material = new T.MeshStandardMaterial({ roughness: 0.83 })
-  const works = new Pool(group, new T.BoxGeometry(), material, 240)
+  const works = new Pool(group, new T.BoxGeometry(), material, 530)
   const rock = new Pool(group, new T.DodecahedronGeometry(1, 0), material, 90)
   works.box(0, y * 0.5 - 1.25, -end - 129, 24, y - 1.65, 258, 0x737073)
   works.box(0, 9, -end - 117, 159, 21, 207, 0x655f54)
@@ -38,6 +38,20 @@ export function landing(scene, road) {
       works.box(side * 9.97, h + 0.49, z, 1.23, 1.04, 0.35, 0x7f8380)
       works.box(side * 10.97, h + 0.56, z, 0.22, 1.34, 10, 0x737776)
       if (j % 2 === 0) works.box(side * 10.82, h + 0.94, z, 0.27, 0.14, 4, 0xe9bc70)
+    }
+    // Ribbed seawall, steel fenders and salt-darkened tidal band.
+    for (let i = 0; i < 18; i++) {
+      const x = side * (4.5 + 9 * i)
+      works.box(x, 6.4, -end - 12.8, 8.94, 13.2, 3.5, 0x4b4e50)
+      works.box(x, 14.8, -end - 12.8, 8.94, 4.3, 3.66, 0x918982)
+      works.box(x, 8.8, -end - 10.91, 0.96, 17.8, 1.36, 0x353337)
+      works.box(x, 16.75, -end - 10.79, 1.16, 0.45, 1.6, 0xd6ae66)
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = side * (1.1 + i * 1.85)
+      works.box(x, y * 0.5, -end + 0.52, 1.77, y - 5, 1.62, 0x696565)
+      works.box(x, y - 5.6, -end + 1.15, 1.8, 0.45, 2.1, 0x403f42)
+      works.box(x, y - 12, -end + 1.07, 1.79, 0.31, 2.2, 0x514b4b)
     }
     // Cable sockets and overhead wayfinding support.
     works.box(side * 10.69, y + 3.2, -end, 1.7, 10.35, 4.3, 0x9a908a)

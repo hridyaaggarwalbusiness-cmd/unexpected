@@ -23,7 +23,7 @@ export function createSpray(root) {
       void main(){
         float t=fract(age*(1.+position.z*.65)+position.x);
         float side=position.z>.5?1.:-1.;
-        vec3 p=vec3(side*(.85+t*position.x*.53)-slide*t*1.85,.055+t*(.08+.28*position.y),1.64+t*2.55);
+        vec3 p=vec3(side*(.85+t*position.x*(.29+amount*.81))-slide*t*1.85,.055+t*(.08+.28*position.y),1.64+t*(1.1+amount*3.24));
         vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
         gl_Position=clip;
         gl_PointSize=clamp((.09+t*.35)*pixels/clip.w,2.,145.);
@@ -40,10 +40,13 @@ export function createSpray(root) {
   mist.frustumCulled = false
   mist.layers.set(1)
   root.add(mist)
-  return (car, dt, height) => {
-    const amount = T.MathUtils.smoothstep(car.speed, 13, 74)
+  return (car, time, height) => {
+    const amount = Math.min(
+      1,
+      T.MathUtils.smoothstep(car.speed, 13, 84) + Math.abs(car.slip) * 0.85 + car.impact * 0.4,
+    )
     mist.visible = amount > 0 && car.contacts > 2
-    uniforms.age.value += dt * (1.6 + amount * 1.5)
+    uniforms.age.value = time * 2.8
     uniforms.amount.value = amount
     uniforms.slide.value = car.slip
     uniforms.pixels.value = height

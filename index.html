@@ -48,30 +48,14 @@
           ><kbd>C</kbd> <span>Restart</span><kbd>R</kbd> <span>Pause</span><kbd>Esc</kbd> <span>Mute</span
           ><kbd>M</kbd> <span>Performance</span><kbd>F3</kbd>
         </div>
-        <button id="shake" aria-pressed="false">Reduced camera shake <kbd>Off</kbd></button>
-        <div id="outcome">
-          <p id="cause"></p>
-          <dl id="stats">
-            <div>
-              <dt>Time left</dt>
-              <dd id="spare"></dd>
-            </div>
-            <div>
-              <dt>Peak speed</dt>
-              <dd id="peak"></dd>
-            </div>
-            <div>
-              <dt>Near misses</dt>
-              <dd id="misses"></dd>
-            </div>
-            <div>
-              <dt>Best time left</dt>
-              <dd id="best"></dd>
-            </div>
-          </dl>
+        <div id="options">
+          <button id="shake" aria-pressed="false">Reduced shake <kbd>Off</kbd></button>
+          <button id="blur">Motion blur <kbd>Auto</kbd></button>
+          <button id="detail">Effects <kbd>Auto</kbd></button>
         </div>
+        <p id="cause"></p>
         <button id="resume" class="primary">Resume</button>
-        <button id="again">Restart full drive</button>
+        <button id="again">Restart drive</button>
       </section>
       <section id="incident" hidden>
         <div id="alert" role="alert">
@@ -89,8 +73,9 @@
             <div><div id="bar"></div></div>
           </div>
         </div>
+        <div id="launch"><span>Bridge severed</span><strong id="pace"></strong></div>
         <div id="nav" hidden>
-          <svg viewBox="0 0 40 40"><path d="M3 20h32M21 6l14 14-14 14" /></svg>
+          <svg viewBox="0 0 40 40"><path d="M6 6l14 14L6 34 M20 6l14 14-14 14" /></svg>
           <div><strong id="instruction"></strong><span id="hazard"></span></div>
         </div>
       </section>

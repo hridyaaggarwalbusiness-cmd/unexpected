@@ -1,3 +1,5 @@
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { Rig } from '../src/rendering/Camera.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/gameplay/Game.js'
@@ -25,7 +27,7 @@ function until(g, condition, seconds = 90, control = null) {
 function steer(g) {
   const c = g.car,
     side = g.director.seed % 2 ? 1 : -1
-  const goal = (c.s < 1290 ? -1 : c.s < 1850 ? side : c.s < 2310 ? -side : c.s < 2640 ? side : -side) * 1.85
+  const goal = (c.s < 1290 ? -1 : c.s < 1850 ? side : c.s < 2310 ? -side : side) * 1.85
   const error = goal - c.x - 0.367 * c.vx - 0.57 * c.steer
   g.input.turn = Math.abs(error) > 0.18 ? Math.sign(error) : 0
 }
@@ -102,10 +104,11 @@ test('all eight layouts can be escaped with actual steering from both start poin
         touched = false
       until(
         g,
-        () => g.phase === 'complete',
+        () => d.state === 'SAFE_DRIVE' && d.coast > 7.5,
         70,
         () => {
-          steer(g)
+          if (!d.won) steer(g)
+          else g.input.turn = 0
           if (d.active && d.time < 2 && !g.car.contacts) shock = true
           if (g.car.s > D.jumpStart && !g.car.contacts) air++
           if (d.traffic.list.some((a) => a.hit) || d.traffic.blockages.some((o) => o.hit)) touched = true
@@ -149,30 +152,89 @@ test('clock expires ahead of the collapse front, time does not advance while pau
   until(g, () => g.car.speed < 0.1, 15, steer)
   g.input.brake = false
   until(g, () => g.phase === 'failed')
-  assert.ok(d.distanceToCollapse > 0)
+  assert.ok(d.remainingTime === 0)
   assert.match(d.reason, /expired/)
 })
-test('ramp trajectory at several speeds including a failed crawl', () => {
-  assert.ok(minimumJumpSpeed * 3.6 > 48 && minimumJumpSpeed * 3.6 < 50)
-  for (const v of [30, 60, 80, 100, 180, 250, 310]) {
-    const g = drive(),
-      c = g.car,
-      d = g.director
-    g.input.gas = false
-    d.active = true
-    d.time = d.structure.time = 18
-    d.structure.ramp = 1
-    d.structure.shockTime = 1
-    d.structure.plug.age = 7
-    d.traffic.list = []
-    c.s = d.furthest = 2800
-    c.speed = c.vs = v / 3.6
-    c.suspension.sample(g.road, c, 0, true)
-    until(g, () => c.contacts === 0)
-    until(g, () => c.contacts === 4 || g.phase === 'failed', 8)
-    if (v === 30) assert.match(d.reason, /ocean/)
-    else assert.ok(c.contacts === 4 && c.s > 2826)
+function approach(kmh, rate = 120) {
+  const g = drive(),
+    d = g.director,
+    c = g.car
+  g.input.gas = false
+  d.active = true
+  d.time = d.structure.time = 22
+  d.structure.shockTime = 1
+  d.horns = 2
+  c.s = d.furthest = 2620
+  c.gear = 6
+  c.speed = c.vs = kmh / 3.6
+  c.suspension.sample(g.road, c, 0, true)
+  for (let i = 0; i < 20 * rate && !d.flight; i++) {
+    // Speed hold on the run-up only. No position or flight override.
+    c.speed = c.vs = kmh / 3.6
+    g.advance(1 / rate)
   }
+  assert.equal(d.state, 'AIRBORNE')
+  assert.ok(d.traffic.list.every((a) => a.s < 2600))
+  for (let s = D.jumpStart; s < D.farEdge; s += 0.5)
+    for (const x of [-8, -2, 0, 3, 8]) assert.equal(g.road.getRoadHeight(x, -s), -Infinity)
+  return g
+}
+test('40 m rupture, ballistic launch and tyre-supported landing at five approach speeds', () => {
+  assert.ok(minimumJumpSpeed * 3.6 > 190 && minimumJumpSpeed * 3.6 < 201)
+  for (const v of [150, 180, 210, 250, 310]) {
+    const g = approach(v),
+      d = g.director,
+      c = g.car,
+      states = new Set()
+    const start = c.s,
+      speed = c.vs,
+      clock = d.clock,
+      y = c.y,
+      vy = d.crossing.vy
+    const timer = d.remainingTime
+    let minRate = 1
+    for (let i = 0; i < 1200 && g.phase === 'driving'; i++) {
+      if (d.flight) {
+        const dt = d.clock - clock
+        assert.ok(Math.abs(c.s - start - speed * dt) < 1e-7)
+        assert.ok(Math.abs(c.y - y - vy * dt + 4.905 * dt * dt) < 1e-7)
+        assert.ok(Math.abs(timer - d.remainingTime - dt) < 1e-7)
+        minRate = Math.min(minRate, d.scale)
+      }
+      g.advance(1 / 120)
+      states.add(d.state)
+      if (d.won && !states.has('RECOVERY_DRIFT')) assert.ok(c.contacts > 0)
+      if (d.state === 'SAFE_DRIVE') break
+    }
+    assert.ok(minRate <= 0.42)
+    assert.equal(d.scale, 1)
+    if (v < 210) {
+      assert.ok(!d.won && states.has('FALLING') && states.has('WATER_IMPACT') && states.has('MISSION_FAILED'))
+    } else {
+      assert.ok(d.won && states.has('LANDING') && states.has('RECOVERY_DRIFT') && states.has('SAFE_DRIVE'))
+      assert.ok(c.contacts === 4 && Math.abs(c.x) < 3)
+    }
+  }
+})
+test('airborne reset, cancellation of recovery, and playback across display cadences', () => {
+  const results = []
+  for (const hz of [30, 60, 144]) {
+    const g = approach(250, hz),
+      d = g.director
+    for (let i = 0; i < 3 * hz && !d.won; i++) g.advance(1 / hz)
+    assert.ok(d.won && g.car.contacts > 0)
+    results.push(g.car.s)
+    g.input.turn = 1
+    g.advance(1 / 30)
+    assert.ok(d.crossing.cancelled)
+  }
+  assert.ok(Math.max(...results) - Math.min(...results) < 4)
+  const g = approach(310)
+  for (let i = 0; i < 57; i++) g.advance(dt)
+  assert.ok(g.director.scale < 0.5)
+  g.restart(true)
+  assert.equal(g.director.scale, 1)
+  assert.ok(!g.director.flight && !g.director.won && g.director.state === 'NORMAL_DRIVE')
 })
 test('steering advice becomes readable before a motorway lane change', () => {
   assert.ok(sightDistance(250 / 3.6, 3.7) > 215)
@@ -210,4 +272,72 @@ test('a supported axle cannot split apart when its opposite wheel runs over a to
     },
   )
   assert.equal(c.contacts, 4)
+})
+
+test('camera keeps the car framed at launch and recovery across modes and aspect ratios', () => {
+  for (const aspect of [16 / 9, 9 / 16])
+    for (const mode of [0, 1, 2])
+      for (const v of [210, 310]) {
+        const g = drive(),
+          d = g.director,
+          c = g.car
+        const cam = new PerspectiveCamera(56, aspect, 0.12, 5000),
+          rig = new Rig(cam, g.road)
+        rig.mode = mode
+        d.active = true
+        d.time = d.structure.time = 25
+        d.structure.shockTime = 1
+        d.horns = 2
+        c.s = d.furthest = 2640
+        c.vs = c.speed = v / 3.6
+        c.gear = 5
+        c.suspension.sample(g.road, c, 0, true)
+        g.sync()
+        const orientation = new Quaternion(),
+          probe = new Vector3()
+        for (let i = 0; i < 1500 && d.coast < 2.5; i++) {
+          if (c.s < 3080) c.speed = c.vs = v / 3.6
+          g.advance(1 / 60)
+          const p = g.view
+          rig.update(p, 1 / 60)
+          rig.disaster(p, d, false)
+          cam.updateMatrixWorld()
+          if (c.s > 2900) {
+            assert.ok(orientation.angleTo(cam.quaternion) < 0.095)
+            for (const dx of [-1, 1])
+              for (const dz of [-2.32, 2.32]) {
+                probe.set(p.x + dx, p.y, -p.s + dz).project(cam)
+                assert.ok(Math.abs(probe.x) < 1 && Math.abs(probe.y) < 1 && Math.abs(probe.z) < 1, [
+                  aspect,
+                  mode,
+                  v,
+                  c.s,
+                  probe.x,
+                  probe.y,
+                ])
+              }
+          }
+          orientation.copy(cam.quaternion)
+        }
+        assert.equal(d.state, 'SAFE_DRIVE')
+      }
+})
+
+test('a stationary driver on the last intact section can accelerate and clear the crossing', () => {
+  const g = drive(),
+    d = g.director,
+    c = g.car
+  c.s = d.furthest = D.jumpStart - D.runUp + 4
+  d.active = true
+  d.time = d.structure.time = 27
+  d.horns = 2
+  d.structure.shockTime = 1
+  c.suspension.sample(g.road, c, 0, true)
+  until(g, () => d.flight, 20)
+  assert.ok(c.speed * 3.6 >= D.recommended)
+  until(g, () => d.won)
+  const time = d.remainingTime
+  until(g, () => c.s > 6700, 65)
+  assert.ok(d.won && d.remainingTime === time && g.phase === 'driving')
+  assert.ok(c.contacts === 4 && Math.abs(g.view.s - c.s + bridge.cityPeriod) < 1)
 })

@@ -1,3 +1,5 @@
+import { Vector3, MathUtils } from 'three'
+import { disaster as D } from '../config.js'
 import { car as C } from '../config.js'
 
 export const el = (id) => document.getElementById(id)
@@ -22,7 +24,6 @@ const labels = {
   wire: 'Cable',
   steel: 'Steel beam',
   truck: 'Truck',
-  jump: 'Jump',
 }
 function dial() {
   const xy = (i, r) => {
@@ -49,7 +50,22 @@ export class Instruments {
   constructor(game) {
     this.game = game
     dial()
-    this.best = Number(saved('gt-best', 0))
+    this.anchor = new Vector3()
+    this.guideX = 0.5
+    this.guideY = 0.32
+    for (const key of ['blur', 'detail']) {
+      const options = key === 'blur' ? ['Auto', 'High', 'Low', 'Off'] : ['Auto', 'High', 'Low']
+      const button = el(key)
+      const set = (v) => {
+        this[key] = v
+        button.lastElementChild.textContent = v
+      }
+      set(saved('gt-' + key, 'Auto'))
+      button.onclick = () => {
+        set(options[(options.indexOf(this[key]) + 1) % options.length])
+        save('gt-' + key, this[key])
+      }
+    }
     this.reduced =
       saved('gt-reduced', String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true'
     const shake = el('shake')
@@ -64,10 +80,6 @@ export class Instruments {
       update()
     }
     el('again').onclick = () => game.restart()
-    game.addEventListener('escape', () => {
-      this.best = Math.max(this.best, game.director.remainingTime)
-      save('gt-best', this.best)
-    })
     game.addEventListener('phase', () => this.updatePhase())
     el('controls').onclick = () => {
       this.help = true
@@ -83,61 +95,59 @@ export class Instruments {
     if (this.help) {
       this.help = false
       this.updatePhase()
-    } else if (['complete', 'failed'].includes(this.game.phase)) this.game.restart(true)
+    } else if (this.game.phase === 'failed') this.game.restart(true)
     else this.game.pause()
   }
   updatePhase() {
     const { phase } = this.game
     document.body.dataset.phase = phase
     document.body.classList.toggle('help', this.help)
-    const done = phase === 'complete' || phase === 'failed'
-    el('heading').textContent = this.help
-      ? 'CONTROLS'
-      : done
-        ? phase === 'complete'
-          ? 'YOU ESCAPED'
-          : 'ESCAPE FAILED'
-        : 'PAUSED'
-    el('resume').textContent = this.help ? 'Back' : done ? 'Retry emergency' : 'Resume'
-    if (done) {
-      const d = this.game.director
-      el('cause').textContent = d.reason
-      el('spare').textContent = d.remainingTime.toFixed(2) + ' s'
-      el('peak').textContent = Math.round(d.maxSpeed) + ' km/h'
-      el('misses').textContent = d.nearMisses
-      el('best').textContent = this.best.toFixed(2) + ' s'
-    }
+    const failed = phase === 'failed'
+    el('heading').textContent = this.help ? 'CONTROLS' : failed ? 'ESCAPE FAILED' : 'PAUSED'
+    el('resume').textContent = this.help ? 'Back' : failed ? 'Retry emergency' : 'Resume'
+    if (failed) el('cause').textContent = this.game.director.reason
   }
-  emergency(d) {
+  emergency(d, renderer) {
     const panel = el('incident')
-    panel.hidden = !d?.active || d.time < 1 || d.won
+    panel.hidden = !d?.active || d.time < 1
     if (panel.hidden) return
+    panel.classList.toggle('quiet', !!(d.won || d.reason))
+    if (d.won || d.reason) return
+    const launch = d.final && !d.flight
     panel.classList.toggle('intro', d.time < 3.5)
-    const seconds = d.remainingTime,
-      gap = Math.max(0, d.distanceToCollapse)
-    el('remaining').textContent = seconds.toFixed(1).padStart(4, '0') + ' s'
+    panel.classList.toggle('launch', !!launch)
+    if (launch) {
+      const ready = this.game.car.speed * 3.6 >= D.recommended
+      el('pace').textContent = ready ? 'Maintain speed' : 'Accelerate — ' + D.recommended + '+ km/h'
+      el('launch').classList.toggle('ready', ready)
+    }
+    const gap = Math.max(0, d.distanceToCollapse)
+    el('remaining').textContent = d.remainingTime.toFixed(1).padStart(4, '0') + ' s'
     el('distance').textContent = Math.ceil(d.distanceToSafety) + ' m'
     el('clearance').textContent = Math.round(gap) + ' m behind'
     el('bar').style.transform = 'scaleX(' + Math.min(1, gap / 450) + ')'
-    el('escape').classList.toggle('urgent', gap < 96 || seconds < 10)
-    const n = d.traffic.advice
-    el('nav').hidden = !n
-    if (!n) return
-    el('nav').firstElementChild.style.transform =
-      'rotate(' + (n.side > 0 ? 180 : n.side < 0 ? 0 : -90) + 'deg)'
-    el('instruction').textContent =
-      n.kind === 'jump' ? 'Hold 80+ km/h' : n.side > 0 ? 'Keep left' : 'Keep right'
-    const jump = d.traffic.jumpDistance
-    el('hazard').textContent =
-      (jump > 0 && jump < 160 && n.kind !== 'jump' ? 'Jump + ' : '') +
-      labels[n.kind] +
-      '  /  ' +
-      Math.ceil(Math.max(0, n.distance)) +
-      ' m'
+    el('escape').classList.toggle('urgent', gap < 96 || d.remainingTime < 10)
+    const n = d.traffic.advice,
+      nav = el('nav')
+    const guide = n && !d.final && d.time >= 3.5
+    nav.hidden = false
+    nav.classList.toggle('show', !!guide)
+    if (!guide) return
+    const c = this.game.view,
+      side = -n.side
+    const s = c.s + MathUtils.clamp(n.distance, 23, 72)
+    this.anchor.set(side * 3.35, this.game.road.elevation(s) + 2.1, -s).project(renderer.camera)
+    const x = MathUtils.clamp(0.5 + this.anchor.x * 0.5 + side * 0.055, 0.26, 0.74)
+    const y = MathUtils.clamp(0.5 - this.anchor.y * 0.5 - 0.095, 0.24, 0.39)
+    nav.style.left = x * 100 + '%'
+    nav.style.top = y * 100 + '%'
+    nav.classList.toggle('left', side < 0)
+    el('instruction').textContent = side < 0 ? 'Keep left' : 'Keep right'
+    el('hazard').textContent = labels[n.kind] + (n.distance > 4 ? '  ·  ' + Math.ceil(n.distance) + ' m' : '')
   }
   tick(renderer) {
     const { car: c, progress } = this.game
-    this.emergency(this.game.director)
+    this.emergency(this.game.director, renderer)
     const speed = Math.abs(c.speed) * 3.6
     const gear = c.reverse ? 'R' : c.gear
     el('speed').textContent = Math.round(speed)

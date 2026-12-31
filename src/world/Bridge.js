@@ -113,7 +113,7 @@ export function makeBridge(scene, road, texture) {
   for (let side of [-1, 1]) {
     const edge = B.edge * side
     for (const pool of pools) pool.kind = 'road'
-    for (let i = -2; i <= road.segments.length + 3; i++) {
+    for (let i = -2; i <= B.cityEnd / B.segmentLength; i++) {
       const s = i * B.segmentLength,
         mid = s + B.segmentLength / 2
       const y = road.elevation(mid),
@@ -131,6 +131,15 @@ export function makeBridge(scene, road, texture) {
         box(fine, edge, h + 0.27, d, 0.02, 0.6, 0.03, 0x5a5651)
         for (const height of [0.18, 0.43])
           box(fine, edge - side * 0.004, h + height, d + 0.18, 0.015, 0.038, 0.038, 0x4a4441)
+        if (j % 2 === 1) {
+          box(fine, edge - side * 0.13, h + 0.008, d, 0.248, 0.012, 0.72, 0x24262b)
+          for (let slot = 0; slot < 4; slot++)
+            box(fine, edge - side * 0.13, h + 0.017, d - 0.24 + slot * 0.16, 0.23, 0.013, 0.035, steel)
+        }
+        if (j === 0) {
+          box(fine, edge - side * 0.026, h + 0.53, d, 0.051, 0.67, 0.036, 0x3b4349)
+          box(bright, edge - side * 0.052, h + 0.74, d, 0.028, 0.168, 0.073, 0xffdc94)
+        }
         if (j % 2 === 0) {
           box(fine, edge + side * 0.09, h + 0.68, d, 0.035, 0.15, 0.43, 0x262931)
           box(bright, edge + side * 0.068, h + 0.7, d, 0.018, 0.075, 0.32, 0xff7422)
@@ -138,7 +147,7 @@ export function makeBridge(scene, road, texture) {
       }
     }
     lamps.kind = fine.kind = bright.kind = 'lamp'
-    for (let s = 0; s < B.length + 50; s += B.streetLightSpacing) {
+    for (let s = 0; s < B.cityEnd; s += s > B.length ? 33 : B.streetLightSpacing) {
       const x = side * 9.79,
         y = road.elevation(s)
       rod(lamps, x, y, s, x, y + 8.35, s, 0.092, steel)

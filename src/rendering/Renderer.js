@@ -1,3 +1,4 @@
+import { MotionBlur } from './MotionBlur.js'
 import { RearView } from './RearView.js'
 import * as T from 'three'
 import { graphics as G } from '../config.js'
@@ -14,6 +15,7 @@ export class Renderer {
   fps = 0
   ms = 0
   size = new T.Vector2()
+  viewport = new T.Vector2()
   constructor(canvas) {
     const gl = canvas.getContext('webgl2', {
       antialias: true,
@@ -30,13 +32,20 @@ export class Renderer {
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
     r.info.autoReset = false
+    this.blur = new MotionBlur(r)
     this.resize()
   }
   resize() {
     const dpr = Math.min(devicePixelRatio, G.maxPixelRatio) * this.scale
-    this.gl.setDrawingBufferSize(innerWidth, innerHeight, dpr)
+    const canvas = this.gl.domElement
+    const width = Math.max(1, canvas.clientWidth),
+      height = Math.max(1, canvas.clientHeight)
+    this.viewport.set(width, height)
+    // Keep every WebGL pass in integer physical pixels, applying DPR once.
+    this.gl.setDrawingBufferSize(Math.round(width * dpr), Math.round(height * dpr), 1)
+    this.blur.reset()
     this.gl.getDrawingBufferSize(this.size)
-    this.camera.aspect = innerWidth / innerHeight
+    this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
   }
   measure(dt, driving) {
@@ -66,13 +75,15 @@ export class Renderer {
   }
   draw(world, car) {
     this.gl.info.reset()
+    this.gl.setViewport(0, 0, this.size.x, this.size.y)
     this.camera.updateMatrixWorld()
     this.rear.prepare(this, world.director)
     world.update(car, this)
-    this.gl.render(this.scene, this.camera)
+    this.blur.draw(this, world.director, car)
     this.rear.draw(this, world.director, car)
   }
   dispose() {
+    this.blur.dispose()
     this.rear.dispose()
     const resources = new Set()
     this.scene.traverse((o) => {

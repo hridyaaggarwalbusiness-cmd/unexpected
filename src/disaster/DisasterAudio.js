@@ -60,11 +60,11 @@ export class DisasterAudio {
     }
   }
   play(type, x, y, s, power = 1) {
-    if (type === 'tear') return
+    if (type === 'tear' || type === 'graze') return
     const { ctx, d } = this
     const c = d.game.car
     const now = ctx.currentTime
-    const primary = ['horn', 'alarm', 'impact', 'shock', 'fracture'].includes(type)
+    const primary = ['horn', 'alarm', 'impact', 'shock', 'fracture', 'takeoff', 'landing'].includes(type)
     const dist = Math.abs(s - c.s)
     if (!primary && (dist > 330 || this.events.size > 15 || now - (this.last.get(type) ?? -10) < 0.136))
       return
@@ -180,6 +180,19 @@ export class DisasterAudio {
           voice('triangle', hz * variation, hz * variation * 0.98, 0.23, 1.28, 0.037, 0, 0.52)
         voice(4, 1255, 693, 0.65, 1.6, 0.29)
         break
+      case 'pass':
+        noise(1770, 215, 0.49, 0.58, 0.11)
+        noise(340, 97, 1.12, 0.66, 0.1)
+        break
+      case 'takeoff':
+        tone(78, 33, 0.43, 1.56, 0.06)
+        noise(147, 53, 1.5, 1.45, 0.07)
+        break
+      case 'landing':
+        tone(115, 33, 0.59, 0.46)
+        noise(169, 58, 2.64, 0.65)
+        noise(1840, 421, 0.67, 0.78, 0.025)
+        break
       case 'alarm':
         for (let i = 0; i < 3; i++) {
           tone(830, 830, 0.17, 0.23, 0.012, 0.31 * i, 0.54)
@@ -194,13 +207,18 @@ export class DisasterAudio {
       layer.amp.setTargetAtTime(level, t, 0.085)
       layer.pan.setTargetAtTime(pan, t, 0.123)
     }
+    const fade = d.won ? Math.exp(-2 * d.coast) : 1
     const ship =
       (d.horns === 2 ? 2.6 : d.horns === 1 ? 1.85 : 0.98) / (1 + ((D.supports[1] - c.s) / 208) ** 2)
     volume(this.diesel, ship * (1 + 0.16 * Math.sin(17 * t)), 0.75)
     volume(this.hum, ship * 0.54, 0.73)
     const close = d.active ? 1 / (1 + (d.distanceToCollapse / 147) ** 2) : 0
-    volume(this.rubble, close * (3.1 + Math.sin(t * 7)), 0.12 * Math.sin(t))
-    volume(this.stress, d.active ? 0.74 * Math.exp(-d.time * 0.39) + close * 0.95 : 0, -0.23)
+    volume(
+      this.rubble,
+      d.flight ? 0.48 + 0.5 * d.scale : fade * close * (3.1 + Math.sin(t * 7)),
+      0.12 * Math.sin(t),
+    )
+    volume(this.stress, d.active && !d.won ? 0.74 * Math.exp(-d.time * 0.39) + close * 0.95 : 0, -0.23)
     for (const e of this.events) this.position(e, c)
   }
 }

@@ -13,6 +13,9 @@ export const graphics = {
 export const simulation = { step: 1 / 120, maxSubsteps: 8, spawn: 16, lane: 1, emergencyAt: 0.28 }
 export const bridge = {
   length: 3200,
+  cityLoopStart: 4400,
+  cityPeriod: 1320,
+  cityEnd: 7700,
   laneCount: 4,
   laneWidth: 3.7,
   shoulderWidth: 1.8,
@@ -96,13 +99,22 @@ export const disaster = {
   detachmentDuration: 1.2,
   supports: [430, 1050, 1960, 2770],
   bowContact: 21.3,
-  jumpStart: 2820,
-  jumpGap: 6,
-  rampLength: 14,
-  rampRise: 0.67,
+  jumpStart: 3080,
+  jumpGap: 40,
+  rampLength: 32,
+  rampTransition: 12,
+  launchAngle: 4,
+  landingRise: 0.16,
+  recommended: 210,
+  runUp: 480,
+  slowMotion: 0.38,
   shakeDuration: 0.65,
   secondaryShake: 2.2,
   maximumCameraRoll: 1.6,
   maximumVerticalOffset: 0.1,
   vibrationDecay: 3.8,
 }
+
+disaster.rampSlope = Math.tan((disaster.launchAngle * Math.PI) / 180)
+disaster.rampRise = (disaster.rampLength - 0.5 * disaster.rampTransition) * disaster.rampSlope
+disaster.farEdge = disaster.jumpStart + disaster.jumpGap

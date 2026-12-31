@@ -4,7 +4,6 @@ import { Dynamics } from '../vehicle/Dynamics.js'
 import { FixedStep } from '../core/FixedStep.js'
 import { simulation, bridge } from '../config.js'
 
-const coasting = { gas: false, brake: false, turn: 0, handbrake: false }
 const keys = [
   'x',
   's',
@@ -79,10 +78,8 @@ export class Game extends EventTarget {
   tick = (dt) => {
     if (this.phase !== 'driving') return
     capture(this.previous, this.car)
-    if (this.director?.won) {
-      this.car.speed *= Math.exp(-1.22 * dt)
-      this.car.step(dt, coasting)
-    } else this.car.step(dt, this.input)
+    if (this.director) this.director.crossing.step(dt, this.input)
+    else this.car.step(dt, this.input)
     if (this.car.crash > 0.06) this.dispatchEvent(new Event('collision'))
     if (this.director) {
       this.director.tick(dt)
@@ -97,8 +94,12 @@ export class Game extends EventTarget {
   }
   advance(dt) {
     if (this.phase !== 'driving') return
-    const f = this.clock.advance(dt, this.tick)
+    const f = this.clock.advance(dt, this.tick, this.director)
     for (const k of keys) this.view[k] = MathUtils.lerp(this.previous[k], this.car[k], f)
+    // Rebase only the render pose, after interpolation, in the repeated
+    // city district. Dynamics and distance remain in absolute metres.
+    if (this.view.s >= bridge.cityLoopStart + bridge.cityPeriod)
+      this.view.s = bridge.cityLoopStart + ((this.view.s - bridge.cityLoopStart) % bridge.cityPeriod)
     for (let i = 0; i < 4; i++)
       this.view.wheels[i] = MathUtils.lerp(this.previous.wheels[i], this.car.suspension.wheels[i].y, f)
   }

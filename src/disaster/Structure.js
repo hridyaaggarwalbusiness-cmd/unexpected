@@ -12,8 +12,9 @@ export const State = {
 }
 const { INTACT, STRESSED, FRACTURED, UNSTABLE, DETACHED, FALLING, SUBMERGED } = State
 export const sideIndex = (x) => (x < 0 ? 0 : 1)
+// Centre-of-mass ballistic estimate. The live test uses axle contacts.
 export const minimumJumpSpeed = Math.sqrt(
-  (car.gravity * D.jumpGap ** 2) / (2 * (D.rampRise + (D.jumpGap * D.rampRise) / D.rampLength)),
+  (car.gravity * D.jumpGap ** 2 * (1 + D.rampSlope ** 2)) / (2 * (D.jumpGap * D.rampSlope - D.landingRise)),
 )
 const slab = () => ({
   age: -1,
@@ -31,7 +32,7 @@ export class Structure {
   constructor(road) {
     this.road = road
     this.panels = road.segments.map((seg) => (seg.panels = [slab(), slab()]))
-    this.plug = slab()
+
     this.hangers = []
     const anchors = [0, ...D.supports, B.length]
     for (let k = 1; k < anchors.length; k++) {
@@ -55,12 +56,13 @@ export class Structure {
     this.time = -1
     this.shockTime = -1
     this.ramp = 0
-    Object.assign(this.plug, slab(), { wet: false })
+    this.rampAge = 0
     for (let i = 0; i < this.panels.length; i++)
       for (let j = 0; j < 2; j++) {
         const p = this.panels[i][j]
         Object.assign(p, slab(), { pattern: (i * 7 + j + seed) % 5, side: j ? 1 : -1 })
         p.delay = ((seed * 17 + i * 31) % 13) / 32 + (j === (i + seed) % 2 ? 0.21 : 0)
+        p.front = false
         p.broken = false
         p.started = false
         p.wet = false
@@ -75,7 +77,9 @@ export class Structure {
         h.trigger = Infinity
         h.last = Infinity
         h.sounded = false
-        if (dist < 145 && (Math.round(s / 12) + seed + (side > 0 ? 1 : 0)) % 3 !== 0)
+        if (s > D.jumpStart - 16 && s < D.farEdge + 16)
+          h.trigger = D.jumpStart - 352 + (Math.floor(s + side * 5) % 29)
+        else if (dist < 145 && (Math.round(s / 12) + seed + (side > 0 ? 1 : 0)) % 3 !== 0)
           h.snap = 1.46 + dist * 0.012 + ((Math.floor(s) + seed) % 7) * 0.066
         else if (last < 132) h.last = 0.01 + last * 0.006
         else if (s > 1260 && s < 3160 && (Math.round(s / 12) + seed + (side > 0 ? 3 : 0)) % 6 === 2)
@@ -86,7 +90,6 @@ export class Structure {
     this.partial = [
       { s: 2180, side: seed % 2 ? 1 : -1, length: 80 },
       { s: 2540, side: seed % 2 ? -1 : 1, length: 60 },
-      { s: 3040, side: seed % 2 ? 1 : -1, length: 60 },
     ]
     for (const gap of this.partial) {
       for (let s = gap.s; s < gap.s + gap.length; s += 20)
@@ -94,22 +97,22 @@ export class Structure {
     }
   }
   // State advances only on fixed ticks. Collision and rendering read the same
-  // panel transform, including the separate expansion-joint plug at the jump.
+  // panel transform, including the buckled lip.
   evolve(p, age, s, d) {
     const before = p.state
     p.age = age
     const a = age - D.vibrationDuration,
       b = a - D.fractureDuration,
       t = b - D.detachmentDuration
-    const hinge = smoothstep(b, 0, D.detachmentDuration)
+    const hinge = clamp(b / D.detachmentDuration, 0, 1) ** 2
     const free = Math.max(0, t)
     const fall = free * (1.7 + 0.5 * car.gravity * free)
     const direction = p.pattern % 2 ? 1 : -1
-    const twist = p.pattern === 2 ? 0.24 : p.pattern === 1 ? -0.12 : 0.084
+    const twist = p.pattern === 2 ? 0.34 : p.pattern === 1 ? -0.31 : 0.1
     p.crack = smoothstep(a, 0, D.fractureDuration)
     p.bank = p.side * (0.004 * Math.sin(24 * age) - twist * hinge - free * (0.09 + 0.032 * p.pattern))
-    p.slope = direction * (hinge * (p.pattern === 3 ? 0.24 : 0.09) + free * (p.pattern === 3 ? 0.33 : 0.148))
-    p.drop = 0.035 * Math.sin(age * 29) + 0.06 * p.crack + hinge * (p === this.plug ? 1.4 : 2.6) + fall
+    p.slope = direction * (hinge * (p.pattern === 3 ? 0.22 : 0.084) + free * (p.pattern === 3 ? 0.33 : 0.148))
+    p.drop = 0.035 * Math.sin(age * 29) + 0.06 * p.crack + hinge * 2.6 + fall
     p.state =
       age < D.vibrationDuration
         ? STRESSED
@@ -132,7 +135,7 @@ export class Structure {
     }
     if (!p.wet && p.drop >= y - 3) {
       p.wet = true
-      d.emit('water', x, 0, s, Math.min(1.4, (1.7 + car.gravity * free) / 32) * (p === this.plug ? 0.57 : 1))
+      d.emit('water', x, 0, s, Math.min(1.4, (1.7 + car.gravity * free) / 32))
     }
   }
   tick(d, c, dt) {
@@ -146,6 +149,13 @@ export class Structure {
         d.emit('snap', h.side * 10.69, this.road.elevation(h.s) + 1, h.s, 0.96)
       }
     }
+    for (const gap of this.partial) {
+      const s = gap.s + 19
+      if (!gap.chips && c.s >= s - Math.max(19, c.vs * 0.82) && c.s < s) {
+        gap.chips = true
+        d.emit('graze', gap.side * 9.5, this.road.elevation(s) + 1.6, s, 0.3)
+      }
+    }
     const shockRadius = Math.max(0, t - 0.56) * 320
     for (let i = 0; i < this.panels.length; i++) {
       const seg = this.road.segments[i],
@@ -156,6 +166,8 @@ export class Structure {
         if (p.state === SUBMERGED) continue
         p.shock = wave >= 0 && wave < 2 ? 0.115 * Math.sin(16 * wave) * Math.exp(-2.4 * wave) : 0
         if (!p.started) {
+          if (s >= D.farEdge) continue
+          const sever = s > D.jumpStart && d.furthest >= D.jumpStart - 325
           const partial = p.broken && d.furthest >= s - Math.max(175, c.speed * (3.08 + p.delay) + 22)
           const lead = D.vibrationDuration + D.fractureDuration + D.detachmentDuration
           const rupture =
@@ -165,9 +177,10 @@ export class Structure {
           // The struck span pulls apart as soon as the player clears it.
           // Cap the tear behind a slow player so the reaction window survives.
           const support = t >= 3.1 && Math.abs(s - D.supports[1]) < 122 && s < d.furthest - 56
-          const exit = s > 2900 && s < 3180 && s < d.furthest - 38
-          if (!partial && !rupture && !support && !exit) continue
+          const exit = s > 2900 && s < D.jumpStart && s < d.furthest - 38
+          if (!sever && !partial && !rupture && !support && !exit) continue
           p.age = exit ? 0.96 - p.delay : rupture && s < 716 ? -p.delay - (716 - s) * 0.019 : -p.delay
+          p.front = rupture && !partial && !sever
           p.started = true
         }
         if (p.started) {
@@ -176,10 +189,13 @@ export class Structure {
         }
       }
     }
-    if (d.furthest > D.jumpStart - 350) {
-      if (this.plug.age < 0) this.plug.age = 0
-      if (this.plug.state < SUBMERGED) this.evolve(this.plug, this.plug.age + dt, D.jumpStart + 3, d)
-      this.ramp = smoothstep(this.plug.age, 0, 1.5)
+    if (d.furthest >= D.jumpStart - 318) {
+      this.rampAge += dt
+      this.ramp = smoothstep(this.rampAge, 0.62, 2.44)
+      if (this.rampAge >= 1.14 && this.rampAge - dt < 1.14) {
+        d.emit('fracture', 0, 61, D.jumpStart, 1)
+        for (const side of [-1, 1]) d.emit('tear', side * 5, 62, D.jumpStart, 0.9)
+      }
     }
     if (this.shockTime < 0 && shockRadius >= Math.abs(c.s - D.supports[1])) {
       this.shockTime = t
@@ -188,18 +204,19 @@ export class Structure {
       c.contacts = 0
     }
   }
+  rise(s) {
+    const distance = clamp(s - D.jumpStart + D.rampLength, 0, D.rampLength)
+    const curve = Math.min(distance, D.rampTransition)
+    return this.ramp * D.rampSlope * ((0.5 * curve * curve) / D.rampTransition + distance - curve)
+  }
   panel(x, s, seg) {
-    if (s >= D.jumpStart && s < D.jumpStart + D.jumpGap && this.plug.age >= 0) return this.plug
     return seg.panels[sideIndex(x)]
   }
   height(x, s, seg, p) {
     if (this.time < 0) return 0
     const ds = s - seg.start - 10
     const wave = p.shock
-    const lip =
-      this.ramp && s <= D.jumpStart && p !== this.plug
-        ? this.ramp * D.rampRise * clamp(1 + (s - D.jumpStart) / D.rampLength, 0, 1)
-        : 0
+    const lip = seg.start < D.jumpStart ? this.rise(s) : 0
     const bend =
       smoothstep(this.time, 1, 3.5) *
       (0.32 * Math.sin((s - 1640) * 0.054) * smoothstep(s, 1490, 1710) * (1 - smoothstep(s, 2640, 2780)) +

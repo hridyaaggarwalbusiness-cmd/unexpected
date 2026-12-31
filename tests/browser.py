@@ -55,6 +55,8 @@ def verify(page):
     def shot(name):
         js("draw()")
         if args.screens:
+            page.wait_for_timeout(310)
+            print(name,flush=True)
             page.screenshot(path=args.screens / f"{name}.png", timeout=60000)
 
     js("gt.game.director.seed=1")
@@ -82,9 +84,14 @@ def verify(page):
     shot("06-bonnet")
     assert js("gt.rig.mode===2")
     keys.press("c")
-    js("reach(310)")
+    js("reach(310);draw();step(2)")
     shot("07-maximum")
     assert js("gt.game.car.gear===7 && gt.game.car.contacts===4")
+    assert js("gt.renderer.blur.active&&gt.renderer.blur.u.strength.value>.9")
+    js("gt.ui.blur='Off'")
+    shot("07-maximum-no-blur")
+    assert js("!gt.renderer.blur.active")
+    js("gt.ui.blur='Auto'")
     keys.up("w")
     if args.screens:
         # One overview shot from an inspection camera outside the three driving modes.
@@ -147,8 +154,8 @@ def verify(page):
     assert js("document.getElementById('shake').ariaPressed==='true'")
     page.locator("#shake").click()
     keys.press("Escape")
-    page.set_viewport_size({"width": 1440, "height": 810})
-    page.wait_for_function("gt.renderer.camera.aspect===1440/810")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.wait_for_function("gt.renderer.camera.aspect===1280/720")
     js("""() => {
        gt.game.director.seed=1
        gt.game.restart()
@@ -157,10 +164,10 @@ def verify(page):
          let count=0
          while(game.car.s<dist&&game.phase==='driving'&&count++<9500){
            const c=game.car, sign=game.director.seed%2?1:-1
-           const goal=(c.s<1290?-1:c.s<1850?sign:c.s<2310?-sign:c.s<2640?sign:-sign)*1.85
+           const goal=(c.s<1290?-1:c.s<1850?sign:c.s<2310?-sign:sign)*1.85
            const e=goal-c.x-.367*c.vx-.57*c.steer
            input.held.delete('KeyD');input.held.delete('KeyA')
-           if(Math.abs(e)>.18)input.held.add(e>0?'KeyD':'KeyA')
+           if(!game.director.won&&Math.abs(e)>.18)input.held.add(e>0?'KeyD':'KeyA')
            step(1)
          }
        }
@@ -202,10 +209,14 @@ def verify(page):
         (2209, "22-partial-collapse"),
         (2525, "24-fracture"),
         (2732, "25-tower-failure"),
-        (2847, "26-jump"),
-        (3046, "27-last-span"),
-        (3162, "28-waterfront"),
-        (3201, "29-safety"),
+        (3005, "26-severed"),
+        (3062, "27-lip"),
+        (3094, "28-takeoff"),
+        (3107, "29-airborne"),
+        (3166, "30-return"),
+        (3184, "31-landing"),
+        (3285, "32-recovery"),
+        (3750, "33-city"),
     ]:
         js(f"drive({pos})")
         shot(name)
@@ -224,23 +235,61 @@ def verify(page):
             assert js("!document.getElementById('incident').hidden")
         if pos == 1255:
             external("18-snapped-hangers", [59, 100, -975], [0, 102, -1050], 58)
+        if pos == 1628:
+            assert js("gt.game.director.rear && document.querySelector('#nav').classList.contains('show')")
+            for width,height,scale in [(1080,607,.81),(780,448,.65),(1280,720,1)]:
+                page.set_viewport_size({"width":width,"height":height})
+                js("scale=>{gt.renderer.scale=scale;gt.renderer.resize();draw()}",scale)
+                assert js("""()=>{
+                  const gl=gt.renderer.gl.getContext(),v=gl.getParameter(gl.VIEWPORT)
+                  const canvas=gl.canvas.getBoundingClientRect()
+                  return v[0]===0 && v[1]===0 && v[2]===gl.drawingBufferWidth &&
+                         v[3]===gl.drawingBufferHeight && canvas.width===innerWidth && canvas.height===innerHeight
+                }""")
         if pos == 2209:
             external("23-falling-deck", [-43, 78, -2154], [0, 54, -2221], 45)
-        if pos == 2847:
-            assert js("gt.game.car.contacts===0")
-    js("step(326)")
+        if pos == 3005:
+            assert js("document.querySelector('#launch').classList.contains('ready')")
+            external("26-fracture", [-36, 76, -3060], [0, 59, -3099], 55)
+        if pos == 3107:
+            assert js("gt.game.car.contacts===0 && gt.game.director.scale<.5")
+        if pos == 3184:
+            assert js("gt.game.director.won && gt.game.car.contacts>0")
+        if pos == 3285:
+            assert js("gt.game.director.state==='RECOVERY_DRIFT' && Math.abs(gt.game.car.slip)>.03")
+    assert js("gt.game.director.state==='SAFE_DRIVE' && gt.game.phase==='driving' && gt.game.director.remainingTime>0")
+    js("step(4200)")
+    assert js("gt.game.car.s>6000 && gt.game.view.s<5720 && gt.game.car.contacts===4")
     keys.up("w")
-    shot("30-escaped")
-    assert js("gt.game.phase==='complete' && gt.game.director.remainingTime>0")
-    page.locator("#resume").click()
-    assert js("gt.game.car.s===710 && gt.game.phase==='driving'")
-    keys.down("w")
-    js("step(7400)")
-    keys.up("w")
-    shot("31-ocean")
-    assert js("gt.game.phase==='failed' && gt.game.director.reason.includes('ocean')")
-    page.locator("#again").click()
-    assert js("gt.game.car.speed===0 && gt.game.phase==='driving'")
+    # Standalone speed-hold test fixture in the browser, never shipped.
+    for speed in [150,180,210,250,310]:
+        js("""speed=>{
+            const g=gt.game,d=g.director,c=g.car
+            g.restart(true)
+            d.active=true;d.time=d.structure.time=22;d.structure.shockTime=1;d.horns=2
+            c.s=d.furthest=2620;c.gear=6;c.speed=c.vs=speed/3.6
+            c.suspension.sample(g.road,c,0,true);g.sync()
+            window.until=condition=>{for(let i=0;i<4800&&!condition()&&g.phase==='driving';i++)step(1)}
+            window.hold=condition=>until(()=>{c.speed=c.vs=speed/3.6;return condition()})
+            hold(()=>c.s>=2960)
+        }""",speed)
+        if speed==150:
+            shot("34-accelerate")
+            assert js("document.querySelector('#pace').textContent.includes('210')")
+        js("hold(()=>!!gt.game.director.flight);until(()=>!!gt.game.director.reason || gt.game.director.won)")
+        assert js("gt.game.director.won")== (speed>=210)
+        if speed==150:
+            js("until(()=>gt.game.car.y<45)")
+            shot("35-falling")
+            js("until(()=>gt.game.director.sinking>.38)")
+            shot("36-water")
+            js("until(()=>gt.game.phase==='failed')")
+            shot("37-failure")
+            page.locator("#resume").click()
+            assert js("gt.game.car.s===710 && gt.game.phase==='driving'")
+        if speed==180:
+            keys.press("r")
+            assert js("gt.game.car.s===710 && !gt.game.director.reason")
     js("gt.game.director.seed=1;gt.game.restart()")
     keys.down("w")
     js("drive(900)")
@@ -249,26 +298,24 @@ def verify(page):
     js("step(760)")
     keys.up("s")
     js("step(443)")
-    shot("32-rear-collapse")
-    external("33-progressive-collapse", [-102, 88, -1190], [0, 44, -1060], 58)
-    js("step(3000)")
-    shot("34-caught")
+    shot("38-rear-collapse")
+    external("39-progressive-collapse", [-102, 88, -1190], [0, 44, -1060], 58)
+    js("until(()=>gt.game.director.state==='FALLING');step(122)")
+    shot("40-caught")
+    js("step(1800)")
     assert js("gt.game.phase==='failed' && gt.game.director.reason.includes('Collapse')")
     page.locator("#resume").click()
     keys.down("w")
     js("drive(2750)")
     keys.up("w")
     keys.down("s")
-    js("""() => {
-      let n=0
-      while(gt.game.car.speed>.1 && n++<1360 && gt.game.phase==='driving') step(1)
-    }""")
+    js("until(()=>gt.game.car.speed<=.1)")
     keys.up("s")
     js("step(7400)")
-    shot("35-timeout")
-    print("timeout result", js("[gt.game.phase,gt.game.director.reason,gt.game.car.s]"), flush=True)
+    shot("41-timeout")
     assert js("gt.game.phase==='failed' && gt.game.director.reason.includes('expired')")
-    keys.press("r")
+    page.locator("#again").click()
+    assert js("gt.game.car.s===16 && !gt.game.director.active && gt.game.director.scale===1")
     # Check renderer resource counts after repeated resets on the same page.
     totals = []
     for _ in range(6):
@@ -299,5 +346,5 @@ with sync_playwright() as playwright:
         executable_path=shutil.which("chromium"),
         args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] if args.swiftshader else [],
     )
-    verify(browser.new_page(viewport={"width": 1440, "height": 810}))
+    verify(browser.new_page(viewport={"width": 1280, "height": 720}))
     browser.close()

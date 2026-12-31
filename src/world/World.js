@@ -34,8 +34,9 @@ export async function createWorld({ scene }, road, d) {
       ship(d)
       effects.update(renderer)
       vehicles(d)
-      if (renderer.economy && key.shadow.mapSize.x > 1024) {
-        key.shadow.mapSize.setScalar(1024)
+      const size = renderer.low ? 1024 : graphics.shadowMapSize
+      if (key.shadow.mapSize.x !== size) {
+        key.shadow.mapSize.setScalar(size)
         key.shadow.map?.dispose()
         key.shadow.map = null
         renderer.gl.shadowMap.needsUpdate = true

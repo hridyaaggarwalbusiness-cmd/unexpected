@@ -34,15 +34,15 @@ export function buildSlabs(scene, road) {
       prev = v
     }
   }
-  function slab(seg, side, start, end, plug) {
+  function slab(seg, side, start, end) {
     const rows = [start, start + 0.13]
-    for (let s = start + 2; s < end - 0.2; s += 2) rows.push(s)
+    for (let s = start + 2; s < end - 0.2; s += seg.city ? 10 : 2) rows.push(s)
     rows.push(end - 0.13, end)
     const begin = points.length,
       startIndex = indices.length,
       edgeIndex = walls.length,
       edgeStart = wallSource.length
-    const p = plug ? structure.plug : seg.panels[side]
+    const p = seg.panels[side]
     for (let j = 0; j < rows.length; j++) {
       const s = rows[j]
       for (let k = 0; k < cols; k++) {
@@ -68,22 +68,11 @@ export function buildSlabs(scene, road) {
     walls.push(bottom, bottom + 1, bottom + 2, bottom, bottom + 2, bottom + 3)
     ranges.push({ seg, p, begin, last, side, startIndex, edgeIndex, edgeStart, edgeEnd: wallSource.length })
   }
-  const approach = {
-    ...road.segments.at(-1),
-    start: B.length,
-    end: B.length + 160,
-    panels: [
-      { bank: 0, slope: 0, crack: 0, side: -1 },
-      { bank: 0, slope: 0, crack: 0, side: 1 },
-    ],
+  for (const seg of road.segments) for (let side = 0; side < 2; side++) slab(seg, side, seg.start, seg.end)
+  for (let s = B.length; s < B.cityEnd; s += 100) {
+    const seg = { ...road.segments.at(-1), start: s, end: s + 100, city: true }
+    for (let side = 0; side < 2; side++) slab(seg, side, s, s + 100)
   }
-  for (const seg of [...road.segments, approach])
-    for (let side = 0; side <= 1; side++) {
-      if (seg.start === D.jumpStart) {
-        slab(seg, side, seg.start, seg.start + D.jumpGap, true)
-        slab(seg, side, seg.start + D.jumpGap, seg.end, false)
-      } else slab(seg, side, seg.start, seg.end, false)
-    }
   const attr = (n, d) => new T.BufferAttribute(new Float32Array(n * d), d).setUsage(T.DynamicDrawUsage)
   const pos = attr(points.length, 3),
     edges = attr(wallSource.length, 3),
@@ -111,7 +100,7 @@ export function buildSlabs(scene, road) {
       for (let i = r.begin; i < r.last; i++) {
         const pt = points[i]
         pt.y = road.surface(pt.x, pt.s, pt.seg)
-        pos.setXYZ(i, pt.x + pt.dx, pt.y, pt.dz - pt.s)
+        pos.setXYZ(i, pt.x, pt.y, -pt.s)
       }
     }
     pos.needsUpdate = true
@@ -134,7 +123,7 @@ export function buildSlabs(scene, road) {
     steel.count = 0
     for (const r of ranges) {
       const { seg, p, side } = r
-      if (seg === approach && r.initialized) continue
+      if (seg.city && r.initialized) continue
       const broken = p.crack
       if (structure.time < 0 && !r.active && r.initialized) continue
       if (structure.time >= 0 && (seg.end < min || seg.start > max)) continue
@@ -149,6 +138,8 @@ export function buildSlabs(scene, road) {
         r.active &&
         r.bent &&
         structure.time > 3.5 &&
+        seg.start !== D.farEdge &&
+        seg.end !== D.jumpStart &&
         r.ramp === structure.ramp
       )
         continue
@@ -156,42 +147,96 @@ export function buildSlabs(scene, road) {
       r.bent = structure.time > 3.5
       r.moved = p.shock || p.state > 0
       changed = true
+      // Both exposed lips share the rising fracture with the roadway.
+      const lip = seg.start === D.farEdge || seg.end === D.jumpStart
       const scissor = p.side * broken * 0.47
       for (let i = r.begin; i < r.last; i++) {
         const { x, s, dx, dz, y } = points[i]
-        const lean = seg === approach ? 0 : structure.height(x, s, seg, p)
-        const dzFall = Math.min(0.42, Math.abs(p.slope) * 0.47)
-        const dxFall = Math.min(0.45, Math.abs(p.bank) * 0.4)
+        const lean = seg.city ? 0 : structure.height(x, s, seg, p)
+        const dzFall = 1 - Math.cos(p.slope)
+        const dxFall = 1 - Math.cos(p.bank)
         const shift = (x - p.side * 5.5) * dxFall
         pos.setXYZ(
           i,
-          x + dx + scissor - shift,
+          x + dx * broken + scissor - shift,
           y + lean,
-          dz - s + dzFall * (s - seg.start - 10) + broken * 0.17 * Math.sign(s - seg.start - 10),
+          dz * (lip ? Math.max(broken, structure.ramp) : broken) -
+            s +
+            dzFall * (s - seg.start - 10) +
+            broken * 0.17 * Math.sign(s - seg.start - 10),
         )
         damage.setX(
           i,
-          Math.max(broken, structure.time > 1 && Math.abs(seg.start - D.supports[1]) < 85 ? 0.65 : 0),
+          Math.max(
+            broken,
+            structure.ramp *
+              T.MathUtils.smoothstep(s, D.jumpStart - 32, D.jumpStart) *
+              (1 - T.MathUtils.smoothstep(s, D.farEdge, D.farEdge + 6)),
+            structure.time > 1 && Math.abs(seg.start - D.supports[1]) < 85 ? 0.65 : 0,
+          ),
         )
       }
       for (let i = r.edgeStart; i < r.edgeEnd; i++) {
         const { index, depth } = wallSource[i]
         edges.setXYZ(i, pos.getX(index), pos.getY(index) - depth, pos.getZ(index))
       }
+      if (
+        lip &&
+        structure.ramp > 0.05 &&
+        p.drop < 55 &&
+        Math.abs(seg.start - carS) < 240 &&
+        steel.count < 1080
+      ) {
+        const sign = seg.end === D.jumpStart ? 1 : -1
+        const at = sign === 1 ? seg.end : seg.start
+        for (let j = 0; j < 22; j++) {
+          const x = p.side * (j + 0.5) * 0.496
+          const h = road.elevation(at) + structure.height(x, at, seg, p)
+          const a = hash(x, at)
+          const len = (1.06 + a * 4) * structure.ramp
+          steel.box(
+            x,
+            h - 0.96 + a,
+            -at,
+            0.57,
+            0.96 + a * 1.9,
+            0.52 + a,
+            j % 2 ? 0x72665d : 0x585053,
+            a * 1.6,
+            a,
+            a,
+          )
+          steel.beam(x, h - 0.33, -at, x + a, h - 0.43 + a * 1.7, -at - sign * len, 0.046, 0x4e3027)
+          if (j % 4 === 0) {
+            steel.box(x, h - 1.72, -at, 0.28, 0.97, 3.5, 0x693625, 0.16 * sign, a)
+            steel.box(x, h - 2.18, -at, 0.56, 0.1, 3.5, 0x3c3031, 0.16 * sign, a)
+          }
+        }
+        steel.beam(
+          p.side * 9.46,
+          road.elevation(at) + structure.height(9.46 * p.side, at, seg, p) + 0.85,
+          -at,
+          p.side * 10.1,
+          road.elevation(at) - 0.6,
+          -at - sign * 2.3,
+          0.15,
+          0x89746a,
+          0.21,
+        )
+      }
       if (broken > 0 && p.drop < 76 && Math.abs(seg.start - carS) < 360 && steel.count < 1225) {
         const dir = side ? 1 : -1
-        const plug = p === structure.plug
-        const z = -seg.start - (plug ? 3 : 10)
+        const z = -seg.start - 10
         const sample = (x, s) => road.elevation(s) + structure.height(x, s, seg, p)
         const mid = sample(dir * 5, -z)
         for (let j = 0; j < 3; j++) {
           const x = dir * (1.5 + j * 3.7)
-          steel.box(x, sample(x, -z) - 1.67, z, 0.38, 0.84, plug ? 5.98 : 19.9, 0x743922, p.slope, 0, p.bank)
-          steel.box(x, sample(x, -z) - 2.08, z, 0.77, 0.15, plug ? 5.98 : 19.9, 0x312625, p.slope, 0, p.bank)
+          steel.box(x, sample(x, -z) - 1.67, z, 0.38, 0.84, 19.9, 0x743922, p.slope, 0, p.bank)
+          steel.box(x, sample(x, -z) - 2.08, z, 0.77, 0.15, 19.9, 0x312625, p.slope, 0, p.bank)
         }
         for (let j = 0; j < 9; j++) {
           const x = dir * (j + 1),
-            s = -z - (plug ? 2.9 : 9.9)
+            s = -z - 9.9
           steel.beam(
             x,
             sample(x, s) - 0.65,

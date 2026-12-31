@@ -49,7 +49,7 @@ export class BridgeMotion {
       (r.kind === 'hanger' || r.kind === 'lamp')
     )
       return null
-    if (!d.active) return m
+    if (!d.active || s >= D.farEdge) return m
     if (r.kind === 'lamp') {
       for (const o of d.traffic.blockages)
         if (o.kind === 'pole' && o.age >= 0 && Math.abs(o.s - s) < 0.05 && o.side === Math.sign(x))
@@ -140,6 +140,10 @@ export class BridgeMotion {
     const h = this.road.elevation(s)
     const dy = structure.height(x, s, joint, p)
     loc[13] += dy
+    if (s < D.jumpStart && s > D.jumpStart - D.rampLength && r.kind === 'road') {
+      const slope = (structure.rise(s + 10) - structure.rise(s - 10)) / 20
+      tilt(out, x, h + dy, z, Math.atan(slope), 'x')
+    }
     loc[12] += side * p.crack * 0.48
     if (p.age > 0) {
       tilt(out, x, h + dy, z, p.bank)

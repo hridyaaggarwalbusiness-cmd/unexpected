@@ -446,10 +446,13 @@ export function makeAurex(scene) {
       mirrorRig.position.y = 0.019 * Math.exp(-shock * 3.75) * Math.sin(67 * shock)
       root.position.set(c.x, c.y, -c.s)
       root.rotation.y = -c.yaw
-      pivot.rotation.set(c.pitch, 0, c.roll, 'YXZ')
+      // In the fall the wheels and brake assemblies rotate with the chassis.
+      const rigid = d.reason && d.crossing.fallAge >= d.crossing.release
+      root.rotation.set(rigid ? c.pitch : 0, -c.yaw, rigid ? c.roll : 0, 'YXZ')
+      pivot.rotation.set(rigid ? 0 : c.pitch, 0, rigid ? 0 : c.roll, 'YXZ')
       for (let i = 0; i < 4; i++) {
         const w = rig[i]
-        w.pivot.position.y = c.wheels[i] - c.y + car.wheelRadius
+        w.pivot.position.y = rigid ? car.wheelRadius - car.travel : c.wheels[i] - c.y + car.wheelRadius
         w.pivot.rotation.y = w.front ? -c.wheelAngle : 0
         w.spin.rotation.x = -c.spin
       }
