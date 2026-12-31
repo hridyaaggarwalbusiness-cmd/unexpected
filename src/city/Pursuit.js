@@ -1,9 +1,11 @@
 import { MathUtils as M } from 'three'
+import { CrashRig } from './CrashRig.js'
 import { Fleet } from './Fleet.js'
 import { Incidents } from './Incidents.js'
 import { BORDER, MOTORWAY, TUNNEL, PORTAL, route, boundary, clamp, district, onHighway } from './Network.js'
 
 export class Pursuit {
+  rig = new CrashRig()
   fleet = new Fleet()
   events = new Incidents()
   heli = {}
@@ -68,6 +70,7 @@ export class Pursuit {
     h.light = (1 - cover) * this.fade * clamp((h.s - c.s + 25) / 45, 0, 1)
   }
   update(dt, c) {
+    this.rig.begin(this,c)
     this.time += dt
     this.tunnel =
       M.smoothstep(c.s, TUNNEL - 12, TUNNEL + 9) * (1 - M.smoothstep(c.s, PORTAL - 8, PORTAL + 12))
@@ -79,7 +82,7 @@ export class Pursuit {
         this.chasing = true
         if (!this.nav || this.ticks++ % 12 === 0) this.nav = route(c, onHighway(c) ? boundary : undefined)
         this.events.update(c, this, dt)
-        if (c.s >= BORDER) {
+        if (c.s >= BORDER && !this.events.active && this.events.breach>=0 && !this.events.camera.shot) {
           this.chasing = false
           this.finished = true
           this.radio = 2
@@ -107,6 +110,8 @@ export class Pursuit {
     }
     this.fade = clamp(this.fade + dt * (this.chasing ? 0.65 : -0.29), 0, 1)
     this.fleet.update(dt, c, this)
+    this.rig.solve(dt,this,c)
+    this.events.camera.update(dt,this,c)
     this.flight(c, dt)
     if (this.fleet.capture >= 4 && this.chasing) {
       this.failed = true

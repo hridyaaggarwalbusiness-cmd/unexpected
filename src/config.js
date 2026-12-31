@@ -48,6 +48,8 @@ export const car = {
   highSpeedSteeringAngle: 5,
   steeringResponse: 7.5,
   steeringReturn: 9,
+  counterResponse: 15, urbanGrip: 21, highwayGrip: 13, driftAngle: .39,
+  turnAssist: .76, recoveryRate: 7.5,
   suspensionFrequency: 2.3,
   suspensionDamping: 0.75,
   travel: 0.14,

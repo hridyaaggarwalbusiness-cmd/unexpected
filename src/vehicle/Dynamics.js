@@ -94,7 +94,12 @@ export class Dynamics {
       power * this.throttle * clutch * (this.reverse ? -1 : 1) * (1 - this.brake) * (1 - this.eBrake * 0.8)
     const drag = (0.5 * 1.225 * C.dragArea * v * v) / C.mass
     const coast = C.gravity * C.rolling + (1 - this.throttle) * (0.46 + 0.006 * v)
-    const resist = coast + C.brakeDeceleration * Math.min(1, this.brake + this.eBrake * 0.62)
+    const countersteer=this.city&&this.steer*input.turn<0
+    // Predict lateral load at the next steering sample, before full lock.
+    const demand=this.city&&input.turn&&!countersteer&&!input.handbrake ?
+      Math.abs(this.steer+.18*input.turn)*v : 0
+    const assistBrake=C.turnAssist*clamp((demand-19)/29,0,1)
+    const resist = coast + C.brakeDeceleration * Math.min(1, this.brake + this.eBrake * 0.62 + assistBrake)
     const prev = this.speed
     if (contact) {
       const free = this.speed + (drive / C.mass) * contact * dt
@@ -112,7 +117,7 @@ export class Dynamics {
     // turn at speed. The body can yaw past the direction of travel under slip.
     const angle =
       C.highSpeedSteeringAngle + (C.lowSpeedSteeringAngle - C.highSpeedSteeringAngle) / (1 + (v / 10) ** 2)
-    this.steer = damp(this.steer, input.turn, input.turn ? C.steeringResponse : C.steeringReturn, dt)
+    this.steer = damp(this.steer, input.turn, countersteer?C.counterResponse:input.turn ? C.steeringResponse : C.steeringReturn, dt)
     this.wheelAngle = degToRad(angle) * this.steer
     const grip = C.gravity * C.grip * (1 - 0.24 * this.brake) * (1 - 0.36 * this.eBrake)
     const wanted = (this.speed * Math.tan(degToRad(angle))) / C.wheelBase
@@ -126,8 +131,8 @@ export class Dynamics {
       const lock = Math.abs(err) < 0.67 && !input.turn && v > 2 ? clamp(err * 4, -1.7, 1.7) : 0
       const urban = this.s < MOTORWAY || this.s > BORDER
       const rate = urban
-        ? Math.min(v * 0.22, 1.8, 21 / Math.max(1, v))
-        : Math.min(v * 0.19, 1.4, 13 / Math.max(1, v))
+        ? Math.min(v * 0.22, 1.8, C.urbanGrip / Math.max(1, v))
+        : Math.min(v * 0.19, 1.4, C.highwayGrip / Math.max(1, v))
       this.yawRate = damp(
         this.yawRate,
         this.steer * rate * Math.sign(this.speed) * (1 + 0.45 * this.eBrake) + lock,
@@ -137,8 +142,8 @@ export class Dynamics {
       this.travelYaw += this.yawRate * dt
       this.slip = damp(
         this.slip,
-        this.steer * (0.02 + 0.39 * this.eBrake) * clamp(this.speed / 11, -1, 1),
-        6,
+        this.steer * (0.02 + C.driftAngle * this.eBrake) * clamp(this.speed / 11, -1, 1),
+        countersteer?11:C.recoveryRate,
         dt,
       )
       this.yaw = this.travelYaw + this.slip
