@@ -30,11 +30,12 @@ export class Suspension {
     for (let i = 0; i < 4; ++i) {
       const w = this.wheels[i]
       const ground = road.getRoadHeight(car.x + cos * w.x + sin * w.s, -(car.s + cos * w.s - sin * w.x), w)
-      const load = 0.0033 * car.ax * w.front + 0.003 * car.ay * w.side
+      const load = Math.max(-0.084, Math.min(0.084, 0.0033 * car.ax * w.front + 0.003 * car.ay * w.side))
       if (initial) {
         w.body = ground
         w.vy = 0
         w.contact = true
+        w.ground = ground
       }
       if (car.terrain && ground > w.body + 0.65) {
         w.body = ground - 0.1
@@ -47,7 +48,7 @@ export class Suspension {
         // Damping acts across the spring. Damping absolute vertical velocity
         // would bottom out the suspension on a long climb at high speed.
         const roadVy = dt && w.contact ? Math.max(-4, Math.min(4, (ground - w.ground) / dt)) : 0
-        const force = spring * (compression + load) - (car.settle ? 1.19 : 1) * damping * (w.vy - roadVy)
+        const force = spring * (compression + load) - (car.settle ? 1.19 : car.city ? 1.18 : 1) * damping * (w.vy - roadVy)
         w.vy += Math.max(-C.gravity, Math.min(75, force)) * dt
         contacts++
       } else w.vy -= C.gravity * dt

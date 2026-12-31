@@ -187,10 +187,6 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
     }
     if (i === 0)
       for (const name of [
-        'wheel',
-        'reveal',
-        'lateral',
-        'aerial',
         'jackknife',
         'rockfall',
         'tunnel',
@@ -198,6 +194,7 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
         'blockade',
       ])
         assert.ok(shots.has(name), name)
+    assert.equal(shots.size, 5)
     assert.equal(fx.length, 1)
     assert.ok(fx[0] > BLOCK + 19)
     assert.equal(p.radio, 2)
@@ -328,6 +325,8 @@ test('driver interruption, pause, reduced motion and reset release the pursuit c
   g.pause()
   g.input.turn = -1
   step(g, 4)
+  assert.ok(p.events.camera.shot)
+  step(g, 12)
   assert.equal(p.events.camera.shot, null)
   assert.equal(g.director.scale, 1)
   g.retryPursuit()
@@ -433,4 +432,38 @@ test('the same telegraphed rear attack connects or misses after a lane change', 
     assert.equal(p.fleet.attack, null)
     assert.equal(p.fleet.contacts, 0)
   }
+})
+
+test('pursuit framing holds a steady horizon alongside police and contains the wreck on tracking shots', async () => {
+  const { PerspectiveCamera, Vector3 } = await import('three')
+  const { Rig } = await import('../src/rendering/Camera.js')
+  const { place } = await import('../src/world/Path.js')
+  const g = city(1)
+  g.retryPursuit()
+  g.input.gas = true
+  const p = g.director.pursuit, cam = new PerspectiveCamera(56, 16/9, 0.12, 5000)
+  const rig = new Rig(cam, g.road, p.fleet), point = new Vector3(), dir = new Vector3()
+  let last, count = 0
+  const framed = new Set()
+  for (let i = 0; i < 9000 && !p.finished; i++) {
+    g.advance(1/60)
+    rig.update(g.view, 1/60)
+    rig.disaster(g.view, g.director, false)
+    cam.updateMatrixWorld()
+    const shot = p.events.camera.shot
+    if (shot && shot.beat >= 1 && shot.beat <= 3) {
+      const v = shot.target
+      place(point, v.x, g.road.elevation(v.s) + v.lift + 0.9, v.s).project(cam)
+      assert.ok(Math.abs(point.x) < 0.8 && Math.abs(point.y) < 0.8 && Math.abs(point.z) < 1)
+      framed.add(shot.kind)
+    }
+    const pitch = cam.getWorldDirection(dir).y
+    if (!shot && last !== undefined) {
+      assert.ok(Math.abs(pitch - last) < 0.006)
+      count++
+    }
+    last = shot ? undefined : pitch
+  }
+  assert.equal(framed.size, 5)
+  assert.ok(count > 4000)
 })

@@ -9,6 +9,8 @@ const keys = [
   's',
   'y',
   'speed',
+  'vx',
+  'vs',
   'yaw',
   'pitch',
   'roll',
@@ -102,11 +104,9 @@ export class Game extends EventTarget {
     }
     if (this.director) this.director.crossing.step(dt, this.input)
     else this.car.step(dt, this.input)
+    if (this.director) this.director.tick(dt)
     if (this.car.crash > 0.06) this.dispatchEvent(new Event('collision'))
-    if (this.director) {
-      this.director.tick(dt)
-      return
-    }
+    if (this.director) return
     if (!this.reached && this.progress >= simulation.emergencyAt) {
       this.reached = true
       this.dispatchEvent(new Event('emergency-marker'))

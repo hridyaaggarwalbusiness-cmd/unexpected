@@ -126,6 +126,7 @@ export class Incidents {
     if (!e.struck && lost && e.age > (e.replaceAfter || 0)) {
       e.replaceAfter = e.age + 0.65
       this.reserve(e, c)
+      if (this.camera.shot?.kind === e.kind) this.camera.shot.target = e.police[0]
     }
     for (let i = 0; i < e.police.length; i++) {
       const v = e.police[i]
@@ -259,7 +260,7 @@ export class Incidents {
     for (const e of this.list) {
       const left = e.s - c.s
       if (e.kind === 'blockade' && this.breach >= 0) continue
-      if (left < -520 && e.state === 'PRELOAD') continue
+      if (left < -520 && p.s > e.s && e.state === 'PRELOAD') continue
       if (left <= 480 && e.state === 'PRELOAD') this.arm(e, c)
       if (
         !this.active &&
@@ -281,8 +282,8 @@ export class Incidents {
         if (
           v &&
           gap > 0 &&
-          gap < c.vs * 0.19 + (block ? 3 : e.kind === 'jackknife' ? 8 : 0) &&
-          (block || e.s - c.s < 5)
+          gap < c.vs * 0.32 + (block ? 3 : e.kind === 'jackknife' ? 8 : 0) &&
+          (block || e.s - c.s < 16)
         )
           e.preview = this.camera.play(p, c, e.kind, v, 4.72)
       }
@@ -309,7 +310,7 @@ export class Incidents {
     }
     this.bodies.length = 0
     for (const e of this.list)
-      if (e.age >= 0 && Math.abs(e.s - c.s) < 450) {
+      if (e.age >= 0 && (this.active === e || Math.abs(e.s - c.s) < 450)) {
         for (const v of e.parts) if (!v.loose || v.loose.t < 1.3) this.bodies.push(v)
       }
   }

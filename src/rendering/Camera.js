@@ -1,4 +1,6 @@
-import { cameraClearance } from '../city/Network.js'
+import { waterHeight } from '../city/Marina.js'
+import { delta, TUNNEL, PORTAL } from '../city/Network.js'
+import { CameraArm } from './CameraArm.js'
 import { place, heading } from '../world/Path.js'
 import * as T from 'three'
 import { disaster as D, bridge, chase as K } from '../config.js'
@@ -6,10 +8,10 @@ const { damp, clamp, lerp } = T.MathUtils
 export class Rig {
   mode = 0
   yaw = 0
-  lag = 0
-  clearance = 0
+  anchor = new CameraArm()
+  grade = 0
   side = 0
-  lift = 0
+  lift = K.followHeight
   fov = K.baseFOV
   target = new T.Vector3()
   constructor(camera, road, fleet) {
@@ -40,65 +42,39 @@ export class Rig {
     cam.updateProjectionMatrix()
   }
   update(c, dt) {
+    this.dt = dt
     const cam = this.cam
     const speed = clamp(Math.abs(c.speed) / 86, 0, 1)
-    const acc = clamp(c.ax / 10, -1.25, 1)
-    this.yaw = damp(this.yaw, clamp(c.yaw * 0.65 - c.slip * 0.32, -0.32, 0.32), K.rotationDamping, dt)
-    this.lag = damp(this.lag, acc * K.accelerationLag, K.positionDamping, dt)
-    this.side = damp(this.side, c.steer * K.steeringOffset + c.slip * 0.85, 8, dt)
-    // Bring the chase camera over a trailing roof as traffic closes in.
-    // The short rear view still sees that vehicle.
-    let obstruction = 0
-    if (c.city && this.mode !== 2) {
-      const sin = Math.sin(c.yaw),
-        cos = Math.cos(c.yaw)
-      for (const v of this.fleet?.cars ?? []) {
-        if (!v.active) continue
-        const dx = c.x - v.x,
-          ds = c.s - v.s
-        const rear = dx * sin + ds * cos
-        const wide = v.model === 'bus' || v.model === 'truck'
-        if (rear < 1 || rear > 14 || Math.abs(dx * cos - ds * sin) > 2.4) continue
-        const amount = (1 - T.MathUtils.smoothstep(rear, wide ? 9 : 7, 14)) * (wide ? 1.7 : 1)
-        obstruction = Math.max(obstruction, amount)
-      }
-    }
-    this.clearance = damp(this.clearance, obstruction, obstruction > this.clearance ? 19 : 5, dt)
+    const hood = this.mode === 2, low = this.mode === 1
     const road = this.road.elevation(c.s)
-    this.lift = damp(this.lift, c.y - road, 11, dt)
+    const anchor = this.anchor
+    anchor.follow(c, dt * (this.roam?.d.scale ?? 1), c.city ? 0 : c.y - road)
+    const a = c.city ? c.yaw - 0.7 * c.slip : clamp(c.yaw * 0.65 - c.slip * 0.32, -0.32, 0.32)
+    this.yaw += delta(a - this.yaw) * (1 - Math.exp(-K.rotationDamping * dt))
+    const sin = Math.sin(hood ? c.yaw : this.yaw), cos = Math.cos(hood ? c.yaw : this.yaw)
+    this.side = damp(this.side, hood ? 0 : c.steer * K.steeringOffset, 7, dt)
     this.fov = damp(this.fov, lerp(K.baseFOV, K.maximumFOV, speed ** 1.32), 3.9, dt)
-    const vibration = c.settle ? 0 : c.impact * Math.sin(c.s * 1.14)
-    const feedback = speed ** 3 * (0.005 * Math.sin(c.s * 1.19) + 0.003 * Math.sin(c.s * 2.39))
-    const low = this.mode === 1,
-      hood = this.mode === 2
-    const pitch = this.road.elevation(c.s + 4) - road
-    const distance = hood
-      ? -0.49
-      : (low ? 5.36 : K.followDistance) + this.lag - 0.52 * speed + Math.max(0, this.lag) * 0.28
-    const height = hood ? 1.09 : low ? 1.24 : K.followHeight
-    const a = hood ? c.yaw : this.yaw
-    const x = c.x - Math.sin(a) * distance - (hood ? 0 : this.side * 1.19)
-    const z = -c.s + Math.cos(a) * distance
-    const center = this.road.centerX(-z)
-    cam.position.set(
-      clamp(x, center - bridge.edge + 0.35, center + bridge.edge - 0.35),
-      Math.max(
-        this.road.elevation(-z) + 0.57,
-        road + height + this.lift + feedback + vibration * 0.045 - distance * pitch * 0.25,
-      ),
-      z,
-    )
+    const slope = (this.road.elevation(c.s + 6) - this.road.elevation(c.s - 6)) / 12
+    this.grade = damp(this.grade, slope * cos, 7, dt)
+    const distance = hood ? -0.49 : low ? 5.36 : K.followDistance
+    // A steady, roof-clearing line of sight. No distance or pitch response
+    // to the presence of a follower in the adjacent lane.
+    const height = hood ? 1.09 : low ? 1.38 : c.city ? 2.52 : K.followHeight
+    this.lift = damp(this.lift, height, 9, dt)
+    const base = road + anchor.height
+    const x = anchor.x - sin * distance - cos * this.side
+    const z = -anchor.s + cos * distance - sin * this.side
+    cam.position.set(c.city ? x : clamp(x, -bridge.edge + 0.35, bridge.edge - 0.35),
+      Math.max(this.road.elevation(-z) + 0.57, base + this.lift - distance * this.grade), z)
     const ahead = K.lookAhead
-    this.target.set(
-      c.x + Math.sin(a) * ahead + (hood ? 0 : this.side * 1.16),
-      road +
-        (hood ? 0.63 : low ? 0.72 : 0.88) +
-        pitch * ahead * 0.25 +
-        this.lift * 0.56 +
-        vibration * 0.026 +
-        Math.min(0, acc) * 0.071,
-      -c.s - ahead * Math.cos(a),
-    )
+    this.target.set(anchor.x + sin * ahead, base + (hood ? 0.63 : low ? 0.72 : 0.88) +
+      this.grade * ahead, -anchor.s - ahead * cos)
+    if (c.city && !hood && this.roam) {
+      const y = base + (low ? 1.36 : 2.14)
+      const dx = x - anchor.x, ds = -z - anchor.s, dy = cam.position.y - y
+      const u = anchor.cast(this.roam, anchor.x, anchor.s, y, dx, ds, dy, dt)
+      cam.position.set(anchor.x + dx * u, y + dy * u, -anchor.s - ds * u)
+    }
     cam.lookAt(this.target)
     const fit = T.MathUtils.clamp(1.7778 / cam.aspect, 0.87, 1.53)
     cam.fov =
@@ -111,7 +87,6 @@ export class Rig {
   rotation = new T.Quaternion()
   disaster(c, d, reduced) {
     this.direct(c, d, reduced)
-    if (d.pursuit.active && d.cinema.real - d.cinema.notice > 0.05) this.street(c, d, reduced)
     const turn = heading(c.s)
     if (turn > 0) {
       const cam = this.cam
@@ -123,132 +98,46 @@ export class Rig {
       cam.position.applyQuaternion(this.rotation).add(this.world)
       cam.quaternion.premultiply(this.rotation)
     }
-  }
-  street(c, d, reduced) {
-    const event = d.pursuit.events,
-      cam = this.cam
-    const age = d.cinema.notice < 0 ? 4 : d.cinema.real - d.cinema.notice
-    const weight = T.MathUtils.smoothstep(age, 0.05, 0.85)
-    const hood = this.mode === 2,
-      low = this.mode === 1
-    const a = c.yaw - (hood ? 0 : 0.57 * c.slip + 0.044 * c.steer)
-    const sin = Math.sin(a),
-      cos = Math.cos(a)
-    const jolt = (reduced ? 0.1 : 1) * event.crash * Math.sin(58 * d.clock)
-    const side = hood ? 0 : 0.25 * c.steer + event.pulse * 0.93 + jolt * 0.12
-    const back = hood
-      ? -0.49
-      : (low ? 5.1 : 5.85) + this.lag + 0.63 * event.pulse ** 2 - 0.56 * this.clearance
-    const lift = hood ? 1.08 : (low ? 1.36 : 2.09) + this.clearance * 1.37
-    const pitch = (this.road.elevation(c.s + 4 * cos) - this.road.elevation(c.s)) * 0.25
-    this.focus.set(
-      c.x - sin * back - cos * side,
-      c.y + lift - pitch * back + jolt * 0.074,
-      -c.s + cos * back - sin * side,
-    )
-    if (!hood) {
-      const over = cameraClearance(this.focus.x, -this.focus.z)
-      if (over > 0) {
-        const shift = clamp(over / Math.max(back, 1), 0, 0.6)
-        this.focus.x += shift * (c.x - this.focus.x)
-        this.focus.z += shift * (-c.s - this.focus.z)
-        this.focus.y += shift * 1.45
-      }
-    }
-    cam.position.lerp(this.focus, weight)
-    this.target.lerp(
-      this.focus.set(
-        c.x + sin * 12,
-        c.y + (hood ? 0.61 : (low ? 0.84 : 1.06) - this.clearance * 2.45) + 12 * pitch,
-        -c.s - 12 * cos,
-      ),
-      weight,
-    )
-    cam.lookAt(this.target)
-    const shot = event.camera.shot
+    const shot = d.pursuit.events.camera.shot
     if (shot && !reduced) this.patrolShot(c, d.pursuit, shot)
   }
   patrolShot(c, p, shot) {
-    const { kind, age, beat, target: v } = shot,
-      cam = this.cam
-    const toward = c.x > 0 ? -1 : 1
-    const side = (v?.x ?? c.x) > 0 ? -1 : 1
-    const compose = (x, s, y, subject, raise, mm, bias = 0, lead = 0) => {
-      const ground = this.road.elevation(s)
-      const height = this.road.elevation(subject.s) + (subject.lift || 0)
-      // Keep the lens inside the rails. Lift over intervening traffic.
-      x = clamp(x, -9.08, 9.08)
-      for (const car of p.rig.bodies) {
-        if (
-          (car === p.d.game.car && subject === c) ||
-          car === subject ||
-          car.fixed ||
-          Math.abs(s - subject.s) < 0.01
-        )
-          continue
-        const u = (car.s - subject.s) / (s - subject.s)
-        if (u < 0.2 || u > 1.35 || Math.abs(car.x - lerp(subject.x, x, u)) > 1.45) continue
-        y = Math.max(y, (car.model === 'bus' || car.model === 'truck' ? 3.6 : 2.2) + (car.lift || 0))
-      }
-      this.orientation.copy(cam.quaternion)
-      cam.position.set(x, ground + y, -s)
-      cam.lookAt(subject.x + bias, height + raise, -subject.s - lead)
-      const blend = T.MathUtils.smoothstep(age, shot.seconds - (shot.seconds > 1 ? 0.24 : 0.09), shot.seconds)
-      if (blend > 0) {
-        cam.position.lerp(this.focus.set(c.x, c.y + 2.7, -c.s + 6), blend)
-        cam.position.y += Math.sin(Math.PI * blend) * 3.4
-        cam.quaternion.slerp(this.orientation, blend)
-      }
-      cam.fov = lerp(
-        T.MathUtils.radToDeg(2 * Math.atan(18 / (mm * Math.max(1.12, cam.aspect)))),
-        cam.fov,
-        blend,
-      )
-      cam.updateProjectionMatrix()
+    const { age, beat, target: v, side } = shot, cam = this.cam
+    // Entry and exit stay on the playable side of the car. Matched cuts
+    // across the action axis avoid interpolating through the wreck.
+    const shoulder = beat === 0 || beat === 4
+    const reveal = beat === 3
+    const weight = beat === 0 ? T.MathUtils.smoothstep(age, 0, 0.42)
+      : beat === 4 ? 1 - T.MathUtils.smoothstep(age, 4.12, shot.seconds) : 1
+    const subject = shoulder ? c : v
+    const tunnel = subject.s >= TUNNEL && subject.s < PORTAL
+    const lift = subject.lift || 0
+    const h = this.road.elevation(subject.s)
+    const x = clamp(subject.x + side * (shoulder ? 3.25 : reveal ? 5.7 : 8.6), -8.35, 8.35)
+    const s = subject.s + (shoulder ? -8 : reveal ? 11 : -9 + 2 * T.MathUtils.smoothstep(age, 0.52, 2.8))
+    const aim = h + (shoulder ? 1 : 0.95 + lift)
+    let y = this.road.elevation(s) + (shoulder ? 3.75 : reveal ? 3.9 : 2.6 + lift * 0.36)
+    // Sweep the full sightline, including the lens, against crash actors.
+    for (const body of p.rig.bodies) {
+      if (body === subject || (shoulder && body === p.d.game.car)) continue
+      const dx = x - subject.x, ds = s - subject.s
+      const u = clamp(((body.x - subject.x) * dx + (body.s - subject.s) * ds) / (dx * dx + ds * ds), 0.2, 1)
+      const gap = Math.hypot(body.x - subject.x - dx * u, body.s - subject.s - ds * u)
+      if (gap > (body.l || 2.5) + 0.32) continue
+      const top = body.kind === 'rock' ? body.y + body.w :
+        (body.lift || 0) + (body.kind === 'trailer' || body.kind === 'truck' || body.model === 'bus' ? 4.1 : 2.2)
+      if (top < 7) y = Math.max(y, h + top + 0.45)
     }
-    if (kind === 'wheel')
-      return compose(c.x + toward * 1.74, c.s + 2.75, 0.45, c, 0.69, 27, toward * 1.46, -2)
-    if (kind === 'lateral') return compose(c.x - toward * 7.9, c.s + 1.5 - 4 * age, 0.94, c, 0.69, 39)
-    if (kind === 'aerial') return compose(c.x + toward * 12, c.s - 34, 28, c, 0.4, 25, 0, -12)
-    if (kind === 'reveal') return compose(v.x + side * 4.55, v.s + 5.35 + age, 0.79, v, 0.8, 38)
-    if (beat === 0) {
-      const lead = clamp((v.vs || 0) * 0.085, 0, 6)
-      return compose(v.x + side * 8.5, v.s + 9 + lead, 1.16, v, 1, 26, 0, lead * 0.62)
-    }
-    if (kind === 'blockade' && beat === 1)
-      return compose(v.x + side * 8.8, v.s + 5.8, 0.73, v, 0.92, 28, 0, -0.24)
-    if (beat === 4) {
-      return compose(c.x + toward * 2.38, c.s + 10.08, 1.42, c, 1.16, 43, toward * 0.82, -2.8)
-    }
-    if (beat === 3)
-      return compose(
-        kind === 'jackknife' ? -side * 7.1 : v.x + side * 7.3,
-        v.s - 6 + 2 * T.MathUtils.smoothstep(age, 3.1, 4),
-        0.48,
-        v,
-        0.82,
-        30,
-      )
-    if (beat === 2 && kind === 'jackknife')
-      return compose(-side * 7.8, v.s - 9 + T.MathUtils.smoothstep(age, 1.65, 3.12), 0.35, v, 0.95, 29)
-    if (beat === 2 && kind !== 'rockfall' && kind !== 'tunnel')
-      return compose(
-        v.x + side * 6.7,
-        v.s + 7.7 - 3 * T.MathUtils.smoothstep(age, 1.65, 3.12),
-        0.38,
-        v,
-        0.86,
-        kind === 'pileup' ? 25 : 30,
-      )
-    if (kind === 'jackknife') return compose(-side * 8.15, v.s - 8.5, 0.71, v, 1.22, 30, side * 0.59, 1)
-    if (kind === 'tunnel') return compose(v.x + side * 4.3, v.s - 7.4, 0.68, v, 0.79, 34)
-    if (kind === 'pileup') return compose(v.x + side * 6, v.s - 8, 0.53, v, 1.16, 29)
-    if (kind === 'rockfall') {
-      const lateral = Math.sign(v.wz || 1)
-      return compose(v.x + 6.3 * lateral, v.s - 6.8, 0.39, v, 0.78, 32)
-    }
-    if (beat === 1) return compose(v.x + side * 6.1, v.s + 7.4, 0.4, v, 0.91, 31)
-    compose(v.x + side * 7.9, v.s - 4.7, 0.39, v, 0.91, 33)
+    shot.eyeHeight = Math.max(y - h, damp(shot.eyeHeight ?? 0, y - h, 4, this.dt))
+    y = h + Math.min(tunnel ? 4.7 : 6.6, shot.eyeHeight)
+    this.orientation.copy(cam.quaternion)
+    this.focus.copy(cam.position)
+    place(cam.position, x, y, s)
+    cam.lookAt(place(this.world, subject.x, aim, subject.s + (shoulder ? 3.5 : 0)))
+    cam.position.lerp(this.focus, 1 - weight)
+    cam.quaternion.slerp(this.orientation, 1 - weight)
+    cam.fov = lerp(cam.fov, clamp(52 / Math.min(1.23, cam.aspect), 42, 82), weight)
+    cam.updateProjectionMatrix()
   }
   direct(c, d, reduced) {
     const cam = this.cam
@@ -348,14 +237,13 @@ export class Rig {
       return
     }
     const shock = d.structure.shockTime < 0 ? -1 : t - d.structure.shockTime
-    const intensity = reduced ? 0.14 : 1
+    const intensity = reduced ? 0 : 0.4
     const hit = t < 0.17 ? (1 - t / 0.17) ** 2 : 0
-    const rumble = 1 - smoothstep(d.distanceToCollapse, 0, 170)
     const shake = (age) =>
-      age >= 0 && age < 2.2
+      age >= 0 && age < 0.62
         ? Math.exp(-age * 4.7) * Math.sin(age * 38) + 0.28 * Math.exp(-age * 1.9) * Math.sin(age * 14)
         : 0
-    const pulse = intensity * (1.24 * shake(t) + 0.92 * shake(shock) + 0.21 * rumble * Math.sin(18 * t))
+    const pulse = intensity * (1.24 * shake(t) + 0.92 * shake(shock))
     const distanceGain = clamp((D.supports[1] + cam.position.z) / 162, 0.55, 1.14)
     cam.position.x += clamp(-0.18 * intensity * hit + 0.092 * pulse, -0.18, 0.18) * distanceGain
     cam.position.y += D.maximumVerticalOffset * clamp(pulse, -1, 1)
@@ -403,8 +291,46 @@ export class Rig {
     cam.fov = lerp(cam.fov, lens, f)
     cam.updateProjectionMatrix()
   }
+  explore(view, pos, dt, sit) {
+    const w = this.roam, cam = this.cam, anchor = this.anchor
+    const preview = w.panel?.preview
+    const vehicle = !!w.vehicle || !!w.boat
+    const scenic = w.scenic > w.time
+    if (preview) pos = preview
+    const yaw = preview ? preview.yaw + 2.45 + 0.18 * Math.sin(w.time) : scenic ? w.time * 0.34 : w.orbit
+    const tilt = preview ? 0.22 : scenic ? 0.28 : w.tilt - (w.wanted?.kick || 0)
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw)
+    const height = preview ? 0.76 : scenic ? 2.6 : lerp(1.28 + 0.38 * view.driver.swim, 1.15, sit)
+    const base = pos.y + height
+    const ride = (w.boat ?? w.transition?.boat)?.type === 'speedboat' ? 11 : 7.45
+    const range = preview ? 5.4 : scenic ? 13 : lerp(3.5 - view.driver.aim * 1.75, ride, sit)
+    const side = preview ? 1.2 : 0.47 * view.driver.aim
+    const foot = !vehicle && !w.transition && !preview
+    const mount = preview || w.vehicle || w.boat || w.transition?.v || w.transition?.boat
+    if (preview !== this.preview) {
+      anchor.reset()
+      this.preview = preview
+    }
+    anchor.follow(pos, w.panel.open ? 0 : dt, base)
+    const x = anchor.x, s = anchor.s, y = Math.max(anchor.height, waterHeight(x, s, w.time) + 0.29)
+    const dx = -range * sin + cos * side, ds = -range * cos - sin * side
+    const dy = Math.max(w.land.getRoadHeight(x + dx, -s - ds) + 0.32 - y,
+      waterHeight(x + dx, s + ds, w.time) + 0.26 - y,
+      Math.tan(tilt) * range + lerp(0.12, 0.56, sit))
+    const u = anchor.cast(w, x, s, y, dx, ds, Math.min(dy, w.inside ? 1.45 : 12), dt, mount)
+    view.person.visible = !foot || anchor.arm > 0.64
+    place(cam.position, x + dx * u, y + Math.min(dy, w.inside ? 1.45 : 12) * u, s + ds * u)
+    const ahead = 2.15 * sit
+    place(this.target, x + sin * ahead + cos * side * u, y, s + cos * ahead - sin * side * u)
+    cam.lookAt(this.target)
+    cam.fov = damp(cam.fov, w.aim ? 44 : preview ? 50 : lerp(56, 61, sit), 10, dt)
+    cam.updateProjectionMatrix()
+  }
   reset() {
-    this.yaw = this.lag = this.side = this.lift = this.clearance = 0
+    this.yaw = this.grade = this.side = 0
+    this.anchor.reset()
+    this.lift = K.followHeight
     this.fov = K.baseFOV
   }
 }

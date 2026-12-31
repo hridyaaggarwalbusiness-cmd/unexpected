@@ -7,6 +7,8 @@ export function resetBody(v) {
     detached: null,
     lastBounce: 0,
     playerContact: 0,
+    touchingPlayer: false,
+    overlapsPlayer: false,
     authority: AI,
     vy: 0,
     wx: 0,
@@ -233,6 +235,7 @@ export class CrashRig {
       if (!v.mass) shape(v)
       if (v !== c && (!driving(v) || v.event)) v.hit = Math.max(0, v.hit - dt)
       if (v !== c) {
+        v.overlapsPlayer = false
         if (!driving(v)) advance(v, dt, p)
         else if (!v.parked) {
           v.vx = clamp((v.x - v.ox) / dt, -100, 100)
@@ -256,10 +259,13 @@ export class CrashRig {
         if (!sweep(a, b, this.contact)) continue
         this.resolve(a, b, p, c, this.contact)
       }
+    for (const v of list) if (v !== c) v.touchingPlayer = v.overlapsPlayer
+
   }
   resolve(a, b, p, c, n) {
     const player = a === c
-    const repeat = player && b.playerContact > p.time
+    const repeat = player && (b.touchingPlayer || b.playerContact > p.time)
+    if (player) b.overlapsPlayer = true
     const dx = a.vx - b.vx,
       ds = a.vs - b.vs
     const closing = -(dx * n.x + ds * n.s)
@@ -275,7 +281,7 @@ export class CrashRig {
       invB = b.fixed ? 0 : 1 / b.mass
     const share = invA / (invA + invB)
     if (n.depth > 0.001) {
-      const push = Math.min(0.55, n.depth)
+      const push = Math.min(player && b.fixed ? 0.14 : 0.55, n.depth)
       if (!player || b.fixed) {
         a.x += n.x * push * share
         a.s += n.s * push * share
@@ -313,8 +319,8 @@ export class CrashRig {
         const yaw = c.travelYaw
         const normal = c.vx * n.x + c.vs * n.s
         if (b.fixed) {
-          c.vx -= normal * n.x
-          c.vs -= normal * n.s
+          c.vx -= Math.min(0, normal) * n.x
+          c.vs -= Math.min(0, normal) * n.s
           c.speed = Math.sign(c.speed) * Math.hypot(c.vx, c.vs)
           if (Math.abs(c.speed) > 1)
             c.travelYaw = clamp(Math.atan2(c.vx * Math.sign(c.speed), c.vs * Math.sign(c.speed)), -0.52, 0.52)

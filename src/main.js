@@ -30,7 +30,8 @@ async function init() {
   const d = game.director
   const [world, driver] = await Promise.all([createWorld(renderer, road, d), Driver.load()])
   const roam = new Roam(game, world.kit)
-  const roamView = new View(roam, model, renderer, driver)
+  rig.roam = roam
+  const roamView = new View(roam, model, renderer, driver, rig)
   roamView.effects = new Feedback(roam)
   new Activities(roam)
   new Wanted(roam)
@@ -64,16 +65,6 @@ async function init() {
     if (lastPhysics) game.advance((time - lastPhysics) * 0.001)
     lastPhysics = time
   }
-  // Long GPU waits can space presentation callbacks further apart than the
-  // catch-up budget. Keep the same accumulator moving on slow displays.
-  const fallback = setInterval(() => {
-    if (game.phase !== 'driving' || !renderer.economy || renderer.fps >= 15) return
-    const now = performance.now()
-    if (now - lastPhysics > 32) {
-      simulate(now)
-      audio.update(game.car)
-    }
-  }, 20)
   const start = () => {
     last = 0
     game.change('driving')
@@ -89,7 +80,7 @@ async function init() {
   window.addEventListener('pointerdown', () => audio.start(), { once: true })
   game.addEventListener('phase', () => {
     renderer.blur.reset()
-    lastPhysics = 0
+    lastPhysics = last = 0
     audio.driving = game.phase === 'driving'
     audio.volume()
     dirty = true
@@ -262,7 +253,6 @@ async function init() {
     if (!event.persisted) {
       stopped = true
       if (submitted) gpu.deleteSync(submitted)
-      clearInterval(fallback)
       audio.dispose()
       world.dispose()
       renderer.dispose()

@@ -357,6 +357,10 @@ export class Fleet {
         // Once the blockade breaks even distant units get the stand-down
         // order, allowing a full braking distance at motorway speed.
         if (v.stun || !chasing || (!response && (p.events.breach >= 0 || v.s >= BORDER - 15))) target = 0
+        if (v.touchingPlayer || p.time < v.playerContact + 0.45 && v.playerContact > 0) {
+          v.target = clamp(v.offset + (v.offset > c.x ? 2.4 : -2.4), -8, 8)
+          if (along > -2) target = Math.min(target, Math.max(0, c.vs - 5))
+        }
         if (response?.level === 1) target = Math.min(16, target)
         if (chasing && dist2 < 8.3 ** 2) {
           const ahead = dx * Math.sin(c.yaw) + ds * Math.cos(c.yaw)

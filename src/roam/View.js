@@ -1,14 +1,13 @@
 import * as T from 'three'
 import { place, heading } from '../world/Path.js'
 import { pose } from '../city/Humanoid.js'
-import { overlaps } from './Motion.js'
-import { vehicleAnchors, models } from '../vehicle/FleetModels.js'
+import { vehicleAnchors } from '../vehicle/FleetModels.js'
 import { waterHeight } from '../city/Marina.js'
 import { delta, clamp } from '../city/Network.js'
 import { seatPoint } from './Access.js'
 import { distance, offset } from './Terrain.js'
 
-const { lerp, damp, smoothstep } = T.MathUtils
+const { lerp, smoothstep } = T.MathUtils
 function box(parent, x, y, z, width, height, depth, color) {
   const m = new T.Mesh(new T.BoxGeometry(width, height, depth), new T.MeshStandardMaterial({ color }))
   m.position.set(x, y, z)
@@ -22,28 +21,17 @@ export function actor(mesh, pos, state, t, opts = {}) {
   mesh.rotation.set(0, heading(pos.s) + Math.PI - pos.yaw, 0, 'YXZ')
   pose(mesh, { state, time: t, ...opts })
 }
-function blockedView(w, cars, x, s, y) {
-  for (const v of cars) {
-    if (v.active === false || Math.abs(v.x - x) > 6 || Math.abs(v.s - s) > 6 || !overlaps(v, x, s, 0.16))
-      continue
-    if ((v.y ?? w.land.getRoadHeight(v.x, -v.s)) + (models[v.model]?.[2] ?? 1.22) > y - 0.18) return true
-  }
-  return false
-}
 export class View {
   group = new T.Group()
 
   door = new T.Group()
-  target = new T.Vector3()
-  eye = new T.Vector3()
-  arm = 6
-  constructor(w, model, renderer, driver) {
+  constructor(w, model, renderer, driver, rig) {
+    this.rig = rig
     this.driver = driver
     this.person = driver.root
     this.w = w
     w.view = this
     this.model = model
-    this.cam = renderer.camera
     this.group.add(this.person, this.door, driver.shadow)
     this.group.visible = false
     renderer.scene.add(this.group)
@@ -154,7 +142,7 @@ export class View {
         this.door.rotation.y = heading(p.s) - v.yaw + open
       }
     } else if (w.vehicle || w.boat) {
-      const seat = w.boat ? this.rider(w.boat) : seatPoint(w.vehicle)
+      const seat = w.boat ? this.rider({ ...w.boat, ...c }) : seatPoint({ ...w.vehicle, ...c })
       pos = seat
       sit = 1
     }
@@ -168,7 +156,7 @@ export class View {
       const y = a.boat && !a.boat.controlled ? waterHeight(mount.x, mount.s, t) : mount.y
       focus = { x: lerp(pos.x, mount.x, sit), s: lerp(pos.s, mount.s, sit), y: lerp(pos.y, y, sit) }
     }
-    this.camera(focus, dt || 1 / 60, sit)
+    this.rig.explore(this, focus, dt || 1 / 60, sit)
     w.missions?.draw()
     this.effects?.draw(w)
   }
@@ -179,56 +167,5 @@ export class View {
       yaw: b.yaw || 0,
       y: (b.controlled ? b.y : waterHeight(b.x, b.s, this.w.time)) + (ski ? 0.04 : 0.59),
     }
-  }
-  camera(pos, dt, sit) {
-    const w = this.w,
-      cam = this.cam
-    const preview = w.panel?.preview
-    const vehicle = !!w.vehicle || !!w.boat
-    const scenic = w.scenic > w.time
-    if (preview) pos = preview
-    const yaw = preview ? preview.yaw + 2.45 + 0.18 * Math.sin(w.time) : scenic ? w.time * 0.34 : w.orbit
-    const tilt = preview ? 0.22 : scenic ? 0.28 : w.tilt - (w.wanted?.kick || 0)
-    const sin = Math.sin(yaw),
-      cos = Math.cos(yaw)
-    const height = preview ? 0.76 : scenic ? 2.6 : lerp(1.28 + 0.38 * this.driver.swim, 1.15, sit)
-    const base = pos.y + height
-    const ride = (w.boat ?? w.transition?.boat)?.type === 'speedboat' ? 11 : 7.45
-    const range = preview ? 5.4 : scenic ? 13 : lerp(3.5 - this.driver.aim * 1.75, ride, sit)
-    let reach = range
-    const side = preview ? 1.2 : 0.47 * this.driver.aim
-    const foot = !vehicle && !w.transition && !preview
-    for (let u = 0.24; u < range; u += 0.2) {
-      const x = pos.x - u * sin + cos * side,
-        s = pos.s - u * cos - sin * side
-      const y = base + Math.tan(tilt) * u + 0.12
-
-      if (
-        !preview &&
-        (w.land.grid.hit(x, s, 0.18, true) ||
-          (foot && (blockedView(w, w.cars, x, s, y) || blockedView(w, w.p.fleet.cars, x, s, y))))
-      ) {
-        reach = Math.max(0.36, u - 0.2)
-        break
-      }
-    }
-    if (cam.position.distanceTo(this.eye) > 20) this.arm = reach
-    this.arm = Math.min(reach, damp(this.arm, reach, 6, dt))
-    this.person.visible = !foot || this.arm > 0.63
-    const x = pos.x - sin * this.arm + cos * side,
-      s = pos.s - cos * this.arm - sin * side
-    const y = Math.max(
-      w.land.getRoadHeight(x, -s) + 0.32,
-      waterHeight(x, s, w.time) + 0.21,
-      base + Math.tan(tilt) * this.arm + lerp(0.12, 0.56, sit),
-    )
-    place(this.eye, x, Math.min(y, base + (w.inside ? 1.45 : 12)), s)
-    const ahead = 2.15 * sit
-    place(this.target, pos.x + sin * ahead + cos * side, base, pos.s + cos * ahead - sin * side)
-    if (cam.position.distanceTo(this.eye) > 12 || reach < range) cam.position.copy(this.eye)
-    else cam.position.lerp(this.eye, 1 - Math.exp(-dt * 21))
-    cam.lookAt(this.target)
-    cam.fov = damp(cam.fov, w.aim ? 44 : preview ? 50 : lerp(56, 61, sit), 10, dt)
-    cam.updateProjectionMatrix()
   }
 }
