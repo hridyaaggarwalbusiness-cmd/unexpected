@@ -5,6 +5,7 @@ import { curvature } from '../world/Path.js'
 // Predict translation before filtering residuals. Damping absolute world
 // coordinates adds metres of camera lag as speed or frame cadence changes.
 export class CameraArm {
+  nearby=[]
   reset() {
     this.x = this.s = this.height = this.arm = undefined
     this.hold = 0
@@ -22,14 +23,16 @@ export class CameraArm {
   // Keep a short release delay when skimming jambs and passing traffic.
   cast(w, x, s, y, dx, ds, dy, dt, ignore, radius = 0.27) {
     const len = Math.max(0.01, Math.hypot(dx, ds, dy))
+    this.nearby.length=0
+    this.collect(w.active?w.cars:w.kit.parked,x,s,len,ignore)
+    this.collect(w.p.fleet.cars,x,s,len,ignore)
+    this.collect(w.kit.boats,x,s,len,ignore)
     let safe = len
     const steps = Math.ceil(len / (radius * 0.68))
     for (let i = 1; i <= steps; i++) {
       const u = i / steps, px = x + u * dx, ps = s + u * ds, h = y + u * dy
       if (w.land.grid.hit(px, ps, radius, true) ||
-          this.blocked(w, w.cars || w.kit.parked, px, ps, h, radius, ignore) ||
-          this.blocked(w, w.p.fleet.cars, px, ps, h, radius, ignore) ||
-          this.blocked(w, w.kit.boats, px, ps, h, radius, ignore)) {
+          this.blocked(w, px, ps, h, radius)) {
         safe = Math.max(0.04, (i - 1) * len / steps)
         break
       }
@@ -40,10 +43,14 @@ export class CameraArm {
     this.arm = Math.min(safe, this.hold ? this.arm : M.damp(this.arm, safe, 5, dt))
     return this.arm / len
   }
-  blocked(w, list, x, s, h, radius, ignore) {
-    for (const v of list) {
-      if (v === ignore || v.active === false || Math.abs(x - v.x) > 9 || Math.abs(s - v.s) > 9) continue
-      const scale = v.type ? v.mesh.scale.x : 0
+  collect(list,x,s,len,ignore){
+    for(const v of list)
+      if(v!==ignore && v.active!==false && Math.abs(x-v.x)<len+9 && Math.abs(s-v.s)<len+9)this.nearby.push(v)
+  }
+  blocked(w, x, s, h, radius) {
+    for (const v of this.nearby) {
+      if (Math.abs(x - v.x) > 9 || Math.abs(s - v.s) > 9) continue
+      const scale = v.mesh?.scale.x || 0
       const height = scale ? (v.type === 'yacht' ? 3.6 : 2.45) * scale : models[v.model]?.[2] ?? 1.3
       const base = scale ? 60.8 : v.y ?? w.land.road.elevation(v.s) + (v.lift || 0)
       if (h > base + height + radius || h < base - 0.9 - radius) continue

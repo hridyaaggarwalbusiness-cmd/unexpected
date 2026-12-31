@@ -144,7 +144,7 @@ export class Panel {
       })
     this.button('City map  ·  M', () => this.map())
     this.button(
-      'Recover owned car on a street',
+      w.boat ? 'Return craft to berth' : w.stuck ? 'Recover nearby' : 'Recover owned car on a street',
       () => {
         this.close()
         w.recover()
@@ -543,6 +543,7 @@ export class Panel {
       w.transition
         ? ''
         : [
+            w.stuck ? 'B   Recover' : '',
             context ? 'E   ' + context[0] : '',
             access ? 'F   ' + (w.boat || w.vehicle ? 'Exit' : access.boat?.type || 'Enter vehicle') : '',
           ]

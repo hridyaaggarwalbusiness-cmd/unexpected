@@ -1,3 +1,6 @@
+import { pedestrianContacts } from '../city/Impacts.js'
+import { models } from '../vehicle/FleetModels.js'
+import { Contacts } from './Contact.js'
 import { Quaternion, Vector3, MathUtils as M } from 'three'
 import { clamp, delta } from '../city/Network.js'
 import { curvature } from '../world/Path.js'
@@ -17,15 +20,15 @@ export function overlaps(v, x, s, r) {
     ds = s - v.s,
     a = Math.cos(v.yaw),
     b = Math.sin(v.yaw)
-  return Math.abs(dx * a - ds * b) < r + 1 && Math.abs(dx * b + ds * a) < r + (v.model === 'bus' ? 4.6 : 2.27)
+  const [l,width]=models[v.model] || models.sport
+  return Math.abs(dx * a - ds * b) < r + width && Math.abs(dx * b + ds * a) < r + l
 }
 export class Drive {
+  contacts=new Contacts()
   constructor(world) {
     this.world = world
   }
   prepare(c, dt) {
-    this.yaw = c.yaw
-    this.travelYaw = c.travelYaw
     const w = this.world,
       v = w.vehicle
     const [, , power, grip, brakes] = specs[v.key || v.model]
@@ -53,30 +56,8 @@ export class Drive {
   }
   advance(c, dt) {
     const w = this.world
-    const { x, s } = c
-    move(c, c.vx * dt, c.vs * dt)
-    let hit
-    for (const k of [-1.35, 0, 1.35]) {
-      const p = offset(c, 0, k)
-      hit = w.blocked(p.x, p.s, 0.94, w.vehicle, true)
-      if (hit) break
-    }
-    if (hit) {
-      c.crash = Math.min(1, Math.abs(c.speed) / 19)
-      c.impact = Math.max(c.impact, c.crash)
-      Object.assign(c, {
-        x,
-        s,
-        yaw: this.yaw,
-        travelYaw: this.travelYaw,
-        slip: 0,
-        speed: -c.speed * 0.12,
-        vx: 0,
-        vs: 0,
-        yawRate: 0,
-      })
-      if (c.crash > 0.1) w.collision(c.crash)
-    }
+    this.contacts.advance(w,c,dt)
+    pedestrianContacts(w,c,w.vehicle)
     c.suspension.sample(w.land, c, dt)
     const v = w.vehicle
     const depth = w.land.getWaterDepth(c.x, c.s, w.time)

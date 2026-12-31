@@ -1,3 +1,4 @@
+import { fallPose, fallStep } from './Impacts.js'
 import { overlaps } from '../roam/Motion.js'
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
@@ -235,6 +236,28 @@ export class Population {
         }
         if (a.hidden) a.hidden = a === guest
         if (a.hidden) continue
+        if(a.fall) {
+          fallStep(world,a,dt,t)
+          continue
+        }
+        if(world.vehicle && !a.floor && d2<420 && Math.abs(c.speed)>3 && perceived(a,c,false)){
+          const speed=Math.hypot(c.vx,c.vs)||1, sn=c.vx/speed, cs=c.vs/speed
+          const ahead=(a.x-c.x)*sn+(a.s-c.s)*cs, side=(a.x-c.x)*cs-(a.s-c.s)*sn
+          if(ahead>1 && ahead<speed*1.18+2 && Math.abs(side)<2 && world.land.grid.clear(a,c)){
+            const step=dt*(3.2+a.seed%1)*(Math.sign(side)||1)
+            const x=a.x+cs*step,s=a.s-sn*step
+            if(!world.blocked(x,s,.26,null,false,undefined,a)){
+              a.x=x
+              a.s=s
+              a.state='flee'
+              a.blend=1
+              a.distance+=Math.abs(step)
+              a.yaw+=delta(Math.atan2(cs*step,-sn*step)-a.yaw)*(1-Math.exp(-15*dt))
+              a.escapeUntil=t+1.2
+              continue
+            }
+          }
+        }
         if (a.heldUntil > t || a === world.panel?.npc) {
           a.yaw += delta(Math.atan2(c.x - a.x, c.s - a.s) - a.yaw) * Math.min(1, dt * 8)
           a.state = a.scared ? 'react' : 'talk'
@@ -282,7 +305,7 @@ export class Population {
       }
       if (a.stimulus && t >= a.delay) {
         a.look = clamp(delta(Math.atan2(a.source.x - a.x, a.source.s - a.s) - a.yaw), -1, 1)
-        a.reactUntil = t + 0.31 + rng() * 0.49
+        a.reactUntil = t + 0.21 + rng() * 0.56 + (a.stimulus==='alarm' && rng()<.25 ? 1.1:0)
         a.escapeUntil = a.reactUntil + (a.stimulus === 'siren' ? 0.52 : 1.31 + rng())
         a.cooldown = t + 4 + rng() * 5
         a.stimulus = null
@@ -409,7 +432,7 @@ export function crowd(parent, road, kit, pursuit) {
   const pool = Array.from({ length: 32 }, () => {
     const mesh = character(variants[0][0], material)
     mesh.frustumCulled = true
-    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.96, 0), 1.31)
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.96, 0), 1.68)
     group.add(mesh)
     return mesh
   })
@@ -420,7 +443,7 @@ export function crowd(parent, road, kit, pursuit) {
       vertexShader:
         'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
       fragmentShader:
-        'varying vec2 v;void main(){gl_FragColor=vec4(.021,.017,.015,.48*(1.-smoothstep(.03,.49,length(v-.5))));}',
+        'varying vec2 v;void main(){gl_FragColor=vec4(.021,.017,.015,.28*(1.-smoothstep(.03,.49,length(v-.5))));}',
       transparent: true,
       depthWrite: false,
     }),
@@ -471,7 +494,7 @@ export function crowd(parent, road, kit, pursuit) {
         : 0.152
       const h =
         a.floor ??
-        (pursuit.roam && a.beach ? pursuit.roam.land.getRoadHeight(a.x, -a.s) : road.elevation(a.s) + footway)
+        (pursuit.roam && (a.beach||a.fall||a.immune) ? pursuit.roam.land.getRoadHeight(a.x, -a.s) : road.elevation(a.s) + footway)
       place(mesh.position, a.x, h, a.s)
       mesh.rotation.y = heading(a.s) + Math.PI - a.yaw
       if (changed || near || t >= mesh.userData.next || last === 0) {
@@ -480,6 +503,7 @@ export function crowd(parent, road, kit, pursuit) {
           time: t + a.seed + (pursuit.roam?.panel?.npc === a ? pursuit.roam.panel.age : 0),
           state: a.state === 'cross' ? 'walk' : a.state,
         })
+        if(a.fall)fallPose(mesh,a.fall)
         mesh.userData.next = t + (dist > 50 ** 2 ? 0.16 : 0.069)
       }
       if (dist < 47 ** 2)

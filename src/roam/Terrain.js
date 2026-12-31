@@ -30,17 +30,20 @@ export class Solids {
   cells = new Map()
   add(x, s, w, d, kind = 'wall') {
     const box = { x, s, w: w * 0.5, d: d * 0.5, kind }
-    for (let i = Math.floor((x - box.w - 3) / 16); i <= Math.floor((x + box.w + 3) / 16); i++)
-      for (let j = Math.floor((s - box.d - 3) / 16); j <= Math.floor((s + box.d + 3) / 16); j++) {
+    for (let i = Math.floor((x - box.w - 4) / 16); i <= Math.floor((x + box.w + 4) / 16); i++)
+      for (let j = Math.floor((s - box.d - 4) / 16); j <= Math.floor((s + box.d + 4) / 16); j++) {
         const k = key(i, j)
         if (!this.cells.has(k)) this.cells.set(k, [])
         this.cells.get(k).push(box)
       }
   }
+  near(x,s) {
+    return this.cells.get(key(Math.floor(x/16),Math.floor(s/16)))
+  }
   // Vertical capsule against the nearest box, in metres above the local ground.
   // Facades extend overhead, low benches and the fountain can be cleared by jumping.
   hit(x, s, r = 0.3, ignoreLow = false, feet = 0) {
-    const list = this.cells.get(key(Math.floor(x / 16), Math.floor(s / 16)))
+    const list = this.near(x,s)
     if (list)
       for (const b of list) {
         if (ignoreLow && b.kind === 'low') continue
@@ -183,8 +186,8 @@ export class Terrain {
     const s = -z
     if (!w) return this.sample(x, s).height
     const y = this.sample(x, s, w).height
-    const nx = (y - this.sample(x + 0.25, s, this.tmp).height) * 4,
-      ns = (y - this.sample(x, s + 0.25, this.tmp).height) * 4
+    const nx = (this.sample(x-.32,s,this.tmp).height - this.sample(x+.32,s,this.tmp).height)/.64,
+      ns = (this.sample(x,s-.32,this.tmp).height - this.sample(x,s+.32,this.tmp).height)/.64
     const length = Math.hypot(nx, ns, 1)
     w.nx = nx / length
     w.ns = ns / length
@@ -193,7 +196,8 @@ export class Terrain {
   }
   tmp = {}
   getWaterDepth(x, s, t) {
-    return Math.max(0, waterHeight(x, s, t) - this.sample(x, s, this.tmp).height)
+    const height = this.sample(x,s,this.tmp).height
+    return height > 61.4 ? 0 : Math.max(0,waterHeight(x,s,t)-height)
   }
   // Distant surf and escarpments end the playable landscape. No road projection.
   outside(x, s) {

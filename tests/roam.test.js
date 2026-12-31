@@ -465,3 +465,53 @@ test('walk, jog, sprint and reverse converge without orbit feedback', () => {
   w.run(255)
   assert.ok(Math.cos(w.orbit-w.c.yaw)>.995)
 })
+
+test('thin wall stops the swept nose once and permits immediate reverse or local recovery',()=>{
+  const w=world()
+  w.at(2,12559)
+  w.land.grid.add(0,12578,25,.08)
+  let hits=0
+  w.addEventListener('impact',()=>hits++)
+  w.c.speed=80
+  w.input.held.add('KeyW')
+  w.run(270)
+  assert.ok(w.c.s>12575 && w.c.s<12575.7,String(w.c.s))
+  assert.equal(hits,1)
+  assert.ok(w.stuck)
+  w.input.held.clear()
+  w.input.held.add('KeyS')
+  w.run(60)
+  assert.ok(w.c.speed<-.5 && w.c.s<12575.5,[w.c.speed,w.c.s].join(' '))
+  w.input.held.clear()
+  w.input.held.add('KeyW')
+  w.run(650)
+  assert.ok(w.stuck)
+  const start={x:w.c.x,s:w.c.s}
+  w.key('KeyB')
+  assert.ok(distance(start,w.c)>2 && distance(start,w.c)<19 && !w.stuck)
+  assert.ok(!w.drive.contacts.find(w,w.c,0,0).body)
+})
+test('oblique impacts preserve tangential velocity and separate normally',()=>{
+  const w=world()
+  w.at(2,12559,.56)
+  w.land.grid.add(2,12562,30,.1)
+  Object.assign(w.c,{vx:42,vs:68,speed:80})
+  w.drive.contacts.advance(w,w.c,1/120)
+  assert.ok(w.c.vx>41 && Math.abs(w.c.vs)<.01 && w.c.speed>41)
+})
+test('pedestrian contacts transfer limited momentum, report once and recover',async()=>{
+  const { fallStep }=await import('../src/city/Impacts.js')
+  for(const speed of [2,9,25]){
+    const w=world()
+    w.run(6)
+    const a=w.kit.population.pedestrians.values().next().value
+    Object.assign(a,{x:w.c.x,s:w.c.s+2.43,yaw:0})
+    w.c.speed=speed
+    w.run(2)
+    assert.ok(a.fall && w.c.speed>speed*.87)
+    assert.equal(w.wanted.level,speed>12?2:speed>5?1:0)
+    assert.equal(!!a.fall.joints,speed>12)
+    for(let n=0;n<150&&a.fall;n++)fallStep(w,a,1/30,n/30)
+    assert.ok(!a.fall && Number.isFinite(a.yaw))
+  }
+})

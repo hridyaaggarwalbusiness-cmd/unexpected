@@ -46,6 +46,6 @@ export class Direction {
     }
     const smooth = (x) => x * x * (3 - 2 * x)
     p.d.scale = 0.22 + 0.13 * (1 - smooth(Math.min(1, t / 0.86))) +
-      0.78 * smooth(Math.max(0, Math.min(1, (t - 2.94) / 1.74)))
+      0.78 * smooth(Math.max(0, Math.min(1, (t - (shot.kind==='blockade'?2.42:2.94)) / 1.74)))
   }
 }

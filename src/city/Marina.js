@@ -223,13 +223,21 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     const nx=144, nz=80
     for(let start=from;start<to;start+=80){
       const bed = new Float32Array((nx+1)*(nz+1))
-      let k=0
-      const tile=grid(nx,nz,(i,j)=>{
-        const x=left-144*j+(right-left+144)*j**4, s=start+i*80
+      const positions=new Float32Array(bed.length*3), chart=new Float32Array(bed.length*2)
+      for(let i=0,k=0;i<=nz;i++)for(let j=0;j<=nx;j++,k++){
+        const x=left-j+(right-left+144)*(j/nx)**4, s=start+i
         const beach=s>=12900&&s<=13293
-        bed[k++]=beach?beachHeight(road,x,s)-Math.max(0,-x-277)*.18:54
-        return [x,s,seaLevel,0xffffff]
-      },water)
+        bed[k]=beach?beachHeight(road,x,s)-Math.max(0,-x-277)*.18:54
+        place(p,x,seaLevel,s)
+        p.toArray(positions,k*3)
+        chart[k*2]=x
+        chart[k*2+1]=s
+      }
+      const tile=new T.Mesh(new T.BufferGeometry(),water)
+      tile.geometry.setAttribute('position',new T.BufferAttribute(positions,3))
+      tile.geometry.setAttribute('chart',new T.BufferAttribute(chart,2))
+      tile.layers.set(1)
+      group.add(tile)
       tile.geometry.setIndex(indexBuffer)
       tile.geometry.setAttribute('bottom',new T.BufferAttribute(bed,1))
       tile.renderOrder=-1

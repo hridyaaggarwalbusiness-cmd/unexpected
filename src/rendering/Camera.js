@@ -113,8 +113,11 @@ export class Rig {
     const tunnel = subject.s >= TUNNEL && subject.s < PORTAL
     const lift = subject.lift || 0
     const h = this.road.elevation(subject.s)
-    const x = clamp(subject.x + side * (shoulder ? 3.25 : reveal ? 5.7 : 8.6), -8.35, 8.35)
-    const s = subject.s + (shoulder ? -8 : reveal ? 11 : -9 + 2 * T.MathUtils.smoothstep(age, 0.52, 2.8))
+    // Keep the lens on the exposed side of the folded trailer. A long
+    // reverse angle from in front looks straight into the cargo box.
+    const truck = shot.kind==='jackknife' && !shoulder
+    const x = clamp(subject.x + side * (shoulder ? 3.25 : truck ? (reveal ? 10.5:5.6) : reveal ? 5.7 : 8.6), -8.35, 8.35)
+    const s = subject.s + (shoulder ? -8 : reveal ? (truck ? 2.65 : 11) : -9 + 2 * T.MathUtils.smoothstep(age, 0.52, 2.8))
     const aim = h + (shoulder ? 1 : 0.95 + lift)
     let y = this.road.elevation(s) + (shoulder ? 3.75 : reveal ? 3.9 : 2.6 + lift * 0.36)
     // Sweep the full sightline, including the lens, against crash actors.
@@ -301,14 +304,18 @@ export class Rig {
     const tilt = preview ? 0.22 : scenic ? 0.28 : w.tilt - (w.wanted?.kick || 0)
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw)
-    const height = preview ? 0.76 : scenic ? 2.6 : lerp(1.28 + 0.38 * view.driver.swim, 1.15, sit)
+    const boat=w.boat??w.transition?.boat
+    const roof=boat?.type==='speedboat'?2.36:boat?1.48:1.34
+    const height = preview ? 0.76 : scenic ? 2.6 : lerp(1.17 + 0.49 * view.driver.swim, roof, sit)
     const base = pos.y + height
     const ride = (w.boat ?? w.transition?.boat)?.type === 'speedboat' ? 11 : 7.45
     const range = preview ? 5.4 : scenic ? 13 : lerp(3.5 - view.driver.aim * 1.75, ride, sit)
     const side = preview ? 1.2 : (0.32+0.15*view.driver.aim)*(1-sit)
     const foot = !vehicle && !w.transition && !preview
     const mount = preview || w.vehicle || w.boat || w.transition?.v || w.transition?.boat
-    if (preview !== this.preview) {
+    const skipped=this.lastModeTime===undefined || Math.abs(w.time-this.lastModeTime)>.24
+    this.lastModeTime=w.time
+    if (skipped || preview !== this.preview) {
       anchor.reset()
       this.preview = preview
     }
@@ -318,9 +325,10 @@ export class Rig {
     const dy = Math.max(w.land.getRoadHeight(x + dx, -s - ds) + 0.32 - y,
       waterHeight(x + dx, s + ds, w.time) + 0.26 - y,
       Math.tan(tilt) * range + lerp(0.12, 0.56, sit))
-    const u = anchor.cast(w, x, s, y, dx, ds, Math.min(dy, w.inside ? 1.45 : 12), dt, mount)
+    const rise = Math.min(dy, w.inside ? 1.45 : s>TUNNEL && s<PORTAL ? 4.2:12)
+    const u = anchor.cast(w, x, s, y, dx, ds, rise, dt, mount)
     view.person.visible = !foot || anchor.arm > 0.64
-    place(cam.position, x + dx * u, y + Math.min(dy, w.inside ? 1.45 : 12) * u, s + ds * u)
+    place(cam.position, x + dx * u, y + rise * u, s + ds * u)
     const ahead = 2.15 * sit + (1-sit)*Math.min(.82,(w.walker.pace||0)*.14)*(1-view.driver.aim)
     place(this.target, x + sin * ahead + cos * side * u, y, s + cos * ahead - sin * side * u)
     cam.lookAt(this.target)
@@ -329,6 +337,7 @@ export class Rig {
   }
   reset() {
     this.yaw = this.grade = this.side = 0
+    this.lastModeTime=undefined
     this.anchor.reset()
     this.lift = K.followHeight
     this.fov = K.baseFOV

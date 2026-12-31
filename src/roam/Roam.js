@@ -1,3 +1,4 @@
+import { waterHeight } from '../city/Marina.js'
 import { Profile } from './Save.js'
 import { MathUtils as M } from 'three'
 import { delta, nearest, station } from '../city/Network.js'
@@ -55,13 +56,15 @@ export class Roam extends EventTarget {
   }
   begin(resume = false) {
     const { c, p } = this
+    this.drive.contacts.reset()
     this.active = true
     this.kit.water?.reset()
     p.roam = this
     this.nextAI = 0
     this.kit.population.time = 0
     this.kit.population.pedestrians.clear()
-    p.nav = null
+    p.exploreNav=p.nav = null
+    this.until=this.reportAfter=this.scenic=0
     Object.assign(this, {
       mode: 'DRIVING',
       orbit: c.yaw,
@@ -98,17 +101,17 @@ export class Roam extends EventTarget {
       if (
         spot &&
         !this.blocked(spot.x, spot.s, 1, this.aurex) &&
+        !this.drive.contacts.find(this,spot,0,0).body &&
         !this.land.getWaterDepth(spot.x, spot.s, this.time)
       )
         Object.assign(this.aurex, spot)
       if (data.active !== 'aurex') {
         const v = this.retrieve(data.active, { ...this.aurex }, true)
-        if (v) this.take(v)
+        if (v) {this.take(v); this.waypoint=null}
       } else this.take(this.aurex)
     } else data.story = true
     data.started = true
     this.save.write()
-    this.notify('M  Map   ·   Tab  Inventory   ·   E  Interact')
     this.dispatchEvent(new Event(resume ? 'resume' : 'arrival'))
   }
   stop() {
@@ -132,6 +135,7 @@ export class Roam extends EventTarget {
     })
   }
   take(v) {
+    this.drive.contacts.reset()
     this.mode = 'DRIVING'
     this.vehicle = v
     if (v.key) this.save.data.active = v.key
@@ -142,15 +146,21 @@ export class Roam extends EventTarget {
     v.y = this.c.y
     this.orbit = v.yaw
   }
-  blocked(x, s, r, ignore, vehicle = false, y) {
+  blocked(x, s, r, ignore, vehicle = false, y, self) {
     const feet = y === undefined ? 0 : y - this.land.getRoadHeight(x, -s)
     if (this.land.outside(x, s) || this.land.grid.hit(x, s, r, false, feet)) return true
     for (const v of this.cars)
       if (v !== ignore && Math.abs(v.x - x) < 5 && Math.abs(v.s - s) < 5 && overlaps(v, x, s, r)) return true
     for (const v of this.p.fleet.cars)
       if (v.active && Math.abs(v.x - x) < 8 && Math.abs(v.s - s) < 8 && overlaps(v, x, s, r)) return true
+    if(!vehicle)for(const b of this.kit.boats) {
+      if(b===ignore || b===this.boat || Math.abs(b.x-x)>8 || Math.abs(b.s-s)>8) continue
+      const cos=Math.cos(b.yaw||0),sin=Math.sin(b.yaw||0),scale=b.mesh?.scale.x
+      const u=(b.x-x)*cos-(b.s-s)*sin, v=(b.x-x)*sin+(b.s-s)*cos
+      if((u/(1.45*scale+r))**2+(v/(4.63*scale+r))**2<1)return true
+    }
     for (const a of this.kit.population.pedestrians.values())
-      if (!a.hidden && Math.abs(a.x - x) < 2 && (a.x - x) ** 2 + (a.s - s) ** 2 < (r + 0.25) ** 2) return true
+      if (a!==self && !a.hidden && !a.fall && Math.abs(a.x - x) < 2 && (a.x - x) ** 2 + (a.s - s) ** 2 < (r + 0.25) ** 2) return true
     return false
   }
   permit(type) {
@@ -201,8 +211,29 @@ export class Roam extends EventTarget {
   recover() {
     if (this.missions.active || this.wanted.level || this.transition)
       return this.notify('Finish the current activity first')
-    const c = this.c,
-      e = nearest(c.x, c.s),
+    const c = this.c
+    if(this.boat){
+      const b=this.boat, spot=this.berths[this.kit.boats.indexOf(b)]
+      if(!spot || this.kit.boats.some(o=>o!==b && distance(o,spot)<3.8)) return this.notify('Berth occupied')
+      Object.assign(b,spot,{yaw:0,vy:0,dp:0,dr:0,stuck:0,y:waterHeight(spot.x,spot.s,this.time)})
+      Object.assign(c,spot,{yaw:0,roll:0,pitch:0,y:b.y})
+      this.stop()
+      this.game.sync()
+      return
+    }
+    if(this.vehicle && this.drive.contacts.stuck>1.5) {
+      for(let r=3;r<=18;r+=3)for(let j=0;j<12;j++){
+        const x=c.x+r*Math.sin(j*Math.PI/6), s=c.s+r*Math.cos(j*Math.PI/6)
+        if([-1.4,0,1.4].some(k=>this.blocked(x,s+k,1.22,this.vehicle)||this.land.getWaterDepth(x,s+k,this.time)>.25))continue
+        const check={x,s,yaw:0}
+        if(this.drive.contacts.find(this,check,0,0).body)continue
+        Object.assign(this.vehicle,check)
+        this.take(this.vehicle)
+        this.game.sync()
+        return
+      }
+    }
+    const e = nearest(c.x, c.s),
       u = station(e, c.x, c.s)
     const spot = { x: e.a.x + e.dx * u, s: e.a.s + e.ds * u }
     const v = this.retrieve(this.save.data.active, spot)
@@ -237,13 +268,22 @@ export class Roam extends EventTarget {
     this.view?.effects?.burst({ ...this.c, y: 60.8 }, 0xd5fafa)
     this.p.sound?.('scrape', 0.27, this.c.x, this.c.s)
   }
+  get stuck() {
+    return !this.missions.active && !this.wanted.level && (this.vehicle && this.drive.contacts.stuck>1.5 || this.boat?.stuck>.9)
+  }
   key(code) {
+    if(code==='KeyX' && this.missions.active){
+      if(this.panel?.open)this.panel.close()
+      this.missions.finish(false,'Cancelled')
+      return true
+    }
     if (this.panel?.open) {
       if (['Escape', 'Tab', 'KeyM'].includes(code)) this.panel.close()
       return true
     }
     if (code === 'Escape' || code === 'F3') return false
     if (this.transition) return true
+    if (code === 'KeyB' && this.stuck) this.recover()
     if (code === 'KeyM') this.panel.map()
     if (code === 'Tab') this.panel.inventory()
     if (code === 'KeyE') this.panel.interact()
@@ -252,7 +292,6 @@ export class Roam extends EventTarget {
       this.aim = false
     }
     if (code === 'KeyR' && this.equipped && this.wanted.ammo < 8) this.wanted.reload = 1.38
-    if (code === 'KeyX') this.missions.finish(false, 'Cancelled')
     if (code === 'KeyG' && this.missions.retry) this.missions.start(this.missions.retry)
     if (code === 'KeyF') useAccess(this)
     if (code === 'Space' && this.mode === 'ON_FOOT' && this.walker.grounded) {
