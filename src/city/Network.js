@@ -2,10 +2,12 @@
 // its whole square, so neither the curb nor a paint line crosses a turn.
 export const START = 3504,
   MOTORWAY = 4850,
-  TUNNEL = 6080,
-  PORTAL = 6480,
-  BLOCK = 7800,
-  BORDER = 8050
+  LENGTH = 7500,
+  TUNNEL = MOTORWAY + LENGTH * 0.43,
+  PORTAL = MOTORWAY + LENGTH * 0.58,
+  BORDER = MOTORWAY + LENGTH,
+  BLOCK = BORDER - 285
+export const ramps = [5200, 5680, 6650, 7730, 9580, 10430, 10970, 11530]
 export const roads = [],
   nodes = []
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
@@ -52,13 +54,13 @@ grid(
   [-166, 0, 172, 395],
   (i, j) => (j === 0 && (i < 2 || i > 4)) || (j === 3 && (i === 0 || i === 5)),
 )
-grid([8230, 8390, 8610, 8780], [-214, 0, 128, 316], (i, j) => (j === 0 && i === 0) || (j === 3 && i === 3))
+grid([BORDER+180, BORDER+340, BORDER+560, BORDER+730], [-214, 0, 128, 316], (i, j) => (j === 0 && i === 0) || (j === 3 && i === 3))
 street(node(0, START), node(0, 3650), 9.2)
 export const exit = node(0, MOTORWAY),
   boundary = node(0, BORDER)
-const stations = [MOTORWAY, 5120, 5460, 5800, TUNNEL, PORTAL, 6810, 7120, 7460, BLOCK, BORDER]
+const stations = Array.from({length:26},(_,i)=>MOTORWAY+i*LENGTH/25)
 for (let i = 1; i < stations.length; i++) street(node(0, stations[i - 1]), node(0, stations[i]), 9.7)
-street(boundary, node(0, 8230), 9.2)
+street(boundary, node(0, BORDER+180), 9.2)
 export const onHighway = (c) => c.s > MOTORWAY + 10 && c.s < BORDER
 export const district = (x, s) =>
   s >= BORDER

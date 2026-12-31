@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
 import { place, heading } from '../world/Path.js'
-import { roads, nodes, random, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
+import { roads, nodes, random, ramps, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
 import { masonry as concreteFinish, facade, wind, leaves, lettering } from './Materials.js'
 
 const pi = Math.PI
@@ -273,7 +273,7 @@ export function scenery(scene, road, kit) {
       const coast =
         side < 0 &&
         ds &&
-        ((a.x === 0 && (a.s < 4110 || (a.s >= 4610 && a.s < 8230) || (a.s >= 8230 && a.s < 8390))) || a.x < 0)
+        ((a.x === 0 && (a.s < 4110 || (a.s >= 4610 && a.s < BORDER + 180) || (a.s >= BORDER + 180 && a.s < BORDER + 340))) || a.x < 0)
       const villa = !second && (a.x >= 257 || (a.x === 172 && side > 0 && ds))
       const angle = Math.atan2(-side * ds, -side * dx)
       const origin = a.s === START ? 0 : a.radius
@@ -419,7 +419,7 @@ export function scenery(scene, road, kit) {
   sailGeo.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0.12, 0, 1, 0], 3))
   sailGeo.computeVertexNormals()
   const sails = batch(sailGeo, new T.MeshLambertMaterial({ side: T.DoubleSide }), 48, false)
-  for (let s = 5020; s < 7840; s += 138 + rng() * 225) {
+  for (let s = 5020; s < BORDER - 210; s += 138 + rng() * 225) {
     const x = -92 - 125 * rng(),
       a = 2 * rng() - 0.3
     put(sails, x, s, 62.46, 5.7, 13, 1, ivory, 725, a, 0, 0, true)
@@ -431,11 +431,13 @@ export function scenery(scene, road, kit) {
   const land = landscape(group, road, kit)
   function highway() {
     for (let s = MOTORWAY + 10; s < BORDER - 9; s += 5) {
+      const merge = ramps.some(end => s <= end && s >= end - 145)
       const inside = s >= TUNNEL && s < PORTAL
       const pitch = Math.atan((road.elevation(s + 2.5) - road.elevation(s - 2.5)) / 5)
       for (const side of [-1, 1]) {
         put(structure, 10.3 * side, s, -0.52, 2.3, 1.21, 5.32, zinc, 423, 0, pitch)
         put(detail, 9.7 * side, s, 0.135, 0.27, 0.3, 5.12, sand, 220, 0, pitch)
+        if(merge && side===1) continue
         if (inside) {
           put(structure, side * 10.68, s, 3.88, 1.1, 8.4, 5.2, 0x65656a, 418, 0, pitch)
           put(detail, side * 10.04, s, 2.3, 0.24, 4.81, 4.87, 0x9da5a3, 175, 0, pitch)
@@ -455,14 +457,37 @@ export function scenery(scene, road, kit) {
         if (s % 50 === 0) sign('SOS', 9.76, s, 2.48, 1.47, 0.84, -1.42, '#b4541c')
         continue
       }
-      if (s < 5240) {
+      if (s < 5750) {
         put(structure, 0, s, -1.05, 22, 1.8, 5.31, 0x817c74, 522, 0, pitch)
         if (s % 30 === 0) put(structure, 0, s, -6, 8, 11, 3, 0x696866, 460)
         if (s % 35 === 0) lamp(-10.3, s, 0)
         if (s % 20 === 0) put(blocks, 52 + rng() * 46, s, 9, 25, 27 + rng() * 38, 22, 0x9aa6ab, 632)
         continue
       }
-      if (s < 7710) {
+      if (s < 6950) {
+        // Freight yards, corrugated containers and loading cranes.
+        put(structure, 32,s,-1,46,1.92,5.6,zinc,460,0,pitch)
+        if(s%15===0 && !merge) for(let j=0;j<3;j++){
+          const x=18+j*4
+          for(let i=0;i<=j%2;i++){
+            put(structure,x,s,1.4+2.8*i,2.6,2.78,12.2,pick([0x973423,0x204864,0xdbc9a4,0x15555d]),400)
+            for(let k=-5;k<=5;k++) put(detail,x-1.32,s+k,1.4+2.8*i,.06,2.7,.14,slate,95)
+          }
+        }
+        if(s%120===0) {
+          for(const x of [15,46])put(structure,x,s,10,1.2,20,1.4,0xb74727,490)
+          put(structure,32,s,20,46,2,2,0xb74727,490)
+          put(structure,24,s,15,.2,9,.2,slate,300)
+        }
+        continue
+      }
+      if (s>=10475 && s < BORDER-740) {
+        if(s%30===0) lamp(-10.3,s,0)
+        if(s%10===0)put(structure,-9.52,s,.52,.58,1.1,10.2,0xb4b0a5,350,0,pitch)
+        if(!merge && s%20===0)put(blocks,37+rng()*23,s,5,20,12+30*rng(),18,0xa5adaf,420)
+        continue
+      }
+      if (s < BORDER - 740 && !merge) {
         if (s % 15 === 0) ridge(38 + rng() * 12, s, 24 + rng() * 8, 21 + rng() * 47)
         if (s % 10 === 0) ridge(20 + rng() * 5, s, 9 + rng() * 2, 5 + rng() * 15)
         if (s % 10 === 0) tree(13 + rng() * 3.1, s, 0, 0.89 + rng() * 0.75)
@@ -501,7 +526,7 @@ export function scenery(scene, road, kit) {
             true,
           )
         }
-      } else if (s % 15 === 0) {
+      } else if (!merge && s % 15 === 0) {
         tree(-12, s, 0, 1.2, true)
         tree(12, s, 0, 1.24, true)
         put(blocks, 44 + rng() * 35, s, 10, 23, 34 + rng() * 80, 18, 0x93acb7, 622)
@@ -514,14 +539,14 @@ export function scenery(scene, road, kit) {
         for (let j = 0; j < 9; j++)
           ridge(side * (29 + rng() * 14), s + j * (s === TUNNEL ? 7 : -7), 18, 26 + rng() * 23)
       }
-      sign('CAPE TUNNEL  |  400 m', 0, s - 2.56, 9.72, 8.36, 2.74, 0)
+      sign('CAPE TUNNEL  |  1,125 m', 0, s - 2.56, 9.72, 8.36, 2.74, 0)
     }
     for (const s of [5070, 5210]) {
       put(structure, 0, s, 8, 155, 1.58, 13, 0xb0a99b, 560, 0.22)
       put(structure, 0, s - 5.76, 9.13, 155, 0.87, 0.84, zinc, 508, 0.22)
       for (const sign of [-1, 1]) put(structure, sign * 15.64, s + sign * 3, 1, 3, 14.76, 6, zinc, 430, 0.22)
     }
-    for (const s of [4515, 4820, 5180, 7590, BORDER]) {
+    for (const s of [4515, 4820, 5180, BORDER - 550, BORDER]) {
       const welcome = s === BORDER
       for (const side of [-1, 1]) put(structure, side * 9.56, s, 4, 0.33, 8, 0.41, slate, 410)
       put(structure, 0, s, 7.52, 19.4, 0.74, 0.5, zinc, 425)
@@ -540,10 +565,10 @@ export function scenery(scene, road, kit) {
         welcome ? '#324962' : '#12584e',
       )
     }
-    for (const s of [5010, 5300, 7100]) {
+    for (const s of ramps) {
       for (let i = 0; i < 29; i++) {
         const t = i / 28
-        put(structure, 10.4 + 31 * t * t, s - 5 * i, -0.63, 9, 1.21, 5.91, 0x6b6b65, 340, -0.4 * t)
+        put(structure, 9 + 31 * t * t, s - 5 * i, -0.62, 9, 1.21, 5.91, 0x6b6b65, 340, -0.4 * t)
       }
     }
   }
@@ -567,7 +592,7 @@ function landscape(parent, road, kit) {
       colors = [],
       uv = [],
       indices = []
-    for (let i = 0; i <= 650; i++) {
+    for (let i = 0; 3380 + i * 10 <= BORDER + 1830; i++) {
       const s = 3380 + i * 10
       for (let j = 0; j < rows; j++) {
         const [x, y, tint] = at(i, j, s)
@@ -673,10 +698,10 @@ function landscape(parent, road, kit) {
             ? (s >= MOTORWAY && s < BORDER ? 18 : 0) + j * 626
             : s >= 4100 && s < 4620
               ? -172 * j
-              : s >= 8220
+              : s >= BORDER + 170
                 ? -219 * j
                 : -9 * j
-        const hill = side > 0 && s > 5220 && s < 7640
+        const hill = side > 0 && s > 5220 && s < BORDER - 740
         return [x, road.elevation(s) - 1.55 + (hill ? j * 80 : 0), 0x5b633d]
       },
       new T.MeshLambertMaterial({ vertexColors: true }),

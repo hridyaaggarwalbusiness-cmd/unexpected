@@ -73,12 +73,12 @@ export class Fleet {
     this.capture = 0
     this.frame = 0
     const city = roads.filter((e) => !e.highway && e.a.s >= 3650 && e.a.s < BORDER)
-    const far = roads.filter((e) => e.a.s >= 8230)
+    const far = roads.filter((e) => e.a.s >= BORDER + 180)
     for (let i = 6; i < 49 + seed; i++) {
       const v = this.cars[i]
       const highway = i >= 35 && i < 43
       const e = highway
-        ? roads.filter((e) => e.highway)[i - 35]
+        ? roads.filter((e) => e.highway)[(i - 35)*2]
         : i >= 43
           ? far[((i - 43) * 3) % far.length]
           : city[((i - 6) * 7 + seed) % city.length]
@@ -164,7 +164,7 @@ export class Fleet {
         v.id < count &&
         c.vs > 25 &&
         c.s - v.s > 385 &&
-        c.s < 7480 &&
+        c.s < BLOCK-320 &&
         c.s >= 5110 + v.id * 35 &&
         this.frame % 120 === v.id * 17
       ) {
@@ -223,9 +223,9 @@ export class Fleet {
         if (hw) target = Math.min(32, v.cruise)
         if (along > 0 && along < 32 && Math.abs(side) < 2.4)
           target = Math.min(target, Math.max(0, (along - 6) * 0.75))
-        if (hw && v.s > 7540 && p.chasing) {
+        if (hw && v.s > BLOCK-260 && p.chasing) {
           v.target = 8
-          target = Math.max(0, (7610 - v.s) * 0.4)
+          target = Math.max(0, (BLOCK-190 - v.s) * 0.4)
         }
       }
       if (turning) target = Math.min(target, Math.sqrt(8 ** 2 + (v.police ? 22 : 9) * Math.max(0, left - 18)))

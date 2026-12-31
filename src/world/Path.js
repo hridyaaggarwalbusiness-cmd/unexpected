@@ -7,8 +7,8 @@ import { entry } from '../config.js'
 const { start, length, ease, degrees } = entry
 const end = start + length,
   k = MathUtils.degToRad(degrees) / (length - ease)
-// Four eased headlands, straight tangents at both city grids.
-const period = (BORDER - MOTORWAY) / 4
+// Eight eased headlands, straight tangents at both city grids.
+const period = (BORDER - MOTORWAY) / 8
 const wave = (s) => (MathUtils.clamp(s - MOTORWAY, 0, BORDER - MOTORWAY) * Math.PI) / period
 export const curvature = (s) =>
   s >= MOTORWAY

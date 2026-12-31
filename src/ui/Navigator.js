@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { heading, place } from '../world/Path.js'
-import { roads, district, onHighway, BLOCK } from '../city/Network.js'
+import { roads, district, onHighway, BORDER, BLOCK } from '../city/Network.js'
 
 const el = (id) => document.getElementById(id)
 const pos = new Vector3()
@@ -23,9 +23,9 @@ export class Navigator {
       line(this.streets, a.x, a.s, true)
       edge(this.streets, a, b)
     }
-    for (let s = 3220; s <= 9440; s += 20)
-      line(this.coast, s > 4060 && s < 4650 ? -206 : s > 8180 ? -235 : -26, s, s === 3220)
-    for (let s = 9440; s >= 3220; s -= 100) line(this.coast, -630, s)
+    for (let s = 3220; s <= BORDER + 1390; s += 20)
+      line(this.coast, s > 4060 && s < 4650 ? -206 : s > BORDER + 130 ? -235 : -26, s, s === 3220)
+    for (let s = BORDER + 1390; s >= 3220; s -= 100) line(this.coast, -630, s)
     this.coast.closePath()
   }
   draw(c, p) {
@@ -138,8 +138,8 @@ export class Navigator {
       if (e.blocked) {
         title = 'Break through the blockade'
         detail = e.slow
-          ? 'Aim for the striped barriers'
-          : distance(BLOCK - c.s) + '   ·   Aim for the striped barriers'
+          ? 'Hit the marked centre cruiser'
+          : distance(BLOCK - c.s) + '   ·   Hit the marked centre cruiser'
       } else if (e.active && e.active.s > c.s) {
         const event = e.active
         arrow = event.side > 0 ? '↖' : '↗'
