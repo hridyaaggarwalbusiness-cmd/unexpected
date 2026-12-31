@@ -47,8 +47,8 @@ export function storefront(road, lot, point, width, depth, side) {
       transform(...point(-1.22, 0), road.elevation(s) + 0.15, (-side * Math.PI) / 2),
       anchor(2),
       entrance,
-      anchor(6.9),
-      anchor(6.9, -width * 0.29),
+      anchor(6.5),
+      anchor(6.5, -width * 0.29),
     ],
     interior: {
       id: id + '-ground',
