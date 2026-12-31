@@ -112,6 +112,7 @@ specs = {
     "van": (2.56, 1.04, 2.46, 1.57, 0.397),
     "truck": (2.48, 1.19, 3.13, 1.53, 0.47),
     "bus": (4.6, 1.18, 3.21, 2.92, 0.46),
+    "sport": (2.32, 0.96, 1.31, 1.43, 0.346),
     "police": (2.41, 0.99, 1.48, 1.47, 0.36),
     "interceptor": (2.42, 0.99, 1.36, 1.51, 0.35),
     "patrolSUV": (2.48, 1, 1.79, 1.49, 0.39),
@@ -133,6 +134,14 @@ def smooth_finish(name):
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
+    # Preserve crease boundaries while weighting the large body panels.
+    ob = bpy.data.objects[name]
+    modifier = ob.modifiers.new("Panel normals", "WEIGHTED_NORMAL")
+    modifier.keep_sharp = True
+    modifier.mode = "FACE_AREA_WITH_ANGLE"
+    modifier.weight = 30
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
 def profile(stations, tint):
@@ -151,7 +160,9 @@ def vehicle(name, spec):
     belt = 1.24 if van else 1.01 if h > 1.6 else 0.925
     rear = -l + 0.27 if wagon else -1.85
     base = l - 0.13 if van else 1.34
-    top = base - (0.32 if van else 1.04)
+    if name=="van":
+        base -= .44
+    top = base - (0.54 if name=="van" else 0.32 if van else 1.04)
     aft = rear + (0.33 if van else 0.56 if wagon else 1.12)
     # A short sleeper on a ladder frame leaves the kingpin exposed.
     if name == "truck":
@@ -256,12 +267,31 @@ def vehicle(name, spec):
     if van:
         # Window band, roof fairing and inset panels on the cargo and transit bodies.
         if name == "van":
-            block(0, -0.658, 1.79, 1.986, 3.42, 1.24, paint, 0.111)
+            rows = []
+            for y in (-2.36,-2.32,-2.14,-1.82,-1.24,-.6,0,.57,1.05):
+                row=[]
+                for k in (-1,1):
+                    section=[(.83,1.12),(.934,1.175),(.966,1.27),(.96,1.53),(.942,2.07),(.919,2.29),(.897,2.37),(.815,2.402)]
+                    for u,z in (section if k<0 else reversed(section)):
+                        row.append((k*w*u,y+.12*u**6*min(1,abs(y/2.36)**8),z))
+                rows.append(row)
+            loft(rows,paint)
         if name == "truck":
             block(0, 0.921, h + 0.055, 2.11, 2.15, 0.324, paint, 0.156)
         if name == "bus":
             block(0, 0, h + 0.101, 1.64, 4.75, 0.263, paint, 0.11)
         block(0, base - 0.044, belt - 0.082, w * 1.79, 0.41, 0.259, paint, 0.117)
+    if patrol:
+        for k in [-1,1]:
+            block(k*.511,0,h+.038,.098,.205,.136,black,.034)
+    if name in ("sport", "interceptor"):
+        for k in (-1, 1):
+            # Raised rear haunches and side intake surround.
+            profile([[(k*w*u, y, belt + z * sin(pi*t)) for u,z in
+                      [(0.98,-0.065),(0.89,0.05),(0.75,0.071),(0.63,0.022)]]
+                     for t in [i/10 for i in range(11)] for y in [-2.08+1.29*t]], paint)
+            block(k*0.69, -1.97, 0.989, 0.062, 0.19, 0.195, paint, 0.03)
+        block(0,-1.97,1.084,1.68,0.22,0.047,paint,0.09)
     smooth_finish(name)
     for a, b in [(rear, aft), (base, top)]:
         if a == rear and name in ("truck", "van"):
@@ -300,7 +330,12 @@ def vehicle(name, spec):
             block(sign * w, 0.05, 0.93, 0.038, 2 * l - 0.6, 0.129, "1e6477", 0.017)
             if name == "van":
                 for j in range(3):
-                    block(sign * 0.999, -2.06 + j * 1.01, 1.78, 0.023, 0.034, 1.03, "42474d")
+                    block(sign * 0.999, -2.06 + j * 1.01, 1.78, 0.014, 0.019, 0.89, "42474d")
+                for z in (1.38,2.23):
+                    rod((sign*.984,-2.22,z),(sign*.984,.87,z),.021,"8c969e")
+                block(sign*1.01,.47,1.43,.039,.27,.071,black,.018)
+                for j in range(3):
+                    block(sign*.984,-1.74+j*.19,2.09,.032,.072,.113,"38515d",.014)
             if name == "truck":
                 for j in range(3):
                     rod(
@@ -391,6 +426,36 @@ def vehicle(name, spec):
         rod((sign * 0.481, -l - 0.034, 0.286), (sign * 0.481, -l - 0.078, 0.286), 0.038, black, 8)
         block(sign * 0.481, -1.16, 0.201, 0.28, 0.64, 0.16, "717376", 0.078)
         rod((sign * 0.47, l + 0.039, 0.61), (sign * 0.82, l + 0.039, 0.61), 0.032, "e6edf0", 8)
+    # Nested LED lenses, side repeaters, mesh vents, fascia slats.
+    for k in (-1, 1):
+        for j in range(5):
+            x = k*w*(0.493+0.075*j)
+            block(x,l+0.041,0.638,0.051,0.016,0.043,"c5dde6",0.007)
+            block(x,-l-0.035,0.687,0.053,0.016,0.036,"ff3727",0.007)
+        block(k*w*1.002,0.778,belt-0.108,0.017,0.125,0.025,"ffe3a1")
+        if name in ("interceptor","sport"):
+            for j in range(4):
+                block(k*w*1.008,-0.842+j*0.062,0.519,0.014,0.035,0.224,black)
+        # Raised stitching along the squab and a door card.
+        block(k*0.73,0,belt+0.008,0.096,1.17,0.114,"43372d",0.04)
+        if van:
+            for j in range(5):
+                block(k*0.52, l+0.081, 0.74+j*0.068,0.49,0.016,0.009,"6a7981")
+            if name=="bus":
+                for j in range(7):
+                    block(k*0.65,-3.49+j*0.904,1.544,0.58,0.195,0.69,"30465c",0.08)
+            if name=="truck":
+                for j in range(3):
+                    block(k*1.065,0.69,0.42+j*0.19,0.23,0.67,0.055,silver,0.06)
+    # Steering rim tilted toward the driver.
+    cy = base - 0.515
+    for j in range(16):
+        def rim(i):
+            a = i*pi/8
+            return (-0.407+0.173*cos(a),cy+0.052*sin(a),belt+0.121+0.158*sin(a))
+        rod(rim(j),rim(j+1),0.016,black)
+        if j%6==0:
+            rod((-0.407,cy,belt+0.121),rim(j),0.021,silver)
     finish(name + "Detail")
     for sign in [-1, 1]:
         block(sign * 1.077 * w, base - 0.315, belt + 0.091, 0.239, 0.159, 0.111, paint, 0.072)
@@ -398,8 +463,8 @@ def vehicle(name, spec):
         block(sign * 1.09 * w, base - 0.396, belt + 0.091, 0.182, 0.012, 0.074, silver)
     finish(name + "Mirrors")
     for sign in [-1, 1]:
-        block(0, sign * l, 0.291, w * 1.83, 0.173, 0.112, paint, 0.069)
-        block(0, sign * l, 0.234, w * 1.85, 0.141, 0.035, black, 0.054)
+        block(0, sign * (l-.065), 0.314, w * 1.89, 0.261, 0.156, paint, 0.126)
+        block(0, sign * (l-.047), 0.233, w * 1.86, 0.231, 0.039, black, 0.101)
     finish(name + "Bumpers")
     if not van:
         # Cubic Hermite station data: waist rise, taper and crown loss.
@@ -459,6 +524,18 @@ def vehicle(name, spec):
                     z + dz,
                 )
             mesh.update()
+    else:
+        # Compound rollover at the headers, wraparound screen, tumblehome.
+        for suffix in ["", "Glass", "Trim", "Detail", "Mirrors", "Bumpers"]:
+            mesh = bpy.data.objects[name + suffix].data
+            for vertex in mesh.vertices:
+                x,y,z = vertex.co
+                t = max(-1, min(1, y/l))
+                u = max(0, min(1, (z-belt+0.23)/(h-belt+0.23)))
+                vertex.co = (x*(1-0.046*u*u-0.044*t**8),
+                             y-0.123*t**7*(x/w)**4-0.17*u*u*max(0,t),
+                             z-0.127*u*(x/w)**4-0.09*u*t**6)
+            mesh.update()
     # Distant silhouette with tyres baked into the same draw.
     shell(
         [(-l, 0.24, 0.72, 0.92 * w), (-ax, 0.19, belt, w), (ax, 0.19, belt, w), (l, 0.26, 0.69, 0.92 * w)],
@@ -473,6 +550,12 @@ def vehicle(name, spec):
         ],
         glass,
     )
+    block(0, (aft+top)/2, h, w*roof*2, top-aft+0.14, 0.067, paint,0.066)
+    for k in [-1,1]:
+        block(k*w*0.63, -l, 0.63, 0.42,0.062,0.124,"af3033")
+        block(k*w*0.63, l, 0.62, 0.42,0.062,0.115,white)
+        rod((k*w*0.9,base,belt),(k*roof*w,top,h),0.051,paint)
+        rod((k*w*0.9,rear,belt),(k*roof*w,aft,h),0.077,paint)
     for y in [-ax, ax]:
         rod((-w, y, r), (w, y, r), r, black, 8)
     finish(name + "Far")

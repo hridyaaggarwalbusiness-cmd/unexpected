@@ -39,6 +39,7 @@ function markings() {
 
 // Blender kit, metres, right handed with local -Z forward.
 export const models = {
+  sport: [2.32, 0.96, 1.31, 1.43, 0.346],
   sedan: [2.32, 0.96, 1.46, 1.43, 0.346],
   hatch: [1.99, 0.91, 1.49, 1.26, 0.33],
   suv: [2.45, 1, 1.79, 1.48, 0.381],
@@ -48,6 +49,19 @@ export const models = {
   police: [2.41, 0.99, 1.48, 1.47, 0.36],
   interceptor: [2.42, 0.99, 1.36, 1.51, 0.35],
   patrolSUV: [2.48, 1, 1.79, 1.49, 0.39],
+}
+// Metres in the car root frame. Door hinge yaw is applied around local Y.
+// Entry faces the sill. Seat positions are hip centres, not floor contacts.
+export function vehicleAnchors(name) {
+  const [, w, h, ax] = name === 'aurex' ? [2.32, 1, 1.22, 1.4] : models[name]
+  const commercial = h > 2
+  const z = commercial ? -ax + .31 : .13
+  const hip = commercial ? (name === 'van' ? .89 : 1.12) : h * .31
+  const doors = [-1,1].map(side => ({
+    side, hinge:[side * w, hip, z - .84], entry:[side * (w + .72), 0, z],
+    yaw: -side * Math.PI / 2, seat:[side * .407, hip, z],
+  }))
+  return { doors, driver: doors[0].seat, recovery: [0,0, (models[name]?.[0] ?? 2.32) + 1] }
 }
 const white = 0xffffff
 function dent(body, l, front) {
@@ -92,6 +106,14 @@ export class FleetModels {
       depthWrite: false,
       side: T.DoubleSide,
     })
+    glass.forceSinglePass = true
+    glass.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float edge = pow(1.-abs(dot(normal,normalize(vViewPosition))),4.);
+        diffuseColor.a = mix(.61,.98,edge);
+        outgoingLight += edge*.075;
+        #include <opaque_fragment>`)
+    }
     const trim = new T.MeshStandardMaterial({
       vertexColors: true,
       metalness: 0.38,

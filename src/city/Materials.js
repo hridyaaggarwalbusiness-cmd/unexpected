@@ -1,3 +1,4 @@
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import * as T from 'three'
 import { random } from './Network.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -6,7 +7,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 export async function loadKit(renderer) {
   const loader = new T.TextureLoader()
   const [glb, sky, rock, rockNormal, normal, rough, concrete] = await Promise.all([
-    new GLTFLoader().loadAsync('/models/coast.glb'),
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/coast.glb'),
     new HDRLoader().loadAsync('/environment/coast.hdr'),
     ...['rock', 'rock_face_03_nor_gl', 'asphalt_track_nor_gl', 'asphalt_track_rough', 'concrete'].map((n) =>
       loader.loadAsync('/textures/' + n + '.jpg'),
@@ -21,6 +22,7 @@ export async function loadKit(renderer) {
   const model = {}
   glb.scene.traverse((o) => {
     if (o.isMesh) model[o.name] = o.geometry
+
   })
   const stone = model.stone.toNonIndexed(),
     pos = stone.attributes.position

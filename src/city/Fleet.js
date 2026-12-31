@@ -17,7 +17,7 @@ import {
 } from './Network.js'
 
 const roles = ['pursuer', 'interceptor', 'flanker', 'blocker', 'pursuer', 'flanker']
-const models = ['sedan', 'van', 'suv', 'hatch', 'bus', 'sedan', 'suv', 'truck', 'hatch']
+const models = ['sedan', 'van', 'suv', 'hatch', 'bus', 'sport', 'suv', 'truck', 'hatch']
 const lane = (road, forward) => (forward ? road.a : road.b).lanes.find((l) => l.road === road)
 function place(v, l, u, speed) {
   Object.assign(v, {

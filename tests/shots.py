@@ -130,6 +130,7 @@ with sync_playwright() as pw:
     }""")
     for name, model, x, y, z in [
         ("front", "police", 0.1, 1.14, 7),
+        ("sport", "sport", 5, 1.3, 5),
         ("side", "police", 7, 1, 0),
         ("rear", "police", -1, 1, -7),
         ("under", "police", 4, -3.56, -3),
