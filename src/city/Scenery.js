@@ -5,14 +5,13 @@ import { place, heading } from '../world/Path.js'
 import { architecture } from "./Architecture.js"
 import { reservation,transform } from "./Places.js"
 import { roads,quarter, nodes, random, ramps, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
-import { masonry as concreteFinish, facade, wind, leaves, lettering } from './Materials.js'
+import { masonry as concreteFinish, facade, wind, leaves, lettering, shopfront } from './Materials.js'
 
 const pi = Math.PI
 const sand = 0xd1c8b6,
   ivory = 0xeae5d9,
   slate = 0x42484b,
   zinc = 0x83898a
-const finishes = [0xe6d7bf, 0xc69774, 0xe2bc95, 0xc6c7be, 0xeedfc6, 0xb6c1c1, 0xd4b9a6]
 const green = [0x657633, 0x97a455, 0x445b32, 0x93a772, 0x537341]
 
 const cube = new T.BoxGeometry(),
@@ -22,7 +21,7 @@ const color = new T.Color(),
   obj = new T.Object3D()
 
 // Keep immutable transforms in 128 m cells. Only the visible prefix of
-// each instance buffer is refreshed, on crossing a 20 m threshold.
+// each instance buffer is refreshed, on crossing a 10 m threshold.
 class Stream {
   angles = new T.Euler()
   cells = new Map()
@@ -34,6 +33,7 @@ class Stream {
   batch(shape, material, budget, shadow = true, detail = true) {
     const pool = new Pool(this.parent, shape, material, budget, detail)
     pool.castShadow = pool.receiveShadow = shadow
+    pool.streamId=this.pools.length
     this.pools.push(pool)
     return pool
   }
@@ -47,10 +47,13 @@ class Stream {
     obj.rotation.set(rx, heading(s) + angle, rz, 'YXZ')
     obj.scale.set(w, y, d)
     obj.updateMatrix()
-    const matrix = new Float32Array(19)
-    obj.matrix.toArray(matrix)
-    color.set(tint).toArray(matrix, 16)
-    cell.push({ pool, x, s, range, matrix })
+    cell.push(pool.streamId,x,s,range,0,...obj.matrix.elements)
+    color.set(tint)
+    cell.push(color.r,color.g,color.b)
+  }
+  // Contiguous transforms avoid a typed array, buffer and object per prop.
+  seal(){
+    for(const [key,cell] of this.cells)this.cells.set(key,new Float32Array(cell))
   }
   update(c, low, camera) {
     const a = heading(c.s) - this.angles.setFromQuaternion(camera.quaternion, 'YXZ').y
@@ -72,8 +75,8 @@ class Stream {
       for (let j = ix - 7; j <= ix + 7; j++) {
         const cell = this.cells.get(i * 100 + j)
         if (!cell) continue
-        for (const item of cell) {
-          const { pool, x, s, range, matrix: m }=item
+        for(let index=0;index<cell.length;index+=24){
+          const pool=this.pools[cell[index]],x=cell[index+1],s=cell[index+2],range=cell[index+3]
           const r = low && range < 500 ? 0.74 * range : range
           const ds = s - c.s,
             dx = x - c.x,
@@ -81,17 +84,17 @@ class Stream {
           if (Math.min(dist,(dx-leadX)**2+(ds-leadS)**2) > r * r) continue
           const z = ds * cos + dx * sin
           if (dist > (low?88:132) ** 2 && (z < -36 || Math.abs(dx * cos - ds * sin) > z * 1.91 + 58)) continue
-          const lodRange=(low?51:79)*Math.min(1.6,zoom/7)*(item.near?1.19:1)
-          item.near=dist<lodRange*lodRange
-          const p = !item.near && pool.far ? pool.far : pool
+          const lodRange=(low?51:79)*Math.min(1.6,zoom/7)*(cell[index+4]?1.19:1)
+          cell[index+4]=dist<lodRange*lodRange
+          const p = !cell[index+4] && pool.far ? pool.far : pool
           if (p.count >= p.instanceMatrix.count) continue
           const a = p.instanceMatrix.array,
             b = p.instanceColor.array,
             n = p.count++
-          for (let k = 0; k < 16; k++) a[n * 16 + k] = m[k]
-          b[3 * n] = m[16]
-          b[3 * n + 1] = m[17]
-          b[3 * n + 2] = m[18]
+          for (let k = 0; k < 16; k++) a[n * 16 + k] = cell[index+5+k]
+          b[3 * n] = cell[index+21]
+          b[3 * n + 1] = cell[index+22]
+          b[3 * n + 2] = cell[index+23]
         }
       }
     for (const p of this.pools) p.flush()
@@ -113,7 +116,15 @@ export function scenery(scene, road, kit) {
   const blocks = batch(cube, facade(kit.concrete), 1250, true, false)
   const trunk = batch(rod, masonry, 1460)
   const glow = batch(cube, new T.MeshBasicMaterial(), 1800, false, false)
-  const leaf = batch(panel, leaves(clock), 3400)
+  const tuft=new T.PlaneGeometry(1,1,3,2)
+  const blade=tuft.attributes.position
+  for(let i=0;i<blade.count;i++){
+    const x=blade.getX(i),y=blade.getY(i)
+    blade.setZ(i,.11-.63*x*x-.21*y*y)
+  }
+  tuft.computeVertexNormals()
+  const leaf = batch(tuft, leaves(clock), 3400)
+  const windowBay=batch(cube,shopfront(kit.concrete),1250,false)
   const stone = batch(
     kit.model.stone,
     new T.MeshStandardMaterial({ map: kit.rock, normalMap: kit.rockNormal, roughness: 0.94 }),
@@ -127,14 +138,14 @@ export function scenery(scene, road, kit) {
     pool.far = batch(kit.model['far' + i], palmMat, 165, false, false)
   })
   for (const pool of [structure, blocks, trunk, leaf, stone]) {
-    pool.far = batch(pool.geometry, pool.material, pool.instanceMatrix.count, false, pool.layers.mask === 2)
+    pool.far = batch(pool===leaf?panel:pool.geometry, pool.material, pool.instanceMatrix.count, false, pool.layers.mask === 2)
   }
   const metal=batch(cube,new T.MeshStandardMaterial({roughness:.36,metalness:.7}),2300,false)
   const glass=batch(cube,new T.MeshStandardMaterial({roughness:.16,metalness:.41,transparent:true,opacity:.43,depthWrite:false}),770,false)
   kit.parked=[]
   kit.locations=[]
   kit.benches=[]
-  const house=architecture({road,kit,structure,detail,blocks,glass,metal,trunk,glow,sign,pick,rng})
+  const house=architecture({windowBay,road,kit,structure,detail,blocks,glass,metal,trunk,glow,sign,pick,rng})
   const signs = new Map()
   function sign(text, x, s, h, w, height, angle = 0, bg, ink, square = false) {
     if (!signs.has(text)) signs.set(text, batch(panel, lettering(text, bg, ink, square), 80, false, false))
@@ -160,7 +171,7 @@ export function scenery(scene, road, kit) {
   function bush(x, s, h, w, y = w, tint = 0x9fa475, range = 150) {
     const a = rng() * pi
     for (let j = 0; j < 2; j++)
-      put(leaf, x, s, h + y * 0.42, w, y, 1, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
+      put(leaf, x, s, h + y * 0.38, w, y, y*.7, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
   }
   function tree(x, s, h, scale, palm = false) {
     if (palm) {
@@ -171,15 +182,17 @@ export function scenery(scene, road, kit) {
     const bark=pick([0x594c40,0x584638,0x746658])
     const lean=(rng()-.5)*.18
     put(trunk,x,s,h+height*.38,.206*scale,height*.8,.18*scale,bark,255,0,lean)
+    const tip=height*.76
     for(let j=0;j<8;j++){
       const a=j*2.4+rng()*.66,r=scale*(j===0?.1:1.19+rng()*1.71)
       const dx=r*Math.cos(a),ds=r*Math.sin(a)
-      const y=height*(1.11-j*.061+rng()*.12)
-      const climb=y*.53
+      const y=height*(1.08-j*.049+rng()*.17)
+      const climb=y-Math.min(tip-.14,y*.62)
       put(trunk,x+dx*.5,s+ds*.5,h+y-climb*.5,.087*scale,Math.hypot(r,climb),.078*scale,bark,123,a,0,-Math.atan2(r,climb))
-      const w=(3.1+rng()*2.22)*scale
+      const w=(3.32+rng()*2.26)*scale
+      if(j<4)put(trunk,x+dx*.99,s+ds*.99,h+y,.042*scale,w*.45,.042*scale,bark,69,a,0,-.63)
       const tint=pick([0xc0c58b,0xd1c388,0x919979,0xa8ae76,0x929567])
-      for(let k=0;k<2;k++)put(leaf,x+dx,s+ds,h+y,w,w*(.77+rng()*.45),1,tint,j<4?267:115,a+k*1.57,.18+rng()*.76,(rng()-.5)*1.48)
+      for(let k=0;k<2;k++)put(leaf,x+dx,s+ds,h+y,w,w*(.77+rng()*.45),w*.51,tint,j<4?267:115,a+k*1.57,.18+rng()*.76,(rng()-.5)*1.48)
     }
   }
   function lamp(x, s, angle) {
@@ -240,15 +253,17 @@ export function scenery(scene, road, kit) {
         )
         const [cx, cs] = point(t, width + 0.12)
         put(detail, cx, cs, 0.14, 0.24, 0.12, span - 0.032, ivory, 175, dx ? -pi / 2 : 0, pitch)
+        for(const end of [-1,1])put(detail,x+dx*span*.499*end,s+ds*span*.499*end,.149,2.62,.007,.018,0x77746b,52,dx?-pi/2:0,pitch)
         if((j-origin)%20===0){
           for(let k=0;k<6;k++)put(detail,cx+dx*k*.113,cs+ds*k*.113,.211,.19,.016,.059,slate,64,dx?-pi/2:0,pitch)
         }
         if(villa||mountain)verge(...point(t,width+3.46))
         if (beach) continue
         if (coast) {
-          if (rng() < 0.82) bush(x - 2.54, s, 0.09, 4.8, 0.78 + rng() * 0.75, 0xa4ad64)
+          if (!second && rng() < 0.82) bush(x - 2.54, s, 0.09, 4.8, 0.78 + rng() * 0.75, 0xa4ad64)
           const [xx, ss] = point(t, width + 5)
           put(structure, xx, ss, -1.81, 4.2, 3.82, span + 0.04, 0xc8bca6, 580, 0, pitch)
+          if(second&&Math.abs((ss-BORDER-373+51)%51-25.5)>21.2) continue
           put(structure, xx - 2, ss, 0.38, 0.35, 0.81, span + 0.04, 0xc7c1b3, 350)
           put(detail, xx - 2, ss, 0.981, 0.092, 0.08, span + 0.04, slate, 180)
           if (!second && j % 15 === origin % 15) ridge(xx - 6, ss, 4, 1.6)
@@ -261,13 +276,16 @@ export function scenery(scene, road, kit) {
         const [x, s] = point(t, width + .91)
         if (reserved && t>origin+12 && t<origin+38)continue
         tree(x, s, 0.16, 0.78 + rng() * 0.62, coast || (!mountain&&!villa && rng() < 0.43))
-        if (rng() < 0.84) bush(x, s, 0.1, 2.8, 0.99, pick(green))
+        if (rng() < 0.84) {
+          put(structure,x,s,.28,.96,.34,2.68,0x8b7969,98,dx?-pi/2:0)
+          bush(x,s,.37,2.12,.74,pick(green))
+        }
         if (rng() < 0.35) lamp(...point(t + 4, width + 0.68), dx ? -pi / 2 : 0)
         if(!coast&&!mountain&&rng()<.19){
-          const [px,ps]=point(t+3,width+4.54)
+          const [px,ps]=point(t+3,width+4.5)
           kit.parked.push({x:px,s:ps,model:pick(['sedan','hatch','sport']),yaw:dx?pi/2:0,id:Math.floor(7*rng())})
           for(const k of [-1,1]){
-            const [bx,bs]=point(t+3+2.69*k,width+4.54)
+            const [bx,bs]=point(t+3+2.69*k,width+4.5)
             put(detail,bx,bs,.171,2.4,.021,.078,ivory,107,dx?-pi/2:0)
           }
         }
@@ -287,7 +305,15 @@ export function scenery(scene, road, kit) {
       }
       if(coast)continue
       if(mountain){
-        if(ds&&side<0&&a.x===0)continue
+        if(ds&&side<0&&a.x===0){
+          for(let t=origin+8;t<end-3;t+=5){
+            const s=a.s+t
+            put(trunk,-8.7,s,.47,.07,.95,.07,slate,247)
+            put(structure,-8.7,s,.89,.13,.26,5.32,zinc,252,0,.07)
+            if(t%3===0)tree(-22,s,-2,1.32+rng()*.81)
+          }
+          continue
+        }
         for(let t=origin+10;t<end-7;t+=8+rng()*6){
           const [x,s]=point(t,width+7+rng()*6)
           tree(x,s,0,1.36+rng()*.6)
@@ -297,6 +323,10 @@ export function scenery(scene, road, kit) {
         continue
       }
       if(zone==='Industrial'&&side>0&&ds){
+        // Leave a sightline from the freight street to the gantry.
+        if(!reserved){
+          for(let j=0;j<9;j++)put(metal, a.x+width+7, a.s+origin+j*12,1.46,.092,2.89,.092,slate,221)
+        }
         for(let t=origin+34;t<end-15;t+=15){
           const [x,s]=point(t,width+41)
           for(let j=0;j<4;j++) {
@@ -311,6 +341,7 @@ export function scenery(scene, road, kit) {
         put(metal,x-19,s,20,.14,14,.14,slate,360)
         put(structure,x-19,s,13,3,.46,2.2,slate,330)
       }
+      if(zone==='Industrial'&&side>0&&ds&&!reserved)continue
       // Keep perpendicular parcels out of the same corner.
       for (let t = origin + (ds?16:31); t < end - (ds?21:47); ) {
         const widthHouse = Math.min(end - t - (ds?6:30), 16 + rng() * 12)
@@ -356,6 +387,13 @@ export function scenery(scene, road, kit) {
       }
     }
     if (n.lanes.length < 3) continue
+    // Flared pavement corners. The strips end at the junction square.
+    for(const x of [-1,1])for(const z of [-1,1]){
+      const w=n.lanes.find(l=>l.ds===z)?.road.width??n.radius
+      const d=n.lanes.find(l=>l.dx===x)?.road.width??n.radius
+      const a=n.radius+3-w,b=n.radius+3-d
+      put(structure,n.x+x*(w+a*.5),n.s+z*(d+b*.5),-.181,a,.65,b,sand,249)
+    }
     for (const l of n.lanes) {
       const x = n.x + l.dx * (n.radius + 4),
         s = n.s + l.ds * (n.radius + 4)
@@ -561,6 +599,7 @@ export function scenery(scene, road, kit) {
       }
     }
   }
+  stream.seal()
   kit.stream=stream
   return (car, low, t, camera) => {
     group.visible = car.s > 2630
@@ -668,6 +707,14 @@ function landscape(parent, road, kit) {
         mountain,
       )
     }
+  ribbon(15,(i,j,s)=>{
+    const active=T.MathUtils.smoothstep(s,BORDER+904,BORDER+970)
+    const h=road.elevation(s)
+    const r=j/14
+    const x=-8-r*332
+    const y=T.MathUtils.lerp(h-.43,57,Math.min(1,r*2))+Math.sin(s*.18+r*11)*r*2
+    return [x,T.MathUtils.lerp(44,y,active),0x686c4a]
+  },mountain)
   const sea = new T.MeshStandardMaterial({
     color: 0x286566,
     metalness: 0.07,

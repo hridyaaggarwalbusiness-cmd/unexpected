@@ -1,3 +1,4 @@
+import {crowd} from '../city/Crowd.js'
 import { reflection } from '../vehicle/Finishes.js'
 import { Group, Vector4, Vector3 } from 'three'
 import { loadKit } from '../city/Materials.js'
@@ -39,6 +40,7 @@ export async function createWorld(renderer, road, d) {
   // Three traverses children even when their group is invisible in compile().
   const city = new Group()
   const district = scenery(city, road, kit)
+  const people=crowd(city,road,kit,d.pursuit)
   const traffic = actors(city, road, d.pursuit, kit, deck.uniforms)
   return {
     city,
@@ -71,6 +73,7 @@ export async function createWorld(renderer, road, d) {
       }
       district(car, renderer.low, d.clock, renderer.camera)
       traffic(car, renderer.camera)
+      people(car,renderer.low)
       water.visible = car.s < 3900
       ship(d)
       effects.update(renderer)

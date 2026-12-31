@@ -58,7 +58,15 @@ vec3 sweep(){
  return result/total;
 }
 void main(){
- gl_FragColor=vec4(sweep(),1.);
+ // Restrict the halo to HDR lamps and the solar disc.
+ vec3 color=sweep();
+ vec3 bloom=vec3(0.);
+ for(int i=0;i<4;i++){
+    vec2 d=vec2(i<2?1.:-1.,i%2==0?1.:-1.)*2.1/resolution;
+    vec3 light=texture2D(picture,tex+d).rgb;
+    bloom+=clamp(light-vec3(1.65),vec3(0.),vec3(4.));
+ }
+ gl_FragColor=vec4(color+.038*bloom,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`

@@ -150,7 +150,8 @@ export function marina(group,road,kit,clock,{put,batch,structure,detail,trunk,me
       float f=.045+.79*pow(1.-clamp(dot(v,n),0.,1.),4.);
       vec3 r=reflect(-v,n);
       vec3 sea=mix(vec3(.064,.362,.32),vec3(.015,.084,.128),smoothstep(.2,6.,depth));
-      vec3 c=mix(sea,vec3(.41,.6,.73)*(.83+.16*r.y),f);
+      vec3 c=mix(sea,vec3(.32,.53,.67)*(.82+.36*r.y+ripple.y*.43),f*.81);
+      c+=vec3(.024,.048,.036)*sin(st.x*1.5+st.y*.22-clock*1.1+3.*ripple.y);
       c+=vec3(1.,.8,.52)*pow(max(dot(r,sun),0.),308.)*3.;
       float foam=(1.-smoothstep(.02,.27,abs(depth+.23*ripple.x-.07)))*(.76+1.6*ripple.y);
       c=mix(c,vec3(.94,.94,.87),clamp(foam,0.,1.));
@@ -159,7 +160,7 @@ export function marina(group,road,kit,clock,{put,batch,structure,detail,trunk,me
       #include <colorspace_fragment>
     }`
   })
-  const bay=grid(77,348,(i,j)=>[-201-184*j,BORDER+262+i*699,seaLevel,0xffffff],water)
+  const bay=grid(61,285,(i,j)=>[-201-184*j,BORDER+262+i*699,seaLevel,0xffffff],water)
   const boats=[],mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.29,metalness:.23})
   const types=['yacht','speedboat','jet-ski'],geos=types.map(craft)
   const parasol=batch(new T.ConeGeometry(1,.46,12),new T.MeshStandardMaterial({side:T.DoubleSide}),55)

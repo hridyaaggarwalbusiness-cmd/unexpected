@@ -113,4 +113,14 @@ with sync_playwright() as pw:
         print(name,js("shoot(..."+str([x-12*k,s-5,1.65,x,s,2.7])+ ")"),flush=True)
         page.screenshot(path=args.screens/(name+'.png'))
         assert not errors
+    js("shoot(1,12816,1.7,5,12845,2)")
+    for i in range(6):
+        print(js("""i=>{
+          const k=gt.world.kit, c=gt.game.car
+          const a=[...k.population.pedestrians.values()].find(a=>a.id%6===i&&!a.activity)
+          if(!a)return false
+          const u=Math.sin(a.yaw),v=Math.cos(a.yaw)
+          return shoot(a.x+u*2.45,a.s+v*2.45,1.53,a.x,a.s,1.1,46)
+        }""",i),flush=True)
+        page.screenshot(path=args.screens/('adult'+str(i)+'.png'))
     browser.close()

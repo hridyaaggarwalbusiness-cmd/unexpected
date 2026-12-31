@@ -241,14 +241,41 @@ export function leaves(clock) {
       if(depth) {
         for(let k=-1;k<=1;k++)branch(u,v,a+k*(.3+rng()*.74)+rng()*.29-.145,len*(.56+rng()*.21),depth-1)
       } else {
-        for(let i=0;i<26;i++){
-          const t=rng()*6.28,r=rng()*31
+        for(let i=0;i<16;i++){
+          const t=rng()*6.28,r=rng()*33
           g.fillStyle='hsl('+(64+37*rng())+',30%,'+(21+31*rng()+20*(1-v/512))+'%)'
-          g.beginPath();g.ellipse(u+r*Math.sin(t),v+r*Math.cos(t),5+rng()*9,2+rng()*4,t,0,6.29);g.fill()
+          g.beginPath();g.ellipse(u+r*Math.sin(t),v+r*Math.cos(t),4+rng()*8,2+rng()*4,t,0,6.29);g.fill()
         }
       }
     }
-    for(let k=-2;k<=2;k++)branch(256,426,k*.51,119+rng()*21,4)
+    for(let k=-2;k<=2;k++)branch(256,397,k*.49,87+rng()*17,4)
   })
   return wind(new T.MeshLambertMaterial({ map, alphaTest: 0.41, side: T.DoubleSide }), clock)
+}
+
+// Parallax display cases behind the unenterable shop windows.
+export function shopfront(concrete){
+ const m=new T.MeshStandardMaterial({roughness:.23,metalness:.31})
+ m.onBeforeCompile=shader=>{
+   shader.uniforms.dirt={value:concrete}
+   shader.vertexShader='varying vec3 localEye;varying vec2 windowUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+   localEye=(cameraPosition-p)*mat3(normalize(instanceMatrix[0].xyz),normalize(instanceMatrix[1].xyz),normalize(instanceMatrix[2].xyz));
+   windowUV=position.xy+.5;
+   windowUV.x*=length(instanceMatrix[0].xyz)*.5;
+   `)
+   shader.fragmentShader='varying vec3 localEye;varying vec2 windowUV;uniform sampler2D dirt;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 back=windowUV-.36*localEye.xy/max(.9,abs(localEye.z));
+   float mullion=step(.027,fract(windowUV.x))*step(.014,abs(windowUV.y-.81));
+   float blind=smoothstep(.75,.82,windowUV.y)*(.34+.27*step(.37,fract(windowUV.y*28.)));
+   float shelves=step(.93,fract(back.y*4.))*step(.03,back.y)*step(back.y,.72);
+   float goods=step(.31,fract(back.x*7.))*step(.46,fract(back.y*4.))*step(.06,back.y)*step(back.y,.6);
+   vec3 shop=mix(vec3(.025,.048,.061),vec3(.23,.142,.081),.42*goods+.61*shelves+blind);
+   diffuseColor.rgb=mix(vec3(.036),shop,mullion)*(.76+.44*texture2D(dirt,windowUV).r);
+   totalEmissiveRadiance+=vec3(.51,.36,.17)*mullion*step(.955,fract(back.y))*step(.6,back.y)*step(.32,fract(back.x*.74));
+   `)
+ }
+ return m
 }

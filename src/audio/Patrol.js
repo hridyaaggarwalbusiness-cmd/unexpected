@@ -1,4 +1,4 @@
-import { clamp } from '../city/Network.js'
+import { clamp, BORDER } from '../city/Network.js'
 
 // Reuse a fixed number of voices. Transient radio samples are scheduled
 // against mission time, including resumption in the middle of a call.
@@ -31,7 +31,7 @@ export class Patrol {
       amp.gain.value = 0
       source.connect(filter).connect(amp).connect(pan).connect(master)
       source.start()
-      const v = { amp: amp.gain, pan: pan.pan, freq: source.frequency ?? filter.frequency, node: pan }
+      const v = { amp: amp.gain, pan: pan.pan, freq: source.frequency ?? filter.frequency, node: pan, filter }
       this.layers.push(v)
       return v
     }
@@ -51,6 +51,13 @@ export class Patrol {
     }
     gate.connect(master)
     this.wave = layer('noise', 790)
+    this.breeze = layer('noise', 240)
+    // Distant indistinct voices. Two staggered formant bands per speaker.
+    this.voices=[128,194,153].map(f=>{
+      const a=layer('sawtooth',f),b=layer('sawtooth',f)
+      for(const v of [a,b]){v.filter.type='bandpass';v.filter.Q.value=3.2}
+      return [a,b]
+    })
     this.gull = layer('sine', 1290)
     this.pass = layer('noise', 580)
     this.horn = layer('triangle', 390)
@@ -154,8 +161,9 @@ export class Patrol {
     let nearest = Infinity,
       pan = 0,
       closing = 0,
-      horn = false
+      horn = null
     for (const v of p.fleet.cars) {
+      v.horn=false
       if (!v.active) continue
       const x = v.x - c.x,
         s = v.s - c.s,
@@ -176,7 +184,7 @@ export class Patrol {
         nearest = d
         pan = stereo
         closing = rate
-        horn = d < 14 && v.braking && v.id % 3 === 0
+        horn = d < 14 && v.braking && v.id % 3 === 0 ? v : null
       }
     }
     const h = p.heli
@@ -186,19 +194,39 @@ export class Patrol {
     const pitch = h.active ? 343 / (343 - clamp((c.vs - h.v) * Math.sign(h.s - c.s), -65, 65)) : 1
     set(this.rotor, 0.089 * rotor, h.x / 75, 39 * pitch * p.d.scale)
     set(this.chop, 0.68 * rotor, h.x / 75, 163 * pitch * p.d.scale)
+    const coastX=c.s>BORDER+300?-231:c.s>4090&&c.s<4650?-182:-19
+    const coastPan=Math.sign(coastX-c.x)*Math.cos(c.yaw)*.74
+    set(this.breeze,(.096+.042*Math.sin(p.time*.73))*(1-p.tunnel),Math.sin(p.time*.33)*.49,246+55*Math.sin(.51*p.time))
+    let crowdDistance=55, crowdPan=0
+    for(const a of p.population?.pedestrians.values()??[]){
+      if(a.state!=='talk')continue
+      const x=a.x-c.x,s=a.s-c.s,d=Math.hypot(x,s)
+      if(d>=crowdDistance)continue
+      crowdDistance=d
+      crowdPan=(x*Math.cos(c.yaw)-s*Math.sin(c.yaw))/Math.max(3,d)
+    }
+    this.voices.forEach(([a,b],i)=>{
+      const u=p.time+i*13.78,syllable=Math.sin(u*(17.8+i*1.11))
+      const pitch=[128,194,153][i]+12*Math.sin(7.2*u)+syllable*11
+      const level=.051*(1-crowdDistance/55)**2*Math.max(0,Math.sin(u*1.81+i))*(.63+.37*syllable)
+      set(a,level,crowdPan,pitch);set(b,level*.59,crowdPan,pitch)
+      a.filter.frequency.setTargetAtTime(584+183*Math.sin(13*u),t,.047)
+      b.filter.frequency.setTargetAtTime(1318+448*syllable,t,.043)
+    })
     set(
       this.wave,
-      ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x) / 61),
-      -0.56,
+      ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x-coastX) / 58),
+      coastPan,
     )
     const call = p.time % 11.3
     set(
       this.gull,
       call < 0.83 ? 0.017 * Math.sin(call * 3.76) * (1 - p.tunnel) : 0,
-      -0.72,
+      coastPan,
       1140 + 340 * Math.sin(call * 4),
     )
     set(this.pass, 0.63 / (1 + nearest / 4), pan, (490 * 343) / (343 - clamp(closing, -130, 130)))
-    set(this.horn, horn && p.time % 3.77 < 0.31 ? 0.088 : 0, pan)
+    if(horn)horn.horn=p.time%3.77<.31
+    set(this.horn, horn?.horn ? 0.088 : 0, pan)
   }
 }

@@ -21,9 +21,9 @@ const selections={
   Beach:['cafe','villa','pension'],
   Industrial:['depot','loft','depot'],
 }
-export function architecture({road,kit,structure,detail,blocks,glass,metal,trunk,glow,sign,pick,rng}) {
+export function architecture({windowBay,road,kit,structure,detail,blocks,glass,metal,trunk,glow,sign,pick,rng}) {
   return function build(at,angle,w,zone,lot,side){
-    const family = lot?.type==='passenger-pickup'?'hotel':lot?.type==='dealership'?'gallery':pick(selections[zone])
+    const family = lot?.type==='delivery'?'depot':lot?.type==='beach-entrance'?'cafe':lot?.type==='passenger-pickup'?'hotel':lot?.type==='dealership'?'gallery':pick(selections[zone])
     const [min,max,depth,tint,title]=families[family]
     const floors=min+Math.floor(rng()*(max-min+1))
     const villa=family==='villa', tower=family==='spire', modern=tower||family==='office', shed=family==='depot'
@@ -48,7 +48,7 @@ export function architecture({road,kit,structure,detail,blocks,glass,metal,trunk
     const opening=lot?1.45:1
     for(const k of [-1,1]){
       const pane=span-opening-.21
-      at(lot?glass:structure,4,1.71,pane,2.95,.079,lot?0x7fa0a9:0x364951,176,0,k*(opening+pane/2))
+      at(lot?glass:windowBay,4,1.71,pane,2.95,.079,lot?0x7fa0a9:0x364951,176,0,k*(opening+pane/2))
       for(let j=0;j<3;j++)at(metal,3.93,1.71,.084,3.06,.14,iron,119,0,k*(opening+j*pane/3))
       at(detail,3.78,1.1,.044,.55,.072,0xc19b56,71,0,k*opening)
       at(structure,3.96,.33,pane,.31,.32,trim,135,0,k*(opening+pane/2))
@@ -123,6 +123,12 @@ export function architecture({road,kit,structure,detail,blocks,glass,metal,trunk
       for(const k of [-1,1])for(const t of [.32,.91]){
         at(trunk,2.29,1.78,.186,3.24,.186,plaster,191,0,k*span*t)
         for(const y of [.31,3.1])at(detail,2.29,y,.57,.28,.57,stone,113,0,k*span*t)
+      }
+    }
+    if(villa&&!lot){
+      for(const k of [-1,1]){
+        at(structure,.3,.56,span-1.74,.91,.31,trim,142,0,k*(span/2+.88))
+        at(detail,.36,1.13,span-1.81,.43,.53,0x586331,124,0,k*(span/2+.88))
       }
     }
     if(!villa||lot){
