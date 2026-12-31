@@ -107,7 +107,6 @@ export const disaster = {
   landingRise: 0.16,
   recommended: 210,
   runUp: 480,
-  slowMotion: 0.38,
   shakeDuration: 0.65,
   secondaryShake: 2.2,
   maximumCameraRoll: 1.6,
@@ -118,3 +117,6 @@ export const disaster = {
 disaster.rampSlope = Math.tan((disaster.launchAngle * Math.PI) / 180)
 disaster.rampRise = (disaster.rampLength - 0.5 * disaster.rampTransition) * disaster.rampSlope
 disaster.farEdge = disaster.jumpStart + disaster.jumpGap
+
+export const entry = { start: 3380, length: 124, ease: 10, degrees: 36, target: 46, slip: 24 }
+export const shots = { launch: 0.52, side: 1.22, reveal: 1.12, return: 0.62 }

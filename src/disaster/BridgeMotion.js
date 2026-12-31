@@ -57,6 +57,7 @@ export class BridgeMotion {
     }
     const pier = D.supports[1],
       last = D.supports[3]
+    const rupture = Math.max(0, t - structure.releaseTime)
     const dist = Math.abs(s - pier),
       distLast = Math.abs(s - last)
     const joint = this.road.getSegmentAtDistance(s)
@@ -64,8 +65,24 @@ export class BridgeMotion {
     const p = joint.panels[x < 0 ? 0 : 1]
     const out = this.m.copy(m)
     const loc = out.elements
+    if (r.kind === 'portal') {
+      const age = Math.max(0, p.age - 1.4 - (side > 0 ? 0.15 : 0))
+      const angle = Math.min(1.18, 0.54 * age * age)
+      const y0 = this.road.elevation(D.jumpStart - 12)
+      // The header folds at its knee while the two posts splay out.
+      if (y > y0 + 10 && Math.abs(x) < 10) tilt(out, 10.25 * side, y0 + 13, z, side * angle)
+      tilt(out, 10.25 * side, y0, z, -side * 0.23 * angle)
+      tilt(out, 0, y0, -(D.jumpStart - 12), -Math.min(1.25, 0.32 * age * age), 'x')
+      loc[13] += structure.height(10.25 * side, D.jumpStart - 12, joint, p)
+      return out
+    }
     if (r.kind === 'tower') {
-      const a = dist < 20 ? structure.tower : distLast < 20 ? -0.067 * this.last : 0
+      const a =
+        dist < 20
+          ? structure.tower
+          : distLast < 20
+            ? -0.067 * this.last - 0.145 * smoothstep(rupture, 0, 6.5)
+            : 0
       if (!a) return m
       tilt(out, 0, 9, z, a)
       loc[13] -= Math.abs(a) * 9
@@ -88,16 +105,24 @@ export class BridgeMotion {
       const stress = Math.max(0, t - 1.1 - dist / 330)
       const broken = p.broken && p.age > 0
       const ringing = Math.sin(stress * 11 + z * 0.026) * Math.exp(-0.45 * stress) * Math.min(1, stress * 3)
-      const movement = ringing * 0.84 + (broken ? 0.4 * Math.sin(p.age * 9) : 0)
+      const movement = ringing * 1.34 + (broken ? 0.4 * Math.sin(p.age * 9) : 0)
       if (r.kind === 'cable') {
         loc[12] -= flex * (y - 9) - movement
+        const pull = smoothstep(s, 2760, 2970) * (1 - smoothstep(s, 3070, 3200))
+        loc[13] -= Math.min(42, 4.905 * rupture * rupture) * pull
         loc[13] += movement * 0.61 - 9 * Math.abs(flex)
         return out
       }
       const top = y + m.elements[5] * 0.5,
         bottom = y - m.elements[5] * 0.5
       const high = x - flex * (top - 9) + movement
-      const highY = top + movement * 0.61 - 9 * Math.abs(flex)
+      const highY =
+        top -
+        Math.min(42, 4.905 * rupture * rupture) *
+          smoothstep(s, 2760, 2970) *
+          (1 - smoothstep(s, 3070, 3200)) +
+        movement * 0.61 -
+        9 * Math.abs(flex)
       const age = Math.max(p.age - 1.26, t - r.hanger.snap)
       if (age <= 0) {
         if (!flex && !movement && p.age < 0) return m
@@ -120,7 +145,7 @@ export class BridgeMotion {
           const reel = (1 - Math.exp(-age * 8)) * Math.exp(-age * 0.45)
           const dx = side * (Math.sin(3.5 * age - u * 1.3) * 5 * reel + 1.7) * u * u
           const dz = (Math.sin(4.6 * age - u) * 7 * reel + Math.sin(age * 1.14) * 2.4) * u * u
-          const by = highY - length * u + u * u * (3.1 + 6.8 * reel)
+          const by = highY - length * u + u * u * (3.1 + 6.8 * reel - Math.min(8, age * age * 1.4))
           chains.beam(ax, ay, az, high + dx, by, z + dz, 0.105, 0x672c25)
           ax = high + dx
           ay = by

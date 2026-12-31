@@ -1,3 +1,4 @@
+import { place, heading } from '../world/Path.js'
 import * as T from 'three'
 import { disaster as D, bridge, chase as K } from '../config.js'
 const { damp, clamp, lerp } = T.MathUtils
@@ -84,13 +85,32 @@ export class Rig {
       (hood ? 12 : low ? 6 : 0)
     cam.updateProjectionMatrix()
   }
+  world = new T.Vector3()
+  up = new T.Vector3(0, 1, 0)
+  rotation = new T.Quaternion()
   disaster(c, d, reduced) {
+    this.direct(c, d, reduced)
+    const turn = heading(c.s)
+    if (turn > 0) {
+      const cam = this.cam
+      place(this.world, c.x, c.y, c.s)
+      cam.position.x -= c.x
+      cam.position.y -= c.y
+      cam.position.z += c.s
+      this.rotation.setFromAxisAngle(this.up, turn)
+      cam.position.applyQuaternion(this.rotation).add(this.world)
+      cam.quaternion.premultiply(this.rotation)
+    }
+  }
+  direct(c, d, reduced) {
     const cam = this.cam
     const { smoothstep } = T.MathUtils
     if (this.mode === 2 && d.final) {
       // Retract the bonnet camera over the roof before the orbit. Blend
       // it back after the recovery without crossing through the cabin.
-      const f = smoothstep(c.s, D.jumpStart - 390, D.jumpStart - 239) * (1 - smoothstep(d.coast, 2.53, 3.73))
+      const f =
+        smoothstep(c.s, D.jumpStart - 390, D.jumpStart - 239) *
+        (1 - smoothstep(d.cinema.notice < 0 ? 0 : d.cinema.real - d.cinema.notice, 0, 1.05))
       cam.position.z = lerp(cam.position.z, -c.s + K.followDistance - 0.5, f)
       cam.position.y = lerp(cam.position.y, c.y + K.followHeight, f) + 0.57 * Math.sin(Math.PI * f)
       this.target.y = lerp(this.target.y, c.y + 0.91, f)
@@ -134,39 +154,67 @@ export class Rig {
       cam.updateProjectionMatrix()
       return
     }
+    const film = d.cinema
+    const u = film.phase(d.game.clock.remainder)
     if (d.flight) {
-      const f = d.flight
-      // Ease into the broadside while still over water, including at
-      // maximum speed. Release the lens before the tyres meet the quay.
-      // The substep remainder is in wall seconds, which keeps this arc
-      // continuous even when consecutive frames share a slow-motion tick.
-      const real = f.real + d.game.clock.remainder
-      const enter = smoothstep(real, 0, 0.53)
-      const leave = 1 - smoothstep(real, f.duration * 0.77, f.duration * 1.75)
-      const arc = enter * leave
-      this.track(c, f.side, 1.28 * arc, 1.05 + arc * 0.29, 7.18, arc, 44)
+      const k = smoothstep(u, 0, 1)
+      const side = d.flight.side
+      if (film.shot === 'JUMP_TAKEOFF') {
+        this.track(c, side, 1.02 * k, 0.56, 11.85, k, 49)
+        cam.position.y += 0.064 * Math.sin(u * 18) * Math.exp(-4 * u) * (reduced ? 0.2 : 1)
+      } else if (film.shot === 'JUMP_SIDE_TRACK') {
+        this.track(c, side, 1.02 + 0.29 * k, 0.56 - 0.085 * Math.sin(u * Math.PI), 11.85 + 1.18 * k, 1, 49)
+      } else if (film.shot === 'JUMP_REVERSE_REVEAL') {
+        // Look just past the nose on the same side of the action axis.
+        this.track(
+          c,
+          side,
+          2.71 + 0.068 * k,
+          2.36 + 0.79 * k,
+          10.8 + 1.18 * k,
+          1,
+          43,
+          side * 1.61,
+          0.57 + 0.25 * k,
+        )
+        cam.rotateZ((reduced ? 0.002 : 0.012) * Math.cos(u * 24) * Math.exp(-5 * u))
+      } else {
+        this.track(c, side, 0.25 * (1 - k), 1.19, 7.7, 1 - k, 40)
+      }
       return
     }
     if (d.won) {
       const t = d.coast
       const bounce = d.crossing.landingForce * Math.sin(t * 31) * Math.exp(-7 * t)
-      cam.position.y -= bounce * (reduced ? 0.035 : 0.134)
-      const arc =
-        smoothstep(t, 0.09, 1.07) *
-        (1 - smoothstep(t, 1.44, 2.5)) *
-        (1 - smoothstep(t - d.crossing.cancelTime, 0, 0.67))
-      if (arc > 0) this.track(c, d.crossing.direction, 2.59 * arc, 1.21, 6.57, arc, 44)
+      cam.position.y -= bounce * (reduced ? 0.035 : 0.17)
+      if (film.shot === 'DRIFT_TRACKING') {
+        const f = film.progress
+        const angle = 2.82 - 0.47 * smoothstep(f, 0, 1)
+        // The camera follows the outer curb, inside the barrier.
+        const radius = Math.min(11.1, (8.7 - c.x) / Math.sin(angle))
+        this.track(c, 1, angle, 0.68 + 0.43 * Math.sin(f * Math.PI), radius, 1, 43, -0.31)
+      } else if (film.shot === 'CHASE_RETURN') {
+        const k = 1 - smoothstep(u, 0, 1)
+        this.track(c, 1, 0.126 * k, 1.6, 7.1, k, 37)
+      }
       return
     }
     const shock = d.structure.shockTime < 0 ? -1 : t - d.structure.shockTime
-    const intensity = reduced ? 0.12 : 1
-    const echo = shock < 0 || shock > D.secondaryShake ? 0 : Math.exp(-shock * D.vibrationDecay * 0.58)
-    const hit = t > D.shakeDuration ? 0 : Math.exp(-t * D.vibrationDecay)
+    const intensity = reduced ? 0.14 : 1
+    const hit = t < 0.17 ? (1 - t / 0.17) ** 2 : 0
     const rumble = 1 - smoothstep(d.distanceToCollapse, 0, 170)
-    const pulse = intensity * (0.53 * hit + 0.93 * echo + 0.31 * rumble)
-    cam.position.x += 0.09 * pulse * Math.cos(44 * t)
-    cam.position.y += D.maximumVerticalOffset * pulse * Math.sin(32 * t)
-    cam.rotateZ(pulse * T.MathUtils.degToRad(D.maximumCameraRoll) * Math.sin(18 * t))
+    const shake = (age) =>
+      age >= 0 && age < 2.2
+        ? Math.exp(-age * 4.7) * Math.sin(age * 38) + 0.28 * Math.exp(-age * 1.9) * Math.sin(age * 14)
+        : 0
+    const pulse = intensity * (1.24 * shake(t) + 0.92 * shake(shock) + 0.21 * rumble * Math.sin(18 * t))
+    const distanceGain = clamp((D.supports[1] + cam.position.z) / 162, 0.55, 1.14)
+    cam.position.x += clamp(-0.18 * intensity * hit + 0.092 * pulse, -0.18, 0.18) * distanceGain
+    cam.position.y += D.maximumVerticalOffset * clamp(pulse, -1, 1)
+    cam.rotateX((hit * 0.014 * intensity + 0.009 * pulse) * distanceGain)
+    cam.rotateZ(
+      T.MathUtils.degToRad(D.maximumCameraRoll) * clamp(-0.7 * hit * intensity + pulse * 0.68, -1, 1),
+    )
     if ((this.mode !== 2 || d.final) && !d.won && c.y > this.road.elevation(c.s) - 1.25) {
       let view = 0
       for (const gap of d.structure.partial) {
@@ -184,10 +232,10 @@ export class Rig {
   }
   focus = new T.Vector3()
   orientation = new T.Quaternion()
-  track(c, side, a, height, radius, f, frame) {
+  track(c, side, a, height, radius, f, mm, bias = 0, raise = 0) {
     const cam = this.cam
     this.orientation.copy(cam.quaternion)
-    const distance = radius * clamp(1.5 / cam.aspect, 1, 1.1)
+    const distance = radius
     // Blend the radius before orbiting so the lens never cuts through
     // the bodywork on a large change of bearing.
     const r = lerp(
@@ -200,12 +248,11 @@ export class Rig {
     cam.position.x = c.x + r * Math.sin(angle)
     cam.position.z = -c.s + r * Math.cos(angle)
     cam.position.y = lerp(cam.position.y, c.y + height, f)
-    cam.lookAt(c.x, c.y + 0.61, -c.s)
+    cam.lookAt(c.x + bias, c.y + 0.66 + raise, -c.s)
     cam.quaternion.slerp(this.orientation, (1 - f) ** (cam.aspect < 1 ? 12 : 5))
-    const portrait = T.MathUtils.radToDeg(
-      2 * Math.atan(Math.tan(T.MathUtils.degToRad(frame * 0.5)) * Math.max(1, 1.49 / cam.aspect)),
-    )
-    cam.fov = lerp(cam.fov, portrait, f)
+    // Full-frame horizontal gate (36 mm) converted to Three's vertical FOV.
+    const lens = T.MathUtils.radToDeg(2 * Math.atan(18 / (mm * cam.aspect)))
+    cam.fov = lerp(cam.fov, lens, f)
     cam.updateProjectionMatrix()
   }
   reset() {

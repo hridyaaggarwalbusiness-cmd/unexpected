@@ -29,6 +29,8 @@ async function init() {
   }
   d.onReset = () => {
     renderer.blur.reset()
+    renderer.rear.last = -1
+    world.deck.primed = false
     world.effects.reset(d)
     audio.reset()
     rig.mode = 0
@@ -96,7 +98,7 @@ async function init() {
         code === 'KeyC' &&
         !d.flight &&
         !d.reason &&
-        !(d.won && d.coast < 2.5) &&
+        !(d.won && d.state !== 'SAFE_DRIVE') &&
         game.phase === 'driving'
       ) {
         renderer.blur.reset()
@@ -151,6 +153,8 @@ async function init() {
       },
     }
   // Compile the preloaded ship, traffic, debris and deck variants before ignition.
+  renderer.gl.compile(renderer.blur.quad, renderer.blur.cam)
+  renderer.gl.compile(renderer.rear.panel, renderer.rear.screen)
   await document.fonts.ready
   if (renderer.gl.extensions.has('KHR_parallel_shader_compile'))
     await renderer.gl.compileAsync(renderer.scene, renderer.camera)

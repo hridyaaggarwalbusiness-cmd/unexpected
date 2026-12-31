@@ -1,7 +1,9 @@
+import { place, heading, curvature } from '../world/Path.js'
 import * as T from 'three'
 import { BridgeMotion } from '../disaster/BridgeMotion.js'
 import { bridge as B, disaster as D } from '../config.js'
 
+const turn = new T.Quaternion()
 const up = new T.Vector3(0, 1, 0)
 // Matrices are baked once, sorted along the route, then streamed into a small
 // visible instance pool when the car changes cells.
@@ -12,10 +14,16 @@ class Instances {
     Object.assign(this, { geometry, material, range, cast })
   }
   add(transform, color) {
+    const s = -transform.position.z
+    if (s > 3380) {
+      const point = transform.position
+      place(point, point.x, point.y, s)
+      transform.quaternion.premultiply(turn.setFromAxisAngle(up, heading(s)))
+    }
     transform.updateMatrix()
     this.records.push({
       kind: this.kind,
-      s: -transform.position.z,
+      s,
       m: transform.matrix.clone(),
       c: new T.Color(color),
     })
@@ -36,10 +44,22 @@ class Instances {
     if (!motion && this.cell === cell && !this.wasMoving) return
     this.wasMoving = !!motion
     this.cell = cell
-    const min = cell * 40 - (motion?.d.won ? 685 : motion?.d.rear ? 395 : 95),
+    const director = motion?.d
+    const rear = director?.rear || director?.flight || (director?.won && director.state !== 'SAFE_DRIVE')
+    const min = cell * 40 - (rear ? Math.min(this.range, 435) : 60),
       max = cell * 40 + (economy && this.range < 1800 ? this.range * 0.74 : this.range) + 40
     let n = 0
-    for (const r of this.records) {
+    // Records are sorted by station. Skip whole districts and upload
+    // only the visible prefix rather than the full 7.7 km buffer.
+    let first = 0,
+      last = this.records.length
+    while (first < last) {
+      const mid = (first + last) >>> 1
+      if (this.records[mid].s < min) first = mid + 1
+      else last = mid
+    }
+    for (let i = first; i < this.records.length; i++) {
+      const r = this.records[i]
       if (r.s < min) continue
       if (r.s > max) break
       const matrix = motion ? motion.deform(r) : r.m
@@ -48,6 +68,11 @@ class Instances {
       this.mesh.setColorAt(n++, r.c)
     }
     this.mesh.count = n
+    for (const buffer of [this.mesh.instanceMatrix, this.mesh.instanceColor]) {
+      if (!buffer) continue
+      buffer.clearUpdateRanges()
+      if (n) buffer.addUpdateRange(0, n * buffer.itemSize)
+    }
     this.mesh.instanceMatrix.needsUpdate = true
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
     this.mesh.frustumCulled = false
@@ -82,12 +107,12 @@ export function makeBridge(scene, road, texture) {
   }
   const lamp = new T.MeshBasicMaterial({ color: new T.Color(5, 2.6, 1.0) })
   const cube = new T.BoxGeometry()
-  const cylinder = new T.CylinderGeometry(1, 1, 1, 8)
+  const cylinder = new T.CylinderGeometry(1, 1, 1, 6)
   const towers = new Instances(cube, metal, 2150)
-  const cables = new Instances(cylinder, metal, 1500)
-  const rails = new Instances(cube, stone, 1020)
-  const fine = new Instances(cube, metal, 310, true)
-  const lamps = new Instances(cylinder, metal, 740, true)
+  const cables = new Instances(cylinder, metal, 1220)
+  const rails = new Instances(cube, stone, 760)
+  const fine = new Instances(cube, metal, 145, false)
+  const lamps = new Instances(cylinder, metal, 490, true)
   const bright = new Instances(cube, lamp, 670)
   const pools = [towers, cables, rails, fine, lamps, bright]
   const tmp = new T.Object3D(),
@@ -97,6 +122,11 @@ export function makeBridge(scene, road, texture) {
     steel = 0x435367,
     concrete = 0x9d9a94
   function box(pool, x, y, s, w, h, l, color, rz = 0, rx = 0) {
+    if (l >= 20 && s > 3370 && s < 3515) {
+      for (let i = -8; i <= 8; i += 4)
+        box(pool, x, y, s + i, w, h, 4.025 + 4 * x * curvature(s + i), color, rz, rx)
+      return
+    }
     tmp.position.set(x, y, -s)
     tmp.scale.set(w, h, l)
     tmp.rotation.set(rx, 0, rz)
@@ -214,9 +244,46 @@ export function makeBridge(scene, road, texture) {
       }
     }
   }
+  // Riveted inspection portal at the last expansion joint. Both halves
+  // use the existing steel instance batch and separate at the centre pin.
+  const station = D.jumpStart - 12,
+    base = road.elevation(station)
+  towers.kind = 'portal'
+  for (const side of [-1, 1]) {
+    for (const dz of [-1, 1]) {
+      const s = station + dz
+      box(towers, side * 10.25, base + 7.6, s, 0.69, 16, 0.65, red)
+      for (const h of [12.6, 15.35]) {
+        box(towers, side * 5.2, base + h, s, 10.4, 0.49, 0.53, rust)
+        box(towers, side * 5.2, base + h + 0.22, s, 10.4, 0.14, 0.68, red)
+      }
+      for (let j = 0; j < 4; j++) {
+        box(
+          towers,
+          side * (1.28 + 2.56 * j),
+          base + 14,
+          s,
+          0.34,
+          3.56,
+          0.35,
+          red,
+          side * (j % 2 ? 0.75 : -0.75),
+        )
+        box(towers, side * (1.28 + 2.56 * j), base + 15.36, station, 0.3, 0.29, 2.4, steel)
+      }
+      box(towers, side * 8.88, base + 11.04, s, 0.67, 4, 0.57, red, side * 0.74)
+    }
+    for (let i = 0; i < 6; i++)
+      box(towers, side * 10.25, base + 1.4 + i * 2.6, station, 0.53, 0.42, 2.56, rust)
+  }
   for (const pool of pools) pool.build(scene)
   fine.mesh.layers.set(1)
   return (s, d, economy) => {
+    if (d.won && s > 3650) {
+      for (const pool of pools) pool.show(s, null, economy)
+      motion.chains.count = 0
+      return
+    }
     motion.begin(d)
     for (const pool of pools) pool.show(s, d.active || d.horns ? motion : null, economy)
     motion.chains.flush()

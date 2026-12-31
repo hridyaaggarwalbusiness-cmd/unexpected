@@ -1,3 +1,4 @@
+import { curvature } from '../world/Path.js'
 import { MathUtils } from 'three'
 import { car as C, bridge as B, simulation } from '../config.js'
 import { Suspension } from './Suspension.js'
@@ -124,7 +125,7 @@ export class Dynamics {
       -0.69,
       0.69,
     )
-    const drift = this.eBrake * C.handbrakeStrength
+    const drift = Math.max(this.eBrake * C.handbrakeStrength, Math.abs(recoverySlip) * 1.45)
     const slipTarget = recoverySlip + this.steer * (0.009 + 0.48 * drift) * clamp(this.speed / 13, -1, 1)
     this.slip = damp(this.slip, slipTarget, (counter ? 10 : 5.4) * contact, dt)
     this.yaw = clamp(this.travelYaw + this.slip, -0.83, 0.83)
@@ -136,7 +137,9 @@ export class Dynamics {
       this.vs = Math.sign(this.speed) * Math.sqrt(Math.max(0, this.speed ** 2 - this.vx ** 2))
     }
     this.ay = damp(this.ay, (this.vx - oldVx) / dt, 9, dt)
-    this.s += this.vs * dt
+    const k = curvature(this.s)
+    this.s += (this.vs * dt) / (1 + k * this.x)
+    this.ay -= this.vs * this.vs * k * (1 - Math.exp(-9 * dt))
     this.x += this.vx * dt
     this.collide()
     this.suspension.sample(this.road, this, dt)

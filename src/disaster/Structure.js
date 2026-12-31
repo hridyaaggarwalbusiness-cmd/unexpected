@@ -57,6 +57,8 @@ export class Structure {
     this.shockTime = -1
     this.ramp = 0
     this.rampAge = 0
+    this.releaseTime = Infinity
+    this.unloaded = false
     for (let i = 0; i < this.panels.length; i++)
       for (let j = 0; j < 2; j++) {
         const p = this.panels[i][j]
@@ -125,6 +127,12 @@ export class Structure {
               : p.drop < 100
                 ? FALLING
                 : SUBMERGED
+    if (this.unloaded && s > D.jumpStart - 180 && s < D.jumpStart) {
+      const dt = Math.max(0, d.time - this.releaseTime)
+      const rotation = Math.min(1, dt * dt * 0.94 + dt * 0.16 + Math.max(0, b) ** 2 * 0.43)
+      p.bank -= p.side * rotation * (0.31 + 0.073 * p.pattern)
+      p.slope -= rotation * 0.34
+    }
     const y = this.road.elevation(s),
       x = p.side * 6
     if (before < FRACTURED && p.state >= FRACTURED) d.emit('break', x, y, s, 1)
@@ -133,9 +141,31 @@ export class Structure {
       d.emit('fall', x, y - 3, s, 1)
       d.emit('tear', p.side * 2, y - 0.7, s - 9, 1)
     }
-    if (!p.wet && p.drop >= y - 3) {
+    if (!p.wet && p.drop + 5.5 * Math.abs(p.bank) + 10 * Math.abs(p.slope) >= y - 2) {
       p.wet = true
       d.emit('water', x, 0, s, Math.min(1.4, (1.7 + car.gravity * free) / 32))
+    }
+  }
+  unload(d) {
+    this.unloaded = true
+    for (const p of this.panels[D.jumpStart / 20 - 1]) {
+      p.started = true
+      p.age = 1.4
+    }
+    d.emit('tear', -4, 62, D.jumpStart - 1, 1)
+  }
+  release(d) {
+    this.releaseTime = d.time
+    for (const pair of this.hangers)
+      for (const h of pair) {
+        if (h.s < 2890 || h.s > D.jumpStart || h.snap < d.time) continue
+        h.snap = d.time + (D.jumpStart - h.s) * 0.001 + h.side * 0.026 + 0.03
+        h.sounded = false
+        if (!this.weak.includes(h)) this.weak.push(h)
+      }
+    for (const side of [-1, 1]) {
+      d.emit('snap', side * 10, 72, D.jumpStart - 14, 1)
+      d.emit('tear', side * 7, 62, D.jumpStart - 6, 1)
     }
   }
   tick(d, c, dt) {
@@ -164,7 +194,7 @@ export class Structure {
       for (let j = 0; j < 2; j++) {
         const p = seg.panels[j]
         if (p.state === SUBMERGED) continue
-        p.shock = wave >= 0 && wave < 2 ? 0.115 * Math.sin(16 * wave) * Math.exp(-2.4 * wave) : 0
+        p.shock = wave >= 0 && wave < 2 ? 0.185 * Math.sin(18 * wave) * Math.exp(-2.4 * wave) : 0
         if (!p.started) {
           if (s >= D.farEdge) continue
           const sever = s > D.jumpStart && d.furthest >= D.jumpStart - 325
@@ -177,9 +207,9 @@ export class Structure {
           // The struck span pulls apart as soon as the player clears it.
           // Cap the tear behind a slow player so the reaction window survives.
           const support = t >= 3.1 && Math.abs(s - D.supports[1]) < 122 && s < d.furthest - 56
-          const exit = s > 2900 && s < D.jumpStart && s < d.furthest - 38
+          const exit = s > 2880 && s < D.jumpStart - 20 && s < d.furthest - 16
           if (!sever && !partial && !rupture && !support && !exit) continue
-          p.age = exit ? 0.96 - p.delay : rupture && s < 716 ? -p.delay - (716 - s) * 0.019 : -p.delay
+          p.age = exit ? 1.48 - p.delay * 0.36 : rupture && s < 716 ? -p.delay - (716 - s) * 0.019 : -p.delay
           p.front = rupture && !partial && !sever
           p.started = true
         }

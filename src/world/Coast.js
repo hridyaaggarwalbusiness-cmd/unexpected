@@ -1,3 +1,4 @@
+import { place } from '../world/Path.js'
 import * as T from 'three'
 import { bridge as B } from '../config.js'
 
@@ -64,6 +65,10 @@ function skyline(scene) {
     `,
       )
   }
+  // The same window grid and fog survive the quality change. At low
+  // detail a diffuse lighting model avoids per-window environment probes.
+  const diffuse = new T.MeshLambertMaterial()
+  diffuse.onBeforeCompile = facade.onBeforeCompile
   const blocks = []
   const cube = new T.BoxGeometry()
   const mesh = new T.InstancedMesh(cube, facade, 3600)
@@ -127,19 +132,33 @@ function skyline(scene) {
       }
     }
   }
+  for (const { s, mat } of blocks)
+    if (s > 3380) {
+      const e = mat.elements
+      const x = Math.sign(e[12]) * Math.max(Math.abs(e[12]), 22 + Math.max(e[0], e[10]) * 0.72)
+      place(dummy.position, x, e[13], s)
+      mat.setPosition(dummy.position)
+    }
   blocks.sort((a, b) => a.s - b.s)
-  const streamCity = (s) => {
+  const streamCity = (s, low) => {
+    mesh.material = low ? diffuse : facade
     const next = Math.floor(s / 80)
     if (next === cell) return
     cell = next
     let count = 0
     for (const item of blocks) {
       if (item.s < s - (s > 3110 ? 1650 : 320)) continue
-      if (item.s > s + 1920) break
+      if (item.s > s + 1430) break
+      const scale = item.mat.elements[0]
+      if (Math.abs(item.s - s) > 820 && scale < 16) continue
       mesh.setMatrixAt(count, item.mat)
       mesh.setColorAt(count++, item.color)
     }
     mesh.count = count
+    mesh.instanceMatrix.clearUpdateRanges()
+    mesh.instanceMatrix.addUpdateRange(0, count * 16)
+    mesh.instanceColor.clearUpdateRanges()
+    mesh.instanceColor.addUpdateRange(0, count * 3)
     mesh.instanceMatrix.needsUpdate = true
     mesh.instanceColor.needsUpdate = true
     mesh.computeBoundingSphere()
@@ -174,6 +193,15 @@ function skyline(scene) {
   hills.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   hills.setIndex(indices)
   scene.add(new T.Mesh(hills, new T.MeshBasicMaterial({ color: 0x404760, side: T.DoubleSide })))
+  streamCity.preload = (renderer) => {
+    mesh.material = diffuse
+    renderer.gl.compile(mesh, renderer.camera, scene)
+    mesh.material = facade
+  }
+  streamCity.dispose = () => {
+    facade.dispose()
+    diffuse.dispose()
+  }
   return streamCity
 }
 export function makeCoast(scene, pano) {
@@ -255,6 +283,7 @@ export function makeCoast(scene, pano) {
           float q=r-radius+wave*2.4;
           float energy=exp(-age*.32)*splash.w;
           foam+=energy*(exp(-abs(q+wave*3.)*.28)+.44*exp(-r*.069));
+          foam+=smoothstep(1.6,2.5,splash.w)*exp(-age*.63)*exp(-abs(r-radius-6.*wave)*.066);
           wave+=sin(q*.85)*exp(-abs(q)*.088)*energy*.51;
         }
       }

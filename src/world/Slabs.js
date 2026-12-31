@@ -1,3 +1,4 @@
+import { place } from '../world/Path.js'
 import * as T from 'three'
 import { bridge as B, disaster as D } from '../config.js'
 import { Pool } from '../disaster/Pool.js'
@@ -36,7 +37,7 @@ export function buildSlabs(scene, road) {
   }
   function slab(seg, side, start, end) {
     const rows = [start, start + 0.13]
-    for (let s = start + 2; s < end - 0.2; s += seg.city ? 10 : 2) rows.push(s)
+    for (let s = start + 2; s < end - 0.2; s += seg.city && start > 3550 ? 10 : 2) rows.push(s)
     rows.push(end - 0.13, end)
     const begin = points.length,
       startIndex = indices.length,
@@ -94,13 +95,15 @@ export function buildSlabs(scene, road) {
     new T.MeshStandardMaterial({ metalness: 0.38, roughness: 0.71 }),
     1250,
   )
+  const pt3 = new T.Vector3()
   function sync(seg) {
     for (const r of ranges) {
       if (seg && r.seg !== seg) continue
       for (let i = r.begin; i < r.last; i++) {
         const pt = points[i]
         pt.y = road.surface(pt.x, pt.s, pt.seg)
-        pos.setXYZ(i, pt.x, pt.y, -pt.s)
+        place(pt3, pt.x, pt.y, pt.s)
+        pos.setXYZ(i, pt3.x, pt3.y, pt3.z)
       }
     }
     pos.needsUpdate = true
@@ -110,20 +113,28 @@ export function buildSlabs(scene, road) {
   // portions can stay in their existing vertex buffer.
   function update(carS = 16, reset = true, economy = false) {
     wallsMesh.visible = structure.time >= 0 || (carS > 600 && carS < 1070)
-    const behind = carS > 3198 ? 680 : economy ? 100 : 410
+    const behind = carS > 2930 && carS < 3750 ? 430 : economy ? 100 : 405
     const min = carS - behind,
-      max = carS + 1200
+      max = carS + 880
     const first = ranges.find((r) => r.seg.end >= min) ?? ranges.at(-1)
     const far = ranges.find((r) => r.seg.start > max)
-    const shellEnd = ranges.find((r) => r.seg.start > carS + 540)
+    const shellEnd = ranges.find((r) => r.seg.start > carS + 360)
     surface.setDrawRange(first.startIndex, (far?.startIndex ?? indices.length) - first.startIndex)
     shell.setDrawRange(first.edgeIndex, (shellEnd?.edgeIndex ?? walls.length) - first.edgeIndex)
     if (!reset && structure.time < 0) return
-    let changed = false
+    let dirtyStart, dirtyEnd
     steel.count = 0
     for (const r of ranges) {
       const { seg, p, side } = r
-      if (seg.city && r.initialized) continue
+      if (seg.city) {
+        if (!r.initialized)
+          for (let j = r.edgeStart; j < r.edgeEnd; j++) {
+            const { index, depth } = wallSource[j]
+            edges.setXYZ(j, pos.getX(index), pos.getY(index) - depth, pos.getZ(index))
+          }
+        r.initialized = true
+        continue
+      }
       const broken = p.crack
       if (structure.time < 0 && !r.active && r.initialized) continue
       if (structure.time >= 0 && (seg.end < min || seg.start > max)) continue
@@ -146,7 +157,8 @@ export function buildSlabs(scene, road) {
       r.ramp = structure.ramp
       r.bent = structure.time > 3.5
       r.moved = p.shock || p.state > 0
-      changed = true
+      dirtyStart ??= r
+      dirtyEnd = r
       // Both exposed lips share the rising fracture with the roadway.
       const lip = seg.start === D.farEdge || seg.end === D.jumpStart
       const scissor = p.side * broken * 0.47
@@ -265,7 +277,16 @@ export function buildSlabs(scene, road) {
         }
       }
     }
-    if (changed) pos.needsUpdate = damage.needsUpdate = edges.needsUpdate = true
+    if (dirtyStart) {
+      for (const a of [pos, damage, edges]) {
+        const edge = a === edges
+        const start = edge ? dirtyStart.edgeStart : dirtyStart.begin
+        const last = edge ? dirtyEnd.edgeEnd : dirtyEnd.last
+        a.clearUpdateRanges()
+        if (structure.time >= 0) a.addUpdateRange(start * a.itemSize, (last - start) * a.itemSize)
+        a.needsUpdate = true
+      }
+    }
     steel.flush()
   }
   surface.computeVertexNormals()

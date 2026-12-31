@@ -4,7 +4,7 @@ import * as T from 'three'
 // Age is wraparound shader time. No per-particle CPU simulation or allocations.
 export function createSpray(root) {
   const geometry = new T.BufferGeometry()
-  const points = new Float32Array(168 * 3)
+  const points = new Float32Array(224 * 3)
   for (let i = 0; i < points.length; i++) points[i] = Math.random()
   geometry.setAttribute('position', new T.BufferAttribute(points, 3))
   const uniforms = {
@@ -24,10 +24,14 @@ export function createSpray(root) {
         float t=fract(age*(1.+position.z*.65)+position.x);
         float side=position.z>.5?1.:-1.;
         vec3 p=vec3(side*(.85+t*position.x*(.29+amount*.81))-slide*t*1.85,.055+t*(.08+.28*position.y),1.64+t*(1.1+amount*3.24));
+        float drift=smoothstep(.08,.37,abs(slide));
+        p.x+=slide*t*6.;
+        p.y+=drift*position.y*t*.6;
+        p.z+=drift*t*4.;
         vec4 clip=projectionMatrix*modelViewMatrix*vec4(p,1.);
         gl_Position=clip;
-        gl_PointSize=clamp((.09+t*.35)*pixels/clip.w,2.,145.);
-        alpha=amount*.092*(1.-t*t);
+        gl_PointSize=clamp((.09+t*(.32+.26*drift))*pixels/clip.w,2.,145.);
+        alpha=amount*(.074+.17*drift)*(1.-t*t);
       }`,
     fragmentShader: `
       varying float alpha;

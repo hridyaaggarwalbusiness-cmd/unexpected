@@ -1,3 +1,4 @@
+import { place, heading } from '../world/Path.js'
 import * as T from 'three'
 
 // Reproject the visible surface, not a previous colour buffer. Sampling
@@ -57,6 +58,7 @@ void main(){
 export class MotionBlur {
   previous = new T.Matrix4()
   current = new T.Matrix4()
+  anchor = new T.Vector3()
   car = new T.Matrix4()
   euler = new T.Euler()
   last = -1
@@ -105,18 +107,20 @@ export class MotionBlur {
     const { gl, scene, camera, size, economy } = renderer
     const speed = Math.abs(c.speed),
       t = d.clock
-    if (this.flight !== !!d.flight || Math.abs(c.s - this.station) > 100) this.reset()
+    if (this.cut !== d.cinema?.cut || this.flight !== !!d.flight || Math.abs(c.s - this.station) > 100)
+      this.reset()
+    this.cut = d.cinema?.cut
     this.station = c.s
     this.flight = !!d.flight
     const dt = t - this.last
-    const low = this.mode === 'Low' || (this.mode === 'Auto' && economy)
+    const low = this.mode === 'Low' || (this.mode === 'Auto' && (economy || renderer.low))
     this.active =
       this.supported && this.mode !== 'Off' && speed > 11 && d.game.phase === 'driving' && !d.sinking
     this.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     if (this.active) {
       const target = this.target,
         u = this.u
-      const samples = low ? 0 : 2
+      const samples = this.mode === 'High' ? 2 : 0
       if (target.samples !== samples) {
         target.dispose()
         target.samples = samples
@@ -124,16 +128,16 @@ export class MotionBlur {
       // Keep a single-sample scene target under load. Going straight
       // back to the canvas restores expensive default-framebuffer MSAA.
       // The existing adaptive buffer already reduces the size in economy mode.
-      const scale = low && !economy ? 0.84 : 1
+      const scale = low && (!economy || renderer.constrained) ? 0.84 : 1
       target.setSize(Math.round(size.x * scale), Math.round(size.y * scale))
       u.resolution.value.copy(size)
       u.fromClip.value.copy(camera.projectionMatrixInverse)
       u.worldSpace.value.copy(camera.matrixWorld)
       u.toPrevious.value.multiplyMatrices(this.previous, camera.matrixWorld)
-      this.euler.set(c.pitch, -c.yaw, c.roll, 'YXZ')
-      this.car.makeRotationFromEuler(this.euler).setPosition(c.x, c.y, -c.s)
+      this.euler.set(c.pitch, heading(c.s) - c.yaw, c.roll, 'YXZ')
+      this.car.makeRotationFromEuler(this.euler).setPosition(place(this.anchor, c.x, c.y, c.s))
       u.carSpace.value.copy(this.car).invert().multiply(camera.matrixWorld)
-      u.taps.value = low ? 5 : this.mode === 'High' ? 9 : 7
+      u.taps.value = d.scale < 0.65 ? 3 : low ? 5 : this.mode === 'High' ? 9 : 7
       u.cap.value = Math.min(36, size.y * 0.033)
       u.strength.value =
         this.last >= 0 && dt > 0 && dt < 0.115

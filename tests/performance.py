@@ -59,6 +59,6 @@ with sync_playwright() as playwright:
         calls = [x[1] for x in part]
         print(
             f"{stage}: {len(part)} frames, {1000 / ms:.2f} fps, {ms:.2f} ms/frame, "
-            f"worst {max(x[0] for x in part):.2f} ms, {min(calls)}–{max(calls)} calls, median {statistics.median(calls):g}, "
+            f"p95 {statistics.quantiles([x[0] for x in part],n=100,method='inclusive')[94]:.2f} ms, worst {max(x[0] for x in part):.2f} ms, {min(calls)}–{max(calls)} calls, median {statistics.median(calls):g}, "
             f"progress {part[0][2]} to {part[-1][2]}%, buffers {sorted({x[3] for x in part})}"
         )

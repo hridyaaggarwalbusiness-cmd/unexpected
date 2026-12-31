@@ -3,11 +3,24 @@
 export function spanReflections(material, glass = false) {
   material.customProgramCacheKey = () => (glass ? 'glass' : 'paint')
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `
+      #include <roughnessmap_fragment>
+      roughnessFactor+=.013*(fract(sin(dot(gl_FragCoord.xy,vec2(15.2,73.9)))*1437.)-.5);
+    `,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
       vec3 R=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
       vec3 hit=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      float facing=1.-max(0.,dot(geometryViewDir,normal));
+      float horizon=exp(-abs(R.y+.065)*13.);
+      float shore=sin(R.x*35.+R.z*9.+hit.z*.16);
+      outgoingLight+=vec3(.91,.62,.48)*(.035+.19*facing*facing)*horizon*(1.+.49*shore);
+      outgoingLight+=vec3(.23,.17,.14)*smoothstep(.05,.8,-R.y)*.19;
       float distanceToWall=(9.3-sign(R.x)*hit.x)/max(.045,abs(R.x));
       float along=-hit.z-R.z*distanceToWall;
       float height=hit.y-60.-5.8*sin(3.14159265*along/3200.)-.78*sin(.009*along)+R.y*distanceToWall;
@@ -21,9 +34,9 @@ export function spanReflections(material, glass = false) {
       outgoingLight*=1.-.29*rail-.53*vertical;
       outgoingLight+=vec3(.71,.47,.24)*edge*${glass ? '.21' : '.15'};
       outgoingLight+=glint*vec3(1.,.63,.36)*${glass ? '.22' : '.39'};
-      ${glass ? '' : 'outgoingLight.r+=.115*(1.-abs(R.y))*(1.-rail*.5); outgoingLight.gb*=.74;'}
+      ${glass ? '' : 'outgoingLight.r+=.054*(1.-abs(R.y))*(1.-rail*.5); outgoingLight.gb*=.74;'}
       #include <opaque_fragment>
     `,
-    )
+      )
   }
 }

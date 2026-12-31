@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { place, heading } from '../src/world/Path.js'
 import { Rig } from '../src/rendering/Camera.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -155,7 +156,7 @@ test('clock expires ahead of the collapse front, time does not advance while pau
   assert.ok(d.remainingTime === 0)
   assert.match(d.reason, /expired/)
 })
-function approach(kmh, rate = 120) {
+function approach(kmh, rate = 120, laneX) {
   const g = drive(),
     d = g.director,
     c = g.car
@@ -164,6 +165,7 @@ function approach(kmh, rate = 120) {
   d.time = d.structure.time = 22
   d.structure.shockTime = 1
   d.horns = 2
+  if (laneX !== undefined) c.x = laneX
   c.s = d.furthest = 2620
   c.gear = 6
   c.speed = c.vs = kmh / 3.6
@@ -193,7 +195,7 @@ test('40 m rupture, ballistic launch and tyre-supported landing at five approach
       vy = d.crossing.vy
     const timer = d.remainingTime
     let minRate = 1
-    for (let i = 0; i < 1200 && g.phase === 'driving'; i++) {
+    for (let i = 0; i < 1800 && g.phase === 'driving'; i++) {
       if (d.flight) {
         const dt = d.clock - clock
         assert.ok(Math.abs(c.s - start - speed * dt) < 1e-7)
@@ -221,7 +223,7 @@ test('airborne reset, cancellation of recovery, and playback across display cade
   for (const hz of [30, 60, 144]) {
     const g = approach(250, hz),
       d = g.director
-    for (let i = 0; i < 3 * hz && !d.won; i++) g.advance(1 / hz)
+    for (let i = 0; i < 4 * hz && !d.won; i++) g.advance(1 / hz)
     assert.ok(d.won && g.car.contacts > 0)
     results.push(g.car.s)
     g.input.turn = 1
@@ -294,8 +296,11 @@ test('camera keeps the car framed at launch and recovery across modes and aspect
         c.suspension.sample(g.road, c, 0, true)
         g.sync()
         const orientation = new Quaternion(),
-          probe = new Vector3()
-        for (let i = 0; i < 1500 && d.coast < 2.5; i++) {
+          probe = new Vector3(),
+          origin = new Vector3(),
+          up = new Vector3(0, 1, 0)
+        for (let i = 0; i < 1500 && d.state !== 'SAFE_DRIVE'; i++) {
+          const cut = d.cinema.cut
           if (c.s < 3080) c.speed = c.vs = v / 3.6
           g.advance(1 / 60)
           const p = g.view
@@ -303,10 +308,21 @@ test('camera keeps the car framed at launch and recovery across modes and aspect
           rig.disaster(p, d, false)
           cam.updateMatrixWorld()
           if (c.s > 2900) {
-            assert.ok(orientation.angleTo(cam.quaternion) < 0.095)
+            if (cut === d.cinema.cut)
+              assert.ok(orientation.angleTo(cam.quaternion) < 0.095, [
+                mode,
+                v,
+                c.s,
+                d.cinema.shot,
+                orientation.angleTo(cam.quaternion),
+              ])
             for (const dx of [-1, 1])
               for (const dz of [-2.32, 2.32]) {
-                probe.set(p.x + dx, p.y, -p.s + dz).project(cam)
+                probe
+                  .set(dx, 0, dz)
+                  .applyAxisAngle(up, heading(p.s) - p.yaw)
+                  .add(place(origin, p.x, p.y, p.s))
+                  .project(cam)
                 assert.ok(Math.abs(probe.x) < 1 && Math.abs(probe.y) < 1 && Math.abs(probe.z) < 1, [
                   aspect,
                   mode,
@@ -340,4 +356,78 @@ test('a stationary driver on the last intact section can accelerate and clear th
   until(g, () => c.s > 6700, 65)
   assert.ok(d.won && d.remainingTime === time && g.phase === 'driving')
   assert.ok(c.contacts === 4 && Math.abs(g.view.s - c.s + bridge.cityPeriod) < 1)
+})
+
+test('four shots follow the ballistic arc and the assisted slide follows the bend', () => {
+  for (const kmh of [210, 250, 310]) {
+    const g = approach(kmh),
+      { car: c, director: d } = g
+    const shots = new Map()
+    let peak = 0,
+      counter = 0,
+      clock = 0,
+      impact = 0
+    while (d.state !== 'SAFE_DRIVE' && clock < 17) {
+      const shot = d.cinema.shot
+      if (!shots.has(shot)) shots.set(shot, clock)
+      if (d.flight) impact = clock
+      if (shot === 'DRIFT_TRACKING') {
+        peak = Math.max(peak, -c.slip)
+        counter = Math.max(counter, c.wheelAngle)
+        assert.ok(c.contacts === 4 && Math.abs(c.x) < 4 && c.speed < 49)
+        assert.ok(d.cinema.notice < 0)
+      }
+      g.advance(dt)
+      clock += dt
+    }
+    assert.deepEqual(
+      [...shots.keys()],
+      [
+        'JUMP_TAKEOFF',
+        'JUMP_SIDE_TRACK',
+        'JUMP_REVERSE_REVEAL',
+        'LANDING_APPROACH',
+        'LANDING_RECOVERY',
+        'DRIFT_TRACKING',
+        'CHASE_RETURN',
+      ],
+    )
+    assert.ok(impact > 3.3 && impact < 3.75)
+    assert.ok(shots.get('JUMP_REVERSE_REVEAL') - shots.get('JUMP_SIDE_TRACK') > 1.1)
+    assert.ok(shots.get('LANDING_APPROACH') - shots.get('JUMP_REVERSE_REVEAL') > 1)
+    assert.ok(peak > 0.33 && peak < 0.52 && counter > 0.26)
+    assert.ok(heading(c.s) > 0.6 && c.vs > 35 && !c.crash)
+    assert.ok(d.cinema.notice >= 0 && d.scale === 1 && d.cinema.shot === 'NORMAL_CHASE')
+    assert.ok(d.structure.panels[153].every((p) => p.wet))
+    g.restart(true)
+    assert.equal(d.cinema.notice, -1)
+    assert.ok(!d.structure.unloaded && d.structure.panels[153].every((p) => !p.wet && p.drop === 0))
+  }
+})
+test('intentional steering at peak assisted drift hands control back and clears time dilation', () => {
+  const g = approach(310),
+    d = g.director
+  until(g, () => g.car.slip < -0.36, 15)
+  assert.ok(d.scale < 0.72)
+  g.input.turn = 1
+  g.advance(1 / 30)
+  g.input.turn = 0
+  for (let i = 0; i < 120; i++) g.advance(dt)
+  assert.ok(d.crossing.cancelled && d.scale === 1 && d.cinema.shot === 'NORMAL_CHASE')
+  assert.ok(Math.abs(g.car.slip) < 0.02 && !g.car.crash && g.car.contacts === 4)
+})
+
+test('recovery corridor clears the rails from each lane and from both shoulders', () => {
+  for (const kmh of [210, 250, 310]) {
+    for (const x of [-7.6, -5.55, -1.85, 1.85, 5.55, 7.6]) {
+      const g = approach(kmh, 120, x)
+      const d = g.director
+      g.input.gas = true
+      let collisions = 0
+      g.addEventListener('collision', () => collisions++)
+      until(g, () => d.state === 'SAFE_DRIVE', 18)
+      assert.ok(d.won && d.scale === 1 && g.car.contacts === 4)
+      assert.equal(collisions, 0)
+    }
+  }
 })

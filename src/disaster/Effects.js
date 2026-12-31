@@ -11,6 +11,7 @@ class Plumes {
     const geo = (this.geo = new T.BufferGeometry())
     this.limit = 2260
     this.head = 0
+    this.ends = 0
     for (const [key, n] of Object.entries({ position: 3, velocity: 3, life: 4, tint: 3 })) {
       geo.setAttribute(
         key,
@@ -61,10 +62,12 @@ class Plumes {
   }
   reset() {
     this.head = 0
+    this.ends = 0
     this.geo.attributes.life.array.fill(0)
     this.dirty = true
   }
   add(t, x, y, z, vx, vy, vz, duration, size, g, r, b, c) {
+    this.ends = Math.max(this.ends, t + duration)
     const i = this.head++ % this.limit,
       a = this.geo.attributes
     a.position.setXYZ(i, x, y, z)
@@ -78,7 +81,7 @@ class Plumes {
     this.mat.uniforms.resolution.value = resolution
     if (this.dirty) for (const a of Object.values(this.geo.attributes)) a.needsUpdate = true
     this.dirty = false
-    this.geo.setDrawRange(0, Math.min(this.limit, this.head))
+    this.geo.setDrawRange(0, now > this.ends ? 0 : Math.min(this.limit, this.head))
   }
 }
 export class Effects {
@@ -152,6 +155,7 @@ export class Effects {
     this.d = d
     this.n = 0
     this.head = 0
+    this.ends = 0
     this.exhaust = 0
     this.mist = 0
     this.nextSmoke = 0
@@ -192,14 +196,36 @@ export class Effects {
   }
   burst(type, x, y, s, power) {
     const { clock: t, game } = this.d
-    if (type === 'landing') {
+    if (type === 'impact') {
+      // Narrow parallel jets displaced to the exposed sides of the bow.
+      for (let i = 0; i < (this.economy ? 78 : 148); i++) {
+        const side = i % 2 ? 1 : -1,
+          k = this.seed()
+        this.plumes.add(
+          t + k * 0.17,
+          x + this.seed() * 4,
+          2,
+          -s + side * (4 + this.seed() * 6),
+          -9 + this.seed() * 14,
+          15 + this.seed() * 29,
+          side * (8 + this.seed() * 20),
+          2.1 + k,
+          2 + k * 3.7,
+          9.81,
+          0.77,
+          0.89,
+          0.98,
+        )
+      }
+    }
+    if (type === 'landing' || type === 'takeoff') {
       for (let i = 0; i < 86; i++) {
         const side = i % 2 ? 1 : -1
         this.plumes.add(
           t + this.seed() * 0.04,
           x + side * 0.82,
           y - 0.04,
-          -s - 1.24,
+          -s + (type === 'landing' ? -1.24 : 1.42),
           side * (1 + this.seed() * 4),
           this.seed() * 3.4,
           -game.car.vs * (0.35 + 0.45 * this.seed()),
@@ -238,7 +264,7 @@ export class Effects {
     }
     if (type === 'water' || type === 'impact') {
       if (type === 'water' && this.d.sinking) power *= 0.74
-      if (Math.abs(game.car.s - s) < 590) this.splash(x, -s, type === 'impact' ? 2.23 : power)
+      if (Math.abs(game.car.s - s) < 590) this.splash(x, -s, type === 'impact' ? 2.54 : power)
       if (type === 'water') return
     }
     if (
@@ -335,7 +361,7 @@ export class Effects {
           0.71,
         )
     }
-    if (t >= this.nextSmoke) {
+    if (t >= this.nextSmoke && !d.won) {
       this.nextSmoke = t + 0.04
       for (const a of d.traffic.list) {
         if (a.state === 'braking' && a.speed > 4 && Math.abs(a.s - c.s) < 135)
@@ -363,7 +389,7 @@ export class Effects {
     this.rocks.count = this.rods.count = 0
     for (const b of this.bits) {
       const u = t - b.start
-      if (u < 0 || u > 5.7) continue
+      if (u < 0 || u > 5.7 || Math.abs(c.s + b.z) > 360) continue
       const distance = (1 - Math.exp(-0.19 * u)) / 0.19
       let x = b.x + distance * b.vx,
         y = b.y + u * (b.vy - 4.905 * u),

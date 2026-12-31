@@ -1,3 +1,4 @@
+import { place, heading } from '../world/Path.js'
 import { tailGlow } from '../effects/Glow.js'
 import { spanReflections } from './Finishes.js'
 import * as T from 'three'
@@ -79,6 +80,12 @@ function hull(p, m, mirrors) {
           z = axle + Math.cos(a) * 0.387
         return [side * (width(z) - 0.37 * v), 0.35 + 0.386 * Math.sin(a), z]
       })
+      // Wheelhouse liner behind the brake assembly, exposed at opposite lock.
+      p.patch(m.black, 24, 2, (u, v) => {
+        const a = u * Math.PI,
+          z = axle + 0.387 * Math.cos(a)
+        return [side * (width(z) - 0.37), lerp(0.147, 0.35 + 0.386 * Math.sin(a), v), z]
+      })
       p.patch(m.paint, 36, 3, (u, v) => {
         const a = u * Math.PI,
           z = axle + Math.cos(a) * (0.388 + v * 0.018)
@@ -157,6 +164,102 @@ function hull(p, m, mirrors) {
       0.004,
     )
   }
+  // Carbon floor, rounded splitter and recessed cooling channels.
+  for (const side of [-1, 1]) {
+    p.sweep(
+      m.carbon,
+      [
+        [side * 0.88, 0.136, -1.82],
+        [side * 0.87, 0.134, -2.14],
+        [side * 0.68, 0.127, -2.325],
+        [side * 0.36, 0.125, -2.366],
+        [0, 0.125, -2.36],
+      ],
+      0.023,
+    )
+    p.sweep(
+      m.fin,
+      [
+        [side * 0.58, 0.145, -2.31],
+        [side * 0.57, 0.333, -2.34],
+        [side * 0.68, 0.438, -2.31],
+      ],
+      0.021,
+    )
+    for (let i = 0; i < 4; i++) {
+      const x = side * (0.17 + i * 0.174)
+      p.sweep(
+        m.carbon,
+        [
+          [x, 0.147, -2.24],
+          [x, 0.123, -1.25],
+          [x, 0.123, 0.95],
+          [x, 0.21, 2.09],
+        ],
+        0.026,
+        16,
+      )
+    }
+    for (let j = 0; j < 4; j++) {
+      const z = 0.59 + j * 0.084
+      p.sweep(
+        m.fin,
+        [
+          [side * (width(z) - 0.019), 0.38, z],
+          [side * (width(z) - 0.005), 0.55, z + 0.042],
+          [side * width(z), 0.63, z + 0.068],
+        ],
+        0.007,
+        8,
+      )
+    }
+    p.sweep(
+      m.fin,
+      [
+        [side * 0.973, 0.15, -1],
+        [side * 0.94, 0.156, -0.41],
+        [side * 0.92, 0.155, 0.27],
+        [side * 0.96, 0.19, 0.93],
+      ],
+      0.016,
+    )
+    // Seal follows the pinched door surface.
+    p.sweep(
+      m.black,
+      [
+        [0.957, 0.711, -0.974],
+        [0.922, 0.563, -0.773],
+        [0.873, 0.322, -0.691],
+        [0.869, 0.255, -0.57],
+        [0.847, 0.244, 0.197],
+        [0.887, 0.309, 0.374],
+        [0.907, 0.584, 0.44],
+        [0.916, 0.719, 0.445],
+      ].map(([x, y, z]) => [side * x, y, z]),
+      0.006,
+    )
+  }
+  for (let j = 0; j < 5; j++)
+    p.sweep(
+      m.carbon,
+      [
+        [-0.68, 0.237 + 0.04 * j, -2.32],
+        [0, 0.23 + 0.042 * j, -2.328],
+        [0.68, 0.237 + 0.04 * j, -2.32],
+      ],
+      0.009,
+      10,
+    )
+  for (let j = -8; j <= 8; j++)
+    p.sweep(
+      m.fin,
+      [
+        [0.061 * j, 0.23, -2.318],
+        [0.061 * j, 0.42, -2.318],
+      ],
+      0.004,
+      2,
+    )
   p.patch(m.black, 2, 1, (u, v) => [lerp(-0.74, 0.74, u), 0.185, lerp(-2.28, 2.12, v)])
   p.patch(m.black, 16, 3, (u, v) => [lerp(-0.716, 0.716, u), lerp(0.143, 0.447, v), -2.314])
   p.sweep(
@@ -389,22 +492,24 @@ export function makeAurex(scene) {
   const m = {
     paint: new T.MeshPhysicalMaterial({
       color: 0xdb0617,
-      metalness: 0.61,
-      roughness: 0.185,
+      metalness: 0.36,
+      roughness: 0.222,
       clearcoat: 1,
       clearcoatRoughness: 0.136,
       side: T.DoubleSide,
-      emissive: 0x300006,
+      emissive: 0x1c0004,
     }),
     fin: finish(0x484854, 0.61, 0.31),
     carbon: finish(0x171923, 0.5, 0.33),
     black: finish(0x080812, 0.23, 0.38),
     chrome: finish(0xc2c6ce, 0.86, 0.2),
     glass: new T.MeshPhysicalMaterial({
-      color: 0x101627,
-      metalness: 0.56,
+      color: 0x1c2737,
+      metalness: 0.24,
       roughness: 0.085,
-      clearcoat: 0.87,
+      clearcoat: 0.94,
+      transparent: true,
+      opacity: 0.84,
       side: T.DoubleSide,
     }),
     red,
@@ -421,6 +526,10 @@ export function makeAurex(scene) {
   greenhouse(glass, body, trim, m)
   rear(body, trim, lights, m)
   for (const side of [-1, 1]) interior.ellipsoid(m.black, side * 0.34, 0.809, 0.256, 0.217, 0.257, 0.123)
+  for (const side of [-1, 1]) {
+    interior.ellipsoid(m.black, side * 0.345, 0.948, 0.253, 0.136, 0.137, 0.095)
+    interior.ellipsoid(m.carbon, side * 0.32, 0.74, -0.521, 0.385, 0.117, 0.197)
+  }
   body.bake(group('Bodywork', pivot))
   glass.bake(group('Windows', pivot))
   trim.bake(group('Details', pivot))
@@ -444,17 +553,19 @@ export function makeAurex(scene) {
     update(c, d) {
       const shock = d.structure.shockTime < 0 ? 9 : d.time - d.structure.shockTime
       mirrorRig.position.y = 0.019 * Math.exp(-shock * 3.75) * Math.sin(67 * shock)
-      root.position.set(c.x, c.y, -c.s)
-      root.rotation.y = -c.yaw
+      place(root.position, c.x, c.y, c.s)
+
       // In the fall the wheels and brake assemblies rotate with the chassis.
       const rigid = d.reason && d.crossing.fallAge >= d.crossing.release
-      root.rotation.set(rigid ? c.pitch : 0, -c.yaw, rigid ? c.roll : 0, 'YXZ')
+      root.rotation.set(rigid ? c.pitch : 0, heading(c.s) - c.yaw, rigid ? c.roll : 0, 'YXZ')
       pivot.rotation.set(rigid ? 0 : c.pitch, 0, rigid ? 0 : c.roll, 'YXZ')
       for (let i = 0; i < 4; i++) {
         const w = rig[i]
         w.pivot.position.y = rigid ? car.wheelRadius - car.travel : c.wheels[i] - c.y + car.wheelRadius
         w.pivot.rotation.y = w.front ? -c.wheelAngle : 0
         w.spin.rotation.x = -c.spin
+        w.streak.opacity = 0.24 * smoothstep(Math.abs(c.speed), 18, 66) * (d.flight ? 0.67 : 1)
+        w.streak.visible = w.streak.opacity > 0.02
       }
       glow.opacity = 0.66 + 0.75 * Math.max(c.brake, c.eBrake)
       red.color.set(c.brake > 0.1 || c.eBrake > 0.1 ? 0xffddbb : 0xff5966)

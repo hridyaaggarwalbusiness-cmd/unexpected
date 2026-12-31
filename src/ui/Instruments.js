@@ -147,6 +147,15 @@ export class Instruments {
   }
   tick(renderer) {
     const { car: c, progress } = this.game
+    const film = this.game.director.cinema,
+      notice = el('escaped')
+    const age = film.real - film.notice
+    notice.hidden = film.notice < 0 || age >= 3.85 || this.game.phase !== 'driving'
+    if (!notice.hidden) {
+      const fade = MathUtils.smoothstep(age, 0, 0.35) * (1 - MathUtils.smoothstep(age, 3.35, 3.85))
+      notice.style.opacity = fade
+      notice.style.transform = 'translate(-50%,' + -9 * (1 - fade) + 'px)'
+    }
     this.emergency(this.game.director, renderer)
     const speed = Math.abs(c.speed) * 3.6
     const gear = c.reverse ? 'R' : c.gear

@@ -58,16 +58,17 @@ export class Renderer {
     this.time = this.frames = 0
     if (!driving || !G.adaptiveResolution) return
     let next = this.scale
-    if (this.fps < G.targetFPS * 0.8) {
+    if (this.fps < G.targetFPS * 0.78) {
       next -= this.fps < G.minimumFPS ? 0.16 : 0.07
       this.slow = 0
-    } else if (this.fps > G.targetFPS * 0.96 && ++this.slow >= 3) {
-      next += 0.04
+    } else if (this.fps > G.targetFPS * 0.96 && ++this.slow >= 5) {
+      next += 0.06
       this.slow = 0
-    }
+    } else if (this.fps < G.targetFPS * 0.96) this.slow = 0
     next = T.MathUtils.clamp(next, G.minRenderScale, 1)
     if (next <= 0.73 && this.fps < G.minimumFPS) this.economy = true
-    if (next > 0.9) this.economy = false
+    if (this.economy && this.fps < 20) this.constrained = true
+    if (next > 0.9) this.economy = this.constrained = false
     if (next !== this.scale) {
       this.scale = next
       this.resize()

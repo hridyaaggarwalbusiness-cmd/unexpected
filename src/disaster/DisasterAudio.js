@@ -64,7 +64,16 @@ export class DisasterAudio {
     const { ctx, d } = this
     const c = d.game.car
     const now = ctx.currentTime
-    const primary = ['horn', 'alarm', 'impact', 'shock', 'fracture', 'takeoff', 'landing'].includes(type)
+    const primary = [
+      'horn',
+      'alarm',
+      'impact',
+      'rupture',
+      'shock',
+      'fracture',
+      'takeoff',
+      'landing',
+    ].includes(type)
     const dist = Math.abs(s - c.s)
     if (!primary && (dist > 330 || this.events.size > 15 || now - (this.last.get(type) ?? -10) < 0.136))
       return
@@ -140,7 +149,15 @@ export class DisasterAudio {
           voice('triangle', hz, hz * 0.977, level, power < 0.8 ? 2.25 : 2.9, 0.15, (0.003 * hz) / 12, 0.64)
         voice(3, 222, 161, 0.89, 3.8, 0.26, 0, 0.48)
         break
+      case 'rupture':
+        voice('triangle', 226, 54, 0.31, 1.9, 0.009)
+        noise(1160, 135, 1.63, 1.6)
+        voice(8, 560, 132, 0.65, 1.8, 0.07)
+        break
       case 'impact':
+        voice('triangle', 191, 65, 0.44, 1.1, 0.006)
+        voice(4, 660, 123, 1.4, 1.89, 0.016)
+        noise(2980, 450, 0.79, 0.43, 0.012, 0.024)
         tone(96, 24, 0.92, 2.32, 0.018)
         noise(125, 41, 5.8, 3.9, 0.027)
         noise(1600, 105, 1.37, 1.66, 0.011)

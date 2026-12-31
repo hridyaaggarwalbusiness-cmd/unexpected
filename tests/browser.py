@@ -213,9 +213,11 @@ def verify(page):
         (3062, "27-lip"),
         (3094, "28-takeoff"),
         (3107, "29-airborne"),
+        (3143,"29-reveal"),
         (3166, "30-return"),
         (3184, "31-landing"),
-        (3285, "32-recovery"),
+        (3436, "32-recovery"),
+        (3560,"32-notice"),
         (3750, "33-city"),
     ]:
         js(f"drive({pos})")
@@ -253,12 +255,16 @@ def verify(page):
             external("26-fracture", [-36, 76, -3060], [0, 59, -3099], 55)
         if pos == 3107:
             assert js("gt.game.car.contacts===0 && gt.game.director.scale<.5")
+        if pos == 3143:
+            assert js("gt.game.director.cinema.shot==='JUMP_REVERSE_REVEAL'")
+        if pos == 3560:
+            assert js("gt.game.director.cinema.notice>=0 && gt.game.director.scale===1")
         if pos == 3184:
             assert js("gt.game.director.won && gt.game.car.contacts>0")
-        if pos == 3285:
+        if pos == 3436:
             assert js("gt.game.director.state==='RECOVERY_DRIFT' && Math.abs(gt.game.car.slip)>.03")
     assert js("gt.game.director.state==='SAFE_DRIVE' && gt.game.phase==='driving' && gt.game.director.remainingTime>0")
-    js("step(4200)")
+    js("step(5100)")
     assert js("gt.game.car.s>6000 && gt.game.view.s<5720 && gt.game.car.contacts===4")
     keys.up("w")
     # Standalone speed-hold test fixture in the browser, never shipped.

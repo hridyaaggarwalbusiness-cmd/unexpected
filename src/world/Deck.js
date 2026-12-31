@@ -37,7 +37,7 @@ uniform sampler2D reflected;
 uniform float laneWidth;
 uniform float jointLength;
 uniform vec4 car;
-uniform float brake;
+uniform float grounded;uniform float brake;uniform vec4 wake[12];
 float stroke(float x,float width){
   float w=clamp(fwidth(x),.001,.16);
   return 1.-smoothstep(width-w,width+w,abs(x));
@@ -80,11 +80,22 @@ void main(){
   coord+=vec2(distortion*.32,distortion*1.8);
   vec3 reflectedColor=texture2D(reflected,coord).rgb;
   float amount=(.04+.55*pow(1.-clamp(v.y,0.,1.),4.))*(.175+wet*.71)*(1.-paint*.75);
+  vec2 border=smoothstep(vec2(0.),vec2(.075),min(coord,1.-coord));
+  amount*=border.x*border.y*step(.01,mirror.w);
   col=mix(col,min(reflectedColor,vec3(4.5,2.9,1.7)),amount);
-  vec2 delta=point.xz-car.xy;
+  if(s>3370. && s<3510.){
+    float wetTrack=0.;
+    for(int i=0;i<12;i++){
+      vec4 w=wake[i];
+      float ax=abs(abs(x-w.x)-.84);
+      wetTrack=max(wetTrack,w.z*(1.-smoothstep(.055,.168,ax))*(1.-smoothstep(1.25,2.4,abs(s-w.y))));
+    }
+    col*=1.-.41*wetTrack;
+  }
+  vec2 delta=vec2(space.x,-space.y)-car.xy;
   vec2 p=mat2(car.w,-car.z,car.z,car.w)*delta;
   float ao=1.-smoothstep(.35,1.24,length(vec2(p.x*.88,p.y*.42)));
-  col*=1.-.91*ao;
+  col*=1.-.91*ao*grounded;
   col+=vec3(1.,.016,.009)*(.28+brake*.55)*exp(-pow(abs(abs(p.x)-.69)*2.8,2.)-abs(p.y-2.4)*.86)*wet;
   col*=1.-.55*smoothstep(8.4,9.23,abs(x));
   gl_FragColor=vec4(mix(col,vec3(.92,.51,.33),1.-exp(-.00000105*dist*dist)),1.);
@@ -101,12 +112,14 @@ export class Deck {
   constructor(scene, road, texture) {
     this.road = road
     texture.wrapS = texture.wrapT = T.RepeatWrapping
-    texture.anisotropy = 8
+    texture.anisotropy = 4
     const uniforms = (this.uniforms = T.UniformsUtils.merge([
       T.UniformsLib.lights,
       {
         car: { value: new T.Vector4() },
         brake: { value: 0 },
+        grounded: { value: 1 },
+        wake: { value: Array.from({ length: 12 }, () => new T.Vector4()) },
         reflection: { value: new T.Matrix4() },
         laneWidth: { value: B.laneWidth },
         jointLength: { value: B.segmentLength },
@@ -122,15 +135,52 @@ export class Deck {
     this.mesh.receiveShadow = true
     scene.add(this.mesh)
   }
-  update(car, { gl, scene, camera, size, economy }) {
+  update(car, { gl, scene, camera, size, economy, low }, d) {
+    economy ||= low
     this.slabs.update(car.s, this.damaged, economy)
     this.damaged = this.road.structure.time >= 0
     this.uniforms.car.value.set(car.x, -car.s, Math.sin(car.yaw), Math.cos(car.yaw))
     this.uniforms.brake.value = car.brake
+    // Retain the projecting matrix with the corresponding planar texture.
+    // Large moves, cuts and direction changes invalidate it immediately.
+    const now = d.clock
+    if (!d.won) {
+      this.wakeAt = 0
+      for (const w of this.uniforms.wake.value) w.z = 0
+    } else {
+      for (const w of this.uniforms.wake.value) if (w.z > 0) w.z = Math.max(0, 1 - (now - w.w) / 0.94)
+      if (Math.abs(car.slip) > 0.06 && car.s - this.wakeAt > 2.5) {
+        this.wakeAt = car.s
+        this.uniforms.wake.value[Math.floor(car.s / 2.5) % 12].set(
+          car.x - Math.sin(car.yaw) * 1.39,
+          car.s - 1.39,
+          1,
+          now,
+        )
+      }
+    }
+    this.uniforms.grounded.value = 1 - T.MathUtils.smoothstep(car.y - this.road.elevation(car.s), 0.1, 2.5)
+    const cadence = economy ? 1 / 20 : 1 / 35
+    if (
+      this.primed &&
+      now > this.baked &&
+      now - this.baked < cadence &&
+      camera.position.distanceToSquared(this.eye) < 25 &&
+      Math.abs(camera.quaternion.dot(this.rotation)) > 0.999 &&
+      this.aspect === camera.aspect
+    )
+      return
+    this.baked = now
+    this.eye ??= new T.Vector3()
+    this.rotation ??= new T.Quaternion()
+    this.eye.copy(camera.position)
+    this.rotation.copy(camera.quaternion)
+    this.aspect = camera.aspect
     const cam = this.camera
     const n = this.road.getRoadNormal(car.s, this.normal)
     const origin = this.road.getRoadPosition(car.s, this.origin)
-    origin.y = car.y
+    origin.y = d.flight ? this.road.elevation(car.s) : car.y
+
     cam.position.copy(camera.position).sub(origin).reflect(n).add(origin)
     camera.getWorldDirection(this.dir).reflect(n)
     cam.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(n)
@@ -141,8 +191,8 @@ export class Deck {
     // Detail layer 1 includes the full car and roadside hardware. The low
     // resolution pass retains the cables, lamps, railings, skyline and sky.
     // Exclude the large off-axis hull and particles from the road pass.
-    cam.layers.mask = economy || this.road.structure.time >= 0 ? 1 : 3
-    const ratio = Math.min(economy ? 0.29 : 0.48, 820 / size.x)
+    cam.layers.mask = 1
+    const ratio = Math.min(economy ? 0.26 : 0.4, 820 / size.x)
     this.reflection.setSize(Math.ceil(size.x * ratio), Math.ceil(size.y * ratio))
     this.mesh.visible = false
     if (!this.primed) {

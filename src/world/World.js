@@ -1,3 +1,4 @@
+import { place } from '../world/Path.js'
 import { landing } from './Landing.js'
 import { TextureLoader } from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -9,7 +10,8 @@ import { makeCoast } from './Coast.js'
 import { Deck } from './Deck.js'
 import { graphics } from '../config.js'
 
-export async function createWorld({ scene }, road, d) {
+export async function createWorld(renderer, road, d) {
+  const { scene } = renderer
   const cargo = cargoMaterial()
   const [pano, texture, ship] = await Promise.all([
     new HDRLoader().loadAsync('/environment/pacific.hdr'),
@@ -23,14 +25,18 @@ export async function createWorld({ scene }, road, d) {
   const shore = landing(scene, road)
   const effects = new Effects(scene, water)
   effects.reset(d)
+  streamCity.preload(renderer)
   const deck = new Deck(scene, road, texture)
   return {
     deck,
     effects,
     director: d,
     update(car, renderer) {
-      key.position.set(35, car.y + 28, -car.s - 66)
-      key.target.position.set(car.x, car.y, -car.s - 5)
+      place(key.target.position, car.x, car.y, car.s)
+      key.position.copy(key.target.position)
+      key.position.x += 35
+      key.position.y += 28
+      key.position.z -= 66
       ship(d)
       effects.update(renderer)
       vehicles(d)
@@ -42,12 +48,13 @@ export async function createWorld({ scene }, road, d) {
         renderer.gl.shadowMap.needsUpdate = true
       }
       shore(car.s)
-      streamCity(car.s)
-      show(car.s, d, renderer.economy)
-      deck.update(car, renderer)
+      streamCity(car.s, renderer.low)
+      show(car.s, d, renderer.low)
+      deck.update(car, renderer, d)
     },
     dispose() {
       road.onSegmentChange = null
+      streamCity.dispose()
       pano.dispose()
       texture.dispose()
       deck.reflection.dispose()

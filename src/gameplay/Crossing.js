@@ -1,3 +1,4 @@
+import { entry } from '../config.js'
 import { MathUtils } from 'three'
 import { car as C, bridge as B, disaster as D } from '../config.js'
 
@@ -10,6 +11,7 @@ const gravity = C.gravity
 export class Crossing {
   constructor(d) {
     this.d = d
+    this.assist = { gas: false, turn: 0, brake: 0, handbrake: false }
   }
   reset() {
     this.vy = 0
@@ -55,6 +57,8 @@ export class Crossing {
     d.state = 'AIRBORNE'
     d.flight = { duration: predicted, progress: 0, side: c.x > 4 ? 1 : -1, real: 0 }
     c.pitch = angle
+    d.cinema.launch(c, this.vy)
+    d.structure.unload(d)
     this.unload(c, 0)
     d.emit('takeoff', c.x, c.y, c.s, 1)
   }
@@ -92,7 +96,7 @@ export class Crossing {
     const progress = clamp(this.elapsed / f.duration, 0, 1)
     f.real = this.real
     f.progress = progress
-    d.scale = lerp(1, D.slowMotion, smoothstep(progress, 0, 0.14) * (1 - smoothstep(progress, 0.56, 0.9)))
+    d.cinema.fly(dt)
     this.free(c, dt, input)
     c.wheelAngle = damp(c.wheelAngle, 0.065 * input.turn, 5, dt)
     c.yaw += dt * input.turn * 0.061
@@ -137,29 +141,40 @@ export class Crossing {
     c.speed = Math.hypot(c.vs, c.vx)
     c.impact = clamp(-this.vy / 6, 0.25, 1)
     this.landingForce = c.impact
-    this.direction = c.x < 0 ? 1 : -1
-    this.drift = clamp((B.edge - 1.45 - Math.abs(c.x)) * 0.096, 0, 0.25) * clamp(77 / c.speed, 0.79, 1)
+    d.cinema.land()
+    this.entrySpeed = c.speed
+    this.drift = (entry.slip * Math.PI) / 180
     d.emit('landing', c.x, c.y, c.s, c.impact)
     d.game.dispatchEvent(new Event('escape'))
   }
   recover(c, dt, input) {
     const d = this.d
     const t = (d.coast += dt)
-    d.state = t < 0.19 ? 'LANDING' : t < 2.12 ? 'RECOVERY_DRIFT' : 'SAFE_DRIVE'
     if (!this.cancelled && (input.turn || input.handbrake || input.brake)) {
       this.cancelled = true
       this.cancelTime = t
     }
-    // Impose a brief rear slip target through the same tyre model used
-    // for handbrake recovery. Travel yaw remains grip-limited.
-    let slip = 0
-    if (t < 2.12 && !this.cancelled) {
-      const load = smoothstep(t, 0.1, 0.68) * (1 - smoothstep(t, 0.94, 1.74))
-      slip = this.drift * this.direction * load * clamp(c.speed / 32, 0, 1)
-      c.travelYaw += dt * (slip * 0.38 - 1.7 * c.travelYaw)
-    }
-    c.step(dt, input, slip)
-    if (slip) c.wheelAngle = -0.73 * slip
+    const u = (c.s - entry.start) / entry.length
+    const assist = this.assist
+    const slide = smoothstep(u, -0.025, 0.32) * (1 - smoothstep(u, 0.49, 0.82))
+    if (!this.cancelled && u < 1 && t > 0.16) {
+      // Speed planning by remaining braking distance. In road coordinates
+      // a positive lateral velocity moves toward the outside of this bend.
+      const remaining = Math.max(10, entry.start - c.s)
+      const desired = (c.speed ** 2 - entry.target ** 2) / (2 * remaining)
+      assist.brake = clamp((desired - 1.35) / C.brakeDeceleration, 0, 1)
+      assist.gas = assist.brake === 0 && c.speed < entry.target - 0.5
+      const offset = -1.55 + 2.1 * slide
+      const lateral = clamp((offset - c.x) * 1.75, -3, 3)
+      c.travelYaw = damp(c.travelYaw, Math.asin(lateral / Math.max(10, c.speed)), 15, dt)
+      const gripLoss = slide * clamp((B.edge - Math.abs(c.x) - 1.3) / 2, 0, 1)
+      c.step(dt, assist, -this.drift * gripLoss)
+      // Entry lock transitions to opposite lock as the tail steps out.
+      c.wheelAngle = -0.085 * smoothstep(u, -0.11, 0.035) * (1 - smoothstep(u, 0.035, 0.2)) - c.slip * 0.94
+      c.rpm = Math.min(C.redline, c.rpm + 115 * gripLoss)
+    } else c.step(dt, input)
+    d.cinema.recovery(dt, c, this.cancelled)
+    d.state = d.cinema.shot === 'NORMAL_CHASE' ? 'SAFE_DRIVE' : u < -0.025 ? 'LANDING' : 'RECOVERY_DRIFT'
     // Automatic braking at the damaged quay prevents reversing off the
     // landing after a successful escape.
     if (c.vs < 0 && c.s < D.farEdge + 8) {
@@ -171,6 +186,7 @@ export class Crossing {
       c = d.game.car
     if (d.won || d.reason) return
     d.reason = reason
+    d.cinema.reset()
     d.state = 'FALLING'
     d.scale = 1
     this.fallAge = 0

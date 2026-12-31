@@ -5,8 +5,29 @@ import { Shapes, group } from './Shapes.js'
 export function wheels(root, mat) {
   const rig = []
   const tire = new T.MeshStandardMaterial({ color: 0x101115, roughness: 0.78, side: T.DoubleSide })
+  tire.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+      #include <color_fragment>
+      float groove=step(.79,fract(vWheelUV.x*86.+abs(vWheelUV.y-.5)*2.2));
+      diffuseColor.rgb*=1.35-.4*groove-.19*sin(vWheelUV.y*140.);
+    `,
+    )
+    shader.vertexShader =
+      'varying vec2 vWheelUV;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWheelUV=uv;')
+    shader.fragmentShader = 'varying vec2 vWheelUV;\n' + shader.fragmentShader
+  }
+  const blurFace = new T.RingGeometry(0.057, 0.245, 48)
+  const streak = new T.MeshBasicMaterial({
+    color: 0x71747b,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+  })
   const rim = new T.MeshStandardMaterial({
-    color: 0x50535b,
+    color: 0x787978,
     roughness: 0.25,
     metalness: 0.83,
     side: T.DoubleSide,
@@ -122,7 +143,11 @@ export function wheels(root, mat) {
     const brake = new T.Mesh(new T.BoxGeometry(0.045, 0.182, 0.073), caliper)
     brake.position.set(side * 0.108, 0.02, 0.165)
     pivot.add(brake)
-    rig.push({ pivot, spin, front, side })
+    const blur = new T.Mesh(blurFace, streak)
+    blur.position.x = side * 0.171
+    blur.rotation.y = Math.PI * 0.5
+    pivot.add(blur)
+    rig.push({ pivot, spin, front, side, streak })
   }
   return rig
 }

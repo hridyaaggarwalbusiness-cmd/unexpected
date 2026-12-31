@@ -1,5 +1,6 @@
 import { bridge as B, disaster as D } from '../config.js'
 import { MathUtils } from 'three'
+import { Cinema } from '../gameplay/Cinema.js'
 import { Crossing } from '../gameplay/Crossing.js'
 import { Traffic } from './Traffic.js'
 import { Structure } from './Structure.js'
@@ -10,6 +11,7 @@ export class Director {
     this.game = game
     this.structure = new Structure(game.road)
     this.traffic = new Traffic()
+    this.cinema = new Cinema(this)
     this.crossing = new Crossing(this)
     this.seed = seed % 8
     this.reset(false)
@@ -40,6 +42,7 @@ export class Director {
       impactSpeed: 0,
       eta: Infinity,
     })
+    this.cinema.reset()
     this.crossing.reset()
     this.structure.reset(this.seed)
     this.traffic.reset(this.seed, this.game.road, retry)
@@ -74,6 +77,7 @@ export class Director {
       this.emit('horn', this.shipX + 175, 45, D.supports[1], 1)
     }
     if (c.s >= marker) {
+      this.cinema.shot = 'SHIP_IMPACT'
       this.time = 0
       this.active = true
       this.impactSpeed = MathUtils.clamp(this.shipSpeed, 3, 9.5)
@@ -94,6 +98,7 @@ export class Director {
     if (!this.active) this.approach(c, dt)
     else {
       const t = (this.time += dt)
+      if (t > 3.5 && this.cinema.shot === 'SHIP_IMPACT') this.cinema.shot = 'NORMAL_CHASE'
       this.shipSpeed = this.impactSpeed * Math.exp(-t / 1.34)
       this.shipX = D.bowContact - (this.impactSpeed - this.shipSpeed) * 1.34
       if (t >= 1 && t - dt < 1) this.emit('alarm', c.x, c.y, c.s, 1)

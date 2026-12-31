@@ -122,8 +122,8 @@ export class Engine {
     if (type === 'impact') {
       const t = this.ctx.currentTime
       this.mix.cancelScheduledValues(t)
-      this.mix.setTargetAtTime(0.52, t, 0.015)
-      this.mix.setTargetAtTime(1, t + 0.48, 0.21)
+      this.mix.setTargetAtTime(0.32, t, 0.012)
+      this.mix.setTargetAtTime(1, t + 0.32, 0.26)
     }
     this.fx.play(type, x, y, s, power)
   }

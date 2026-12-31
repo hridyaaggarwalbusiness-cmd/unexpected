@@ -1,3 +1,4 @@
+import { place, heading } from '../world/Path.js'
 import { Vector3, MathUtils } from 'three'
 import { bridge as B, disaster as D } from '../config.js'
 
@@ -59,7 +60,7 @@ export class Road {
     return p.state >= 4 ? -Infinity : base + this.structure.height(offset, -z, seg, p)
   }
   getRoadPosition(s, out = new Vector3(), x = 0) {
-    return out.set(this.centerX(s) + x, this.surface(x, s), -s)
+    return place(out, x, this.surface(x, s), s)
   }
   getRoadTangent(s, out = new Vector3()) {
     return this.getRoadPosition(s + 0.5, out)
@@ -68,7 +69,11 @@ export class Road {
   }
   getRoadNormal(s, out = new Vector3()) {
     return out
-      .set(1, Math.tan(this.bank(s) + this.getSegmentAtDistance(s).roll), 0)
+      .set(
+        Math.cos(heading(s)),
+        Math.tan(this.bank(s) + this.getSegmentAtDistance(s).roll),
+        -Math.sin(heading(s)),
+      )
       .cross(this.getRoadTangent(s, this.t))
       .normalize()
   }
