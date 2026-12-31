@@ -3,7 +3,7 @@ import { clamp, MOTORWAY, BORDER } from './Network.js'
 export const AI = 'AI_DRIVING'
 export const driving = v => !v.authority || v.authority === AI || v.authority === 'LOSS_OF_CONTROL'
 export function resetBody(v) {
-  Object.assign(v,{playerContact:0,authority:AI,vy:0,wx:0,wy:0,wz:0,lift:0,agePhysical:0,groundHits:0,hit:0,damage:0,
+  Object.assign(v,{lastBounce:0,playerContact:0,authority:AI,vy:0,wx:0,wy:0,wz:0,lift:0,agePhysical:0,groundHits:0,hit:0,damage:0,
     compression:0,spin:0,roll:0,pitch:0,crush:'',vx:0,vs:0,scrape:0,steer:0,stun:0})
 }
 // Half width, half length, centre of mass, mass. A row of overlapping
@@ -30,7 +30,7 @@ export function launch(v, nx, ns, speed, arm, stunt=false) {
     v.agePhysical=0
     v.compression=.085
     v.wy=clamp(arm*speed*v.mass/v.inertia*.14,-2.5,2.5)
-    v.wx=clamp(ns*speed*.018,-.95,.95)
+    v.wx=clamp(ns*speed*.009,-.45,.45)
     const sign=Math.sign(nx||arm||v.x)||1
     const lift=stunt?clamp(speed*.072,3.85,4.55):clamp((speed-14)*.08,0,3.7)
     v.vy=lift
@@ -60,8 +60,8 @@ function advance(v,dt,p) {
     v.wx*=1-2*dt
   } else {
     v.lift=floor
-    if(v.vy < -1.15){
-      v.groundHits++
+    if(v.vy < -1.15 && v.agePhysical-(v.lastBounce||0)>.16){
+      v.groundHits++;v.lastBounce=v.agePhysical
       v.compression=.09
       p.events.burst(p,v.x,v.s,'ground',clamp(-v.vy*.18,.2,1),v.vx,v.vs)
       v.vy*=-.24
@@ -178,7 +178,7 @@ export class CrashRig {
   }
   resolve(a,b,p,c,n){
     const player=a===c
-    if(player&&b.playerContact>p.time)return
+    const repeat=player&&b.playerContact>p.time
     const dx=a.vx-b.vx,ds=a.vs-b.vs
     const closing=-(dx*n.x+ds*n.s)
     const stop=player&&b.parked&&!b.weak&&c.vs<13
@@ -193,9 +193,16 @@ export class CrashRig {
     if(n.depth>.001){
       const push=Math.min(.55,n.depth)
       if(!player||b.fixed){a.x+=n.x*push*share;a.s+=n.s*push*share}
-      if(!b.fixed){b.x-=n.x*push*(player?1:1-share);b.s-=n.s*push*(player?1:1-share)}
+      if(!b.fixed){
+        const mx=-n.x*push*(player?1:1-share),ms=-n.s*push*(player?1:1-share)
+        b.x+=mx;b.s+=ms
+        if(driving(b)&&b.lane){
+          b.offset+=mx*b.lane.ds-ms*b.lane.dx
+          b.u+=ms*b.lane.ds+mx*b.lane.dx
+        }
+      }
     }
-    if(closing<.25)return
+    if(closing<.25||repeat)return
     const j=closing*1.13/(invA+invB+n.a*n.a/a.inertia+(b.fixed?0:n.b*n.b/b.inertia))
     const friction=clamp((ds*n.x-dx*n.s)/(invA+invB),-.3*j,.3*j)
     const fx=j*n.x+friction*n.s,fs=j*n.s-friction*n.x
@@ -203,7 +210,7 @@ export class CrashRig {
     const impact=(v,k,arm,other)=>{
       if(v.fixed)return
       const parked=v.parked
-      const stunt=(parked&&player&&c.vs>33)||!!(v.event&&v.police&&other.event===v.event)
+      const stunt=(parked&&player&&c.vs>33)||!!(v.event&&v.police&&other.event===v.event&&!other.retired&&!v.retired)
       if(v===c){
         b.playerContact=p.time+.68
         const yaw=c.travelYaw
@@ -219,8 +226,8 @@ export class CrashRig {
         c.impact=c.crash=force
         return
       }
-      if(v.hit>0&&driving(v))return
-      v.damage=Math.max(v.damage,force)
+      if(v.hit>0&&driving(v)&&!stunt&&!parked)return
+      v.damage=Math.max(v.damage,stunt?.95:force)
       v.crush=k*(n.s*v.cos+n.x*v.sin)<0?'front':'rear'
       const hard=stunt||parked||closing>17
       if(hard){

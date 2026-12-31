@@ -27,7 +27,7 @@ export async function createWorld(renderer, road, d) {
   const { key, water, streamCity, lighting } = makeCoast(scene, pano, kit.sky)
   key.shadow.mapSize.setScalar(graphics.shadowMapSize)
   const show = makeBridge(scene, road, texture)
-  const vehicles = makeVehicles(scene, cargo)
+  const vehicles = makeVehicles(scene, cargo, kit)
   const shore = landing(scene, road)
   const effects = new Effects(scene, water)
   effects.reset(d)
@@ -61,7 +61,7 @@ export async function createWorld(renderer, road, d) {
       water.visible = car.s < 3900
       ship(d)
       effects.update(renderer)
-      vehicles(d)
+      vehicles(d,renderer.camera)
       const size = renderer.low ? 1024 : graphics.shadowMapSize
       if (key.shadow.mapSize.x !== size) {
         key.shadow.mapSize.setScalar(size)

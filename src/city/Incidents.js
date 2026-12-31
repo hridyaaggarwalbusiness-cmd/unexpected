@@ -65,7 +65,7 @@ export class Incidents {
     e.attempts++
     for(let i=0;i< (pair?2:1);i++){
       const x=e.side*(i?7.6:e.kind==='tunnel'?3.2:pair?2.5:5.4)
-      const v=actor(e,'police',x,c.s-21-i*5-e.attempts*3,{police:true,id:11+i,
+      const v=actor(e,'police',x,c.s-20-i*5-(e.attempts>1?35:0),{police:true,id:11+i,
         model:i?'patrolSUV':e.kind==='tunnel'?'interceptor':'police',speed:Math.max(20,c.vs)})
       e.police.push(v)
     }
@@ -102,8 +102,8 @@ export class Incidents {
   drive(e,p,c,dt){
     const side=e.side
     if(e.kind==='blockade')return
-    if(!e.struck && e.police.some(v=>!driving(v)||v.s>e.s+14&&e.passed<0)){
-      this.reserve(e,c)
+    if(!e.struck && e.attempts<4 && e.age>(e.replaceAfter||0) && e.police.some(v=>!driving(v)||v.s>e.s+14&&e.passed<0)){
+      e.replaceAfter=e.age+.65;this.reserve(e,c)
     }
     for(let i=0;i<e.police.length;i++){
       const v=e.police[i]
@@ -115,7 +115,7 @@ export class Incidents {
       const k=smooth(left,0,78)
       let target=5.25
       if(e.kind==='rockfall')target=e.clearance+.52
-      if(e.kind==='tunnel')target=3.2+7.7*(1-k)
+      if(e.kind==='tunnel')target=3.2+7.7*(1-smooth(left,-21,52))
       if(e.kind==='pileup'){
         const cross=smooth(left,-35,55)
         target=i?3.5+4.1*cross:7-4.5*cross
@@ -185,14 +185,14 @@ export class Incidents {
     }else{
       if(a.event!==e||b&&b.event!==e)return
       v=a.police?a:b
-      if(!v?.police||a.retired||b?.retired)return
+      if(!v?.police||!v.event.police.includes(v)||e.kind==='jackknife'&&!b?.fixed||a.retired||b?.retired)return
     }
-    if(e.passed<0&&c.s>e.s-6)phase(e,'PLAYER_CLEARED')
+    if(e.passed<0)phase(e,'PLAYER_CLEARED')
     e.struck=true;e.wreck=v;e.impactAge=0
     phase(e,'POLICE_IMPACT')
     this.burst(p,v.x,v.s,'panels',clamp(speed/35,.25,1),v.vx,v.vs)
     if(e.kind!=='blockade'||this.momentum>.66){
-      this.camera.play(p,c,e.kind,v,e.kind==='blockade'?3:e.kind==='jackknife'?2:1.85)
+      this.camera.play(p,c,e.kind,v,e.kind==='blockade'?3:e.kind==='tunnel'?1.3:e.kind==='pileup'?1.38:1.71)
     }
     phase(e,'CINEMATIC')
   }
@@ -218,7 +218,7 @@ export class Incidents {
           this.breach+=dt
           const w=e.wreck
           this.secondary=w.groundHits>0&&this.momentum>.66
-          if(this.secondary&&this.fire<0&&c.s>Math.max(BLOCK+19,w.s+5)){
+          if(this.secondary&&this.breach>.954&&this.fire<0&&c.s>Math.max(BLOCK+19,w.s+5)){
             this.fire=0;e.ignition={x:w.x,s:w.s}
             this.burst(p,w.x,w.s,'fire',1)
           }

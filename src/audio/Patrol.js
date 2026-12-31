@@ -78,10 +78,31 @@ export class Patrol {
           this.clips[id] = clip
         })
         .catch(() => {}) // Subtitle remains available offline.
-    p.sound = (type, force) => {
-      engine.hit(force)
-      if (type === 'fire') engine.pulse(engine.thud.gain, 4.3, 1.35)
-      if (type === 'glass' || type === 'sparks') engine.pulse(engine.skid.gain, 1.1, 0.39)
+    const crunch=layer('noise',582),shards=layer('noise',5450),steel=layer('sawtooth',107),
+      spring=layer('sine',88),boom=layer('sine',48),scrape=layer('noise',2020)
+    for(const v of [steel,scrape,crunch,boom])v.node.connect(delay)
+    p.sound=(type,force,x,s)=>{
+      const c=p.d.game.car
+      const distance=Math.hypot(c.x-x,c.s-s)
+      const gain=force/(1+distance/68)
+      const pulse=(v,level,decay,hz)=>{
+        const now=ctx.currentTime
+        v.pan.setTargetAtTime(clamp((x-c.x)/Math.max(7,distance),-1,1),now,.012)
+        v.freq.setTargetAtTime(hz*Math.sqrt(p.d.scale),now,.013)
+        engine.pulse(v.amp,gain*level,decay/Math.max(.5,p.d.scale))
+      }
+      if(type==='scrape'||type==='sparks')pulse(scrape,.43,.21,1700+force*730)
+      if(type==='glass')pulse(shards,.32,.48,5640)
+      if(type==='ground'||type==='panels'||type==='glass'){
+        pulse(crunch,.65,.42,540)
+        pulse(steel,.084,.28,129)
+        pulse(spring,.27,.48,86)
+      }
+      if(type==='fire'){
+        pulse(boom,.55,1.7,52)
+        pulse(crunch,1.8,1.36,137)
+        pulse(shards,.22,.81,2300)
+      }
     }
   }
   pause() {
@@ -145,7 +166,7 @@ export class Patrol {
           this.sirens[v.id],
           ((speaking ? 0.074 : 0.153) * p.fade) / (1 + d / 59),
           stereo,
-          (pitch * 343) / (343 - clamp(rate, -85, 85)),
+          (p.d.scale * pitch * 343) / (343 - clamp(rate, -85, 85)),
         )
       } else if (d < nearest) {
         nearest = d
@@ -160,7 +181,7 @@ export class Patrol {
       : 0
     const pitch = h.active ? 343 / (343 - clamp((c.vs - h.v) * Math.sign(h.s - c.s), -65, 65)) : 1
     set(this.rotor, 0.089 * rotor, h.x / 75, 39 * pitch * p.d.scale)
-    set(this.chop, 0.68 * rotor, h.x / 75, 163 * pitch)
+    set(this.chop, 0.68 * rotor, h.x / 75, 163 * pitch * p.d.scale)
     set(
       this.wave,
       ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x) / 61),

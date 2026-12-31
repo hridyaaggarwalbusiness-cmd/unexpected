@@ -825,3 +825,4 @@ body.pursuit[data-phase='paused'] #overlay {
     max-width: 80vw;
   }
 }
+.cutaway #hud, .cutaway #route { visibility:hidden }

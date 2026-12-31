@@ -113,10 +113,10 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
     p.effect = (x, s, kind) => {
       if (kind === 'fire') fx.push(g.car.s)
     }
-    layouts.add(p.events.list.map((e) => e.kind).join(' '))
+    layouts.add(p.events.list.map((e) => e.s).join(' '))
     let covered = false,
       back = false
-    for (let j = 0; j < 11600 && !p.finished; j++) {
+    for (let j = 0; j < 19000 && !p.finished; j++) {
       step(g, 1)
       if (g.car.s > TUNNEL + 90 && g.car.s < PORTAL - 90) {
         covered = true

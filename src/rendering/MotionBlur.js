@@ -125,8 +125,7 @@ export class MotionBlur {
     const { gl, scene, camera, size } = renderer
     const speed = Math.abs(c.speed),
       t = d.clock
-    const breach = d.pursuit?.events.breach ?? -1
-    const shot = breach < 0 || breach >= 0.91 ? 0 : breach < 0.41 ? 1 : 2
+    const shot=d.pursuit?.events.camera.cut
     if (
       this.shot !== shot ||
       this.cut !== d.cinema?.cut ||

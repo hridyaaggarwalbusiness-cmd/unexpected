@@ -1,7 +1,7 @@
 import { MOTORWAY, BLOCK } from './Network.js'
 
 // Presentation time advances independently of the dilated simulation.
-const accents=[[410,'wheel'],[2200,'reveal'],[4630,'lateral'],[6540,'aerial']]
+const accents=[[410,'wheel'],[2200,'reveal'],[4630,'lateral'],[5740,'aerial']]
 export class Direction {
   shot=null
   elapsed=0
@@ -33,17 +33,17 @@ export class Direction {
         this.cut++
       }else{
         const beat=shot.kind==='blockade'?(shot.age<.35?0:shot.age<1.52?1:shot.age<2.22?2:3):
-          shot.kind==='jackknife'?(shot.age<1.28?0:1):0
+          shot.kind==='jackknife'?(shot.age<1.1?0:1):0
         if(beat!==shot.beat){shot.beat=beat;this.cut++}
       }
     }
-    p.d.scale=this.shot?.seconds>1?.37:1
+    p.d.scale=this.shot?.seconds>1?(this.shot.age>1.38?.59:.38):1
     const next=accents[this.index]
     if(!next||c.s<MOTORWAY+next[0]||!p.chasing||this.shot||p.events.active||c.s>BLOCK-450)return
     if(c.s>MOTORWAY+next[0]+260){this.index++;return}
     if(this.elapsed-this.last<10)return
     const v=p.fleet.cars.find(v=>v.active&&v.police&&v.authority==='AI_DRIVING'&&Math.abs(v.s-c.s)<38)
     if(next[1]==='reveal'&&!v)return
-    if(this.play(p,c,next[1],v,.78))this.index++
+    if(this.play(p,c,next[1],v,.61))this.index++
   }
 }

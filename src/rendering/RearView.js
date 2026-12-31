@@ -42,7 +42,7 @@ export class RearView {
       r.viewport.x > 830 &&
       r.camera.aspect > 1.35
     const p = d.pursuit
-    const pursuit = p.chasing && p.alert > 8 && !p.events.blocked && p.events.breach < 0
+    const pursuit = !p.events.camera.shot && p.chasing && p.alert > 8 && !p.events.blocked && p.events.breach < 0
     d.rear =
       available &&
       ((d.active && d.time >= 3.5 && !d.won && !d.reason && !d.final) || pursuit) &&

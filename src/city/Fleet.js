@@ -178,6 +178,7 @@ export class Fleet {
         this.spawn(v, c, fast)
       }
       if(!driving(v)){
+        if(!chasing&&v.police&&c.s-v.s>300)v.active=false
         if(v.police&&chasing&&fast&&c.s-v.s>345&&c.s<BLOCK-500)v.active=false
         continue
       }

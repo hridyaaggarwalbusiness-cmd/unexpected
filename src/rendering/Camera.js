@@ -165,25 +165,53 @@ export class Rig {
       weight,
     )
     cam.lookAt(this.target)
-    const t = event.breach
-    if (t >= 0 && t < 0.91 && event.momentum > 0.48) {
-      // Two short shots after contact, while the exit is still straight.
-      const angle = t < 0.41 ? 2.23 + t * 0.74 : 2.96
-      const sign = c.x > 0 ? -1 : 1
-      const k = 1 - T.MathUtils.smoothstep(t, 0.75, 0.91)
-      this.track(
-        c,
-        sign,
-        angle,
-        t < 0.41 ? 1.01 : 2.03,
-        t < 0.41 ? 10.4 : 11.6,
-        k,
-        t < 0.41 ? 39 : 33,
-        0,
-        t < 0.41 ? 0 : 0.54,
-      )
-      cam.position.x = clamp(cam.position.x, -9.32, 9.32)
+    const shot=event.camera.shot
+    if(shot&&!reduced)this.patrolShot(c,d.pursuit,shot)
+  }
+  patrolShot(c,p,shot){
+    const {kind,age,beat,target:v}=shot,cam=this.cam
+    const toward=c.x>0?-1:1
+    const side=(v?.x??c.x)>0?-1:1
+    const compose=(x,s,y,subject,raise,mm,bias=0,lead=0)=>{
+      const ground=this.road.elevation(s)
+      const height=this.road.elevation(subject.s)+(subject.lift||0)
+      // Keep the lens inside the rails. Lift over intervening traffic.
+      x=clamp(x,-9.08,9.08)
+      for(const car of p.rig.bodies){
+        if(car===p.d.game.car&&subject===c||car===subject||car.fixed||Math.abs(s-subject.s)<.01)continue
+        const u=(car.s-subject.s)/(s-subject.s)
+        if(u<.2||u>1.35||Math.abs(car.x-lerp(subject.x,x,u))>1.45)continue
+        y=Math.max(y,(car.model==='bus'||car.model==='truck'?3.6:2.2)+(car.lift||0))
+      }
+      this.orientation.copy(cam.quaternion)
+      cam.position.set(x,ground+y,-s)
+      cam.lookAt(subject.x+bias,height+raise,-subject.s-lead)
+      const blend=T.MathUtils.smoothstep(age,shot.seconds-.09,shot.seconds)
+      if(blend>0){
+        cam.position.lerp(this.focus.set(c.x,c.y+2.7,-c.s+6),blend)
+        cam.position.y+=Math.sin(Math.PI*blend)*3.4
+        cam.quaternion.slerp(this.orientation,blend)
+      }
+      cam.fov=lerp(T.MathUtils.radToDeg(2*Math.atan(18/(mm*Math.max(1.12,cam.aspect)))),cam.fov,blend)
+      cam.updateProjectionMatrix()
     }
+    if(kind==='wheel')return compose(c.x+toward*1.74,c.s+2.75,.45,c,.69,27,toward*1.46,-2)
+    if(kind==='lateral')return compose(c.x-toward*7.9,c.s+1.5-4*age,.94,c,.69,39)
+    if(kind==='aerial')return compose(c.x+toward*12,c.s-34,28,c,.4,25,0,-12)
+    if(kind==='reveal')return compose(v.x+side*4.55,v.s+5.35+age,.79,v,.8,38)
+    if(kind==='blockade'&&beat===0)return compose(v.x+side*8.8,v.s+5.8,.73,v,.92,28,0,-.24)
+    if(kind==='blockade'&&beat===3||kind==='jackknife'&&beat===1){
+      return compose(c.x+toward*2.38,c.s+10.08,1.42,c,1.16,43,toward*.82,-2.8)
+    }
+    if(kind==='jackknife')return compose(side*2.25,v.s-5.91,.79,v,1.04,29,-side*.32,1)
+    if(kind==='tunnel')return compose(v.x+side*4.3,v.s-7.4,.68,v,.79,34)
+    if(kind==='pileup')return compose(v.x+side*6,v.s-8,.53,v,1.16,29)
+    if(kind==='rockfall'){
+      const lateral=Math.sign(v.wz||1)
+      return compose(v.x+6.3*lateral,v.s-6.8,.39,v,.78,32)
+    }
+    if(beat===1)return compose(v.x+side*7.3,v.s-5.4,.4,v,.91,32)
+    compose(v.x+side*7.9,v.s-4.7,.39,v,.91,33)
   }
   direct(c, d, reduced) {
     const cam = this.cam

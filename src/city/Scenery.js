@@ -577,6 +577,7 @@ export function scenery(scene, road, kit) {
     clock.value = t
     if (group.visible) stream.update(car, low, camera)
     land.visible = car.s > 2700
+    if(land.visible)land.stream(car.s)
   }
 }
 
@@ -584,6 +585,7 @@ export function scenery(scene, road, kit) {
 // highway. Fog separates the near forest from the pale summit line.
 function landscape(parent, road, kit) {
   const rng = random(3392)
+  const chunks=[]
   const group = new T.Group(),
     v = new T.Vector3()
   parent.add(group)
@@ -615,6 +617,7 @@ function landscape(parent, road, kit) {
     const mesh = new T.Mesh(geo, material)
     mesh.layers.set(1)
     group.add(mesh)
+    chunks.push({geo,stride:(rows-1)*6})
   }
   // Sample two scales of the same rock scan along the contour of each
   // ridge. The height tint and low bands of mist keep the layers distinct.
@@ -646,7 +649,7 @@ function landscape(parent, road, kit) {
   for (const side of [-1, 1])
     for (let layer = 0; layer < 2; layer++) {
       const heights = []
-      for (let i = 0; i < 651; i++) {
+      for (let i = 0; 3380 + i * 10 <= BORDER + 1830; i++) {
         const h = i + 51 * layer + side * 67
         heights.push(
           85 +
@@ -706,5 +709,13 @@ function landscape(parent, road, kit) {
       },
       new T.MeshLambertMaterial({ vertexColors: true }),
     )
+  // Cull terrain outside the local fog range in both directions.
+  landRange()
+  function landRange(){
+    group.stream=s=>{
+      const first=Math.max(0,Math.floor((s-3380-1250)/10))
+      for(const {geo,stride} of chunks)geo.setDrawRange(first*stride,252*stride)
+    }
+  }
   return group
 }
