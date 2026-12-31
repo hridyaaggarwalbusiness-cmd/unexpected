@@ -87,7 +87,7 @@ function skyline(scene) {
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 375; i++) {
-      const x = side * ((side>0?535:415) + rand() * 420)
+      const x = side * ((side > 0 ? 535 : 415) + rand() * 420)
       const s = rand() * (B.length + 950) - 475
       const downtown = Math.exp(-(((s - 625) / 168) ** 2)) + Math.exp(-(((s - 3110) / 330) ** 2))
       const h = 30 + rand() ** 2 * (64 + 150 * downtown)
@@ -107,7 +107,7 @@ function skyline(scene) {
     cell = next
     let count = 0
     for (const item of blocks) {
-      if (item.s < s - (s>3110?1650:320)) continue
+      if (item.s < s - (s > 3110 ? 1650 : 320)) continue
       if (item.s > s + 1920) break
       mesh.setMatrixAt(count, item.mat)
       mesh.setColorAt(count++, item.color)
@@ -181,7 +181,12 @@ export function makeCoast(scene, pano) {
   const water = new T.Mesh(
     new T.PlaneGeometry(8800, 8800),
     new T.ShaderMaterial({
-      uniforms: { sun: { value: sun }, t: { value: 0 },boat:{value:new T.Vector4()}, impacts:{value:Array.from({length:6},()=>new T.Vector4())} },
+      uniforms: {
+        sun: { value: sun },
+        t: { value: 0 },
+        boat: { value: new T.Vector4() },
+        impacts: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
+      },
       vertexShader: `varying vec3 p;
       void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
       fragmentShader: `uniform vec3 sun; uniform float t; uniform vec4 impacts[6],boat; varying vec3 p;
@@ -201,19 +206,23 @@ export function makeCoast(scene, pano) {
       vec2 q=vec2(p.x*.29+p.z*.12,p.z*.61-p.x*.36);
       float wave=1.4*ripple(q+vec2(.1,t*.45))+.72*ripple(q*2.-t*.3)-1.06;
       vec2 bp=p.xz-boat.xy;
+      float foam=0.;
+      float bow=120.;
+      if(abs(bp.y)<105. && bp.x>-36. && bp.x<500.){
       float beam=23.*sqrt(smoothstep(0.,53.,bp.x));
-      float bow=abs(bp.y)-beam;
+      bow=abs(bp.y)-beam;
       float wake=smoothstep(.0,4.,bp.x)*(1.-smoothstep(275.,446.,bp.x));
       float crest=exp(-abs(bow-.5-wave*3.-.24*max(0.,bp.x-256.))*.3);
-      float foam=wake*crest*(.5+.064*boat.z);
+      foam=wake*crest*(.5+.064*boat.z);
       float churn=smoothstep(264.,304.,bp.x)*(1.-smoothstep(309.,489.,bp.x));
       foam+=churn*max(0.,.6+wave)*exp(-abs(bp.y)*.064);
       foam+=smoothstep(4.,9.,boat.z)*exp(-abs(bow-.15*bp.x)*.26)*wake;
       foam+=.62*exp(-abs(bp.x-abs(bp.y)*.68)*.19)*(1.-smoothstep(20.,69.,abs(bp.y)));
+      }
       for(int i=0;i<6;i++){
         vec4 splash=impacts[i];
         float age=t-splash.z;
-        if(age>0. && age<9.){
+        if(age>0. && age<9. && abs(p.z-splash.y)<135.){
           float r=length(p.xz-splash.xy);
           float radius=age*9.*sqrt(splash.w);
           float q=r-radius+wave*2.4;
@@ -233,6 +242,10 @@ export function makeCoast(scene, pano) {
     }`,
     }),
   )
+  // Let opaque road and city depth reject covered water pixels before
+  // evaluating the ripple and impact shaders.
+  water.renderOrder = 9
+  water.layers.set(1)
   water.rotation.x = -Math.PI / 2
   water.position.z = -B.length / 2
   scene.add(water)

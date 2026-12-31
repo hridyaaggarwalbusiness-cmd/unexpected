@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {BridgeMotion} from '../disaster/BridgeMotion.js'
+import { BridgeMotion } from '../disaster/BridgeMotion.js'
 import { bridge as B, disaster as D } from '../config.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -13,7 +13,12 @@ class Instances {
   }
   add(transform, color) {
     transform.updateMatrix()
-    this.records.push({kind:this.kind, s: -transform.position.z, m: transform.matrix.clone(), c: new T.Color(color) })
+    this.records.push({
+      kind: this.kind,
+      s: -transform.position.z,
+      m: transform.matrix.clone(),
+      c: new T.Color(color),
+    })
   }
   build(scene) {
     this.records.sort((a, b) => a.s - b.s)
@@ -24,26 +29,28 @@ class Instances {
     scene.add(this.mesh)
     this.show(0)
   }
-  show(s,motion) {
+  show(s, motion, economy) {
     const cell = Math.floor(s / 40)
-    if (!motion && this.cell===cell && !this.wasMoving)return
-    this.wasMoving=!!motion
+    if (this.economy !== economy) this.cell = -Infinity
+    this.economy = economy
+    if (!motion && this.cell === cell && !this.wasMoving) return
+    this.wasMoving = !!motion
     this.cell = cell
-    const min = cell * 40 - (motion?.d.won?685:motion?.d.rear?395:95),
-      max = cell * 40 + this.range + 40
+    const min = cell * 40 - (motion?.d.won ? 685 : motion?.d.rear ? 395 : 95),
+      max = cell * 40 + (economy && this.range < 1800 ? this.range * 0.74 : this.range) + 40
     let n = 0
     for (const r of this.records) {
       if (r.s < min) continue
       if (r.s > max) break
-      const matrix=motion?motion.deform(r,this):r.m
-      if(!matrix)continue
+      const matrix = motion ? motion.deform(r) : r.m
+      if (!matrix) continue
       this.mesh.setMatrixAt(n, matrix)
       this.mesh.setColorAt(n++, r.c)
     }
     this.mesh.count = n
     this.mesh.instanceMatrix.needsUpdate = true
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
-    this.mesh.frustumCulled=false
+    this.mesh.frustumCulled = false
   }
 }
 export function makeBridge(scene, road, texture) {
@@ -102,10 +109,10 @@ export function makeBridge(scene, road, texture) {
     tmp.quaternion.setFromUnitVectors(up, v.normalize())
     pool.add(tmp, color)
   }
-  const motion=new BridgeMotion(scene,road)
+  const motion = new BridgeMotion(scene, road)
   for (let side of [-1, 1]) {
     const edge = B.edge * side
-    for(const pool of pools)pool.kind='road'
+    for (const pool of pools) pool.kind = 'road'
     for (let i = -2; i <= road.segments.length + 3; i++) {
       const s = i * B.segmentLength,
         mid = s + B.segmentLength / 2
@@ -130,7 +137,7 @@ export function makeBridge(scene, road, texture) {
         }
       }
     }
-    lamps.kind=fine.kind=bright.kind='lamp'
+    lamps.kind = fine.kind = bright.kind = 'lamp'
     for (let s = 0; s < B.length + 50; s += B.streetLightSpacing) {
       const x = side * 9.79,
         y = road.elevation(s)
@@ -140,7 +147,7 @@ export function makeBridge(scene, road, texture) {
       box(fine, x - side * 2.72, y + 9.36, s, 1.28, 0.15, 0.36, steel, -side * 0.09)
       box(bright, x - side * 2.74, y + 9.27, s, 1.1, 0.045, 0.32, 0xfff5d9, -side * 0.09)
     }
-    towers.kind=bright.kind="tower"
+    towers.kind = bright.kind = 'tower'
     const top = B.towerHeight - B.waterClearance
     const points = [0]
     for (let i = 0; i < B.towerCount; i++) {
@@ -149,7 +156,7 @@ export function makeBridge(scene, road, texture) {
       points.push(s)
       const x = side * 13.3
       box(towers, x, (y + top) / 2 - 2, s, 4.4, y + top + 4, 7.7, red, side * 0.008)
-      if(i!==1 || side<0)box(towers,x,6,s,13,18,17,concrete)
+      if (i !== 1 || side < 0) box(towers, x, 6, s, 13, 18, 17, concrete)
       for (let face of [-1, 1]) {
         box(towers, x, y + top * 0.48, s + face * 3.88, 2.95, top + 1, 0.14, rust)
         for (let a of [-1, 1])
@@ -172,7 +179,8 @@ export function makeBridge(scene, road, texture) {
         }
       }
     }
-    towers.kind="cable"
+    towers.kind = 'cable'
+    let hangerIndex = 0
     points.push(B.length)
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1],
@@ -188,19 +196,20 @@ export function makeBridge(scene, road, texture) {
         const y = height(j / count),
           ny = height((j + 1) / count),
           x = side * 10.69
-        cables.kind="cable"
+        cables.kind = 'cable'
         rod(cables, x, y, s, x, ny, next, 0.37, red)
-        cables.kind="hanger"
+        cables.kind = 'hanger'
         rod(cables, x, road.elevation(s), s, x, y, s, 0.086, rust)
+        cables.records.at(-1).hanger = road.structure.hangers[hangerIndex++][side < 0 ? 0 : 1]
         box(towers, x, y, s, 0.83, 0.88, 0.58, rust)
       }
     }
   }
   for (const pool of pools) pool.build(scene)
   fine.mesh.layers.set(1)
-  return (s,d) => {
+  return (s, d, economy) => {
     motion.begin(d)
-    for (const pool of pools) pool.show(s,d.active || d.horns?motion:null)
+    for (const pool of pools) pool.show(s, d.active || d.horns ? motion : null, economy)
     motion.chains.flush()
   }
 }

@@ -28,6 +28,7 @@ export class Renderer {
     r.shadowMap.enabled = true
     r.shadowMap.type = T.PCFShadowMap
     this.camera.layers.enable(1)
+    this.camera.layers.enable(2)
     r.info.autoReset = false
     this.resize()
   }
@@ -66,10 +67,10 @@ export class Renderer {
   draw(world, car) {
     this.gl.info.reset()
     this.camera.updateMatrixWorld()
-    this.rear.prepare(this,world.director)
+    this.rear.prepare(this, world.director)
     world.update(car, this)
     this.gl.render(this.scene, this.camera)
-    this.rear.draw(this,world.director,car)
+    this.rear.draw(this, world.director, car)
   }
   dispose() {
     this.rear.dispose()

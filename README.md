@@ -1,6 +1,6 @@
 # COASTLINE GT
 
-Drive the AUREX V12 across a 3.2 km coastal suspension bridge at sunset. This first playable build covers the full crossing, three cameras and instant retry. The bridge stays intact during play. Traffic, the ship strike, collapse, scoring and the escape countdown belong to later stages.
+Drive the AUREX V12 across a 3.2 km coastal suspension bridge at sunset. Cycle through three cameras and eight seeded traffic layouts. The implementation notes below include spoilers.
 
 ## Run
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at idle. Sound unlocks on the first interaction. Drive all the way to the far shore to see the completion screen.
+Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at idle. Sound unlocks on the first interaction. Drive to the waterfront at the far end. Use the pause menu or Controls to reduce camera shake. This preference and your personal best are stored locally when available.
 
 | Key | Action |
 | --- | --- |
@@ -20,7 +20,8 @@ Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at id
 | A / D or ← / → | Steer |
 | Space | Handbrake |
 | C | Cycle chase, low sports and bonnet views |
-| R | Restart |
+| R | Restart the full drive with the next layout |
+| Enter on a result | Retry the current layout at speed, 186 m before the incident |
 | Escape | Pause or resume |
 | M | Mute or unmute |
 | F3 | Show frame timing, geometry, telemetry and internal resolution |
@@ -45,7 +46,7 @@ python -m playwright install chromium
 python tests/browser.py --screens ../captures
 ```
 
-Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actual key events and advances the fixed simulation between stills. Its bridge overview uses a separate inspection camera. For real frame timing, use F3 in an ordinary tab outside the capture suite.
+Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actual key events and advances the fixed simulation between stills. Exterior shots and the bridge overview use a separate inspection camera. For real frame timing, use F3 in an ordinary tab or run `python tests/performance.py --url http://127.0.0.1:4173` against a production preview. The performance script uses regular browser timing and no game debug API.
 
 ## Measured handling
 
@@ -59,20 +60,34 @@ Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actua
 
 The Node suite checks repeatability at 30, 60, 90 and 144 display updates per simulated second. It also checks lateral grip, reverse engagement, impact containment, all four wheel contacts, a 20 m gap and landing, restart and the one-shot progress marker. These are fixed-step simulation measurements. They do not measure GPU throughput.
 
-### Browser check
+## Production timing
 
-Chromium 156 on the Cloud machine used the SwiftShader CPU rasteriser. The final production run averaged **2.59 FPS** (385.82 ms per frame) over 40 presentation intervals after warm-up. The viewport was 1280 × 720, the adaptive drawing buffer was 832 × 468 and the counter reported 64 draw calls across the passes. Full-resolution development captures at 100 and 250 km/h used 104 calls. This machine has no hardware GPU, so the laptop target of 30–60 FPS remains unverified. Use a hardware-accelerated browser for play.
+Chromium with CPU-based SwiftShader, a 1,280 × 720 viewport and an 832 × 468 adaptive drawing buffer. Each run used the same timing script and ten warm-up frames, with W held and the F3 counter visible. The capture harness was disabled. The mirror switches off automatically at this frame rate.
 
-During visual review, the rear panel and quarter panels were joined more closely, the shoreline and skyline gained multiple depth layers, and asphalt wetness was varied by surface grain and tyre path. Shots at the two speed targets are taken by advancing the simulation to the next 120 Hz tick at or above each threshold.
+| Build and portion of crossing | Frames | FPS | Mean ms per frame | Draw calls |
+| --- | ---: | ---: | ---: | ---: |
+| Original ca5ccb6, approach | 34 | 2.19 | 456.84 | 64 |
+| Updated, approach | 33 | 1.89 | 529.27 | 76–80 |
+| Updated, impact from 28% to 37% | 10 | 1.82 | 549.98 | 79–89 |
+| Original ca5ccb6, roughly 28% to 67% | 33 | 2.16 | 463.12 | 64 |
+| Updated, roughly 28% to 67% including impact | 34 | 2.02 | 494.59 | 75–89 |
 
-## Where to extend the game
+These are software rasterizer results. The 30–60 FPS laptop targets require a separate hardware-accelerated test. F3 counts all passes, including shadows and the deck reflection.
 
-- **Tuning.** `src/config.js` contains vehicle dimensions, the tractive force table, gear limits, suspension, bridge layout, cameras and rendering limits. Distance is in metres, velocity in m/s, mass in kg and time in seconds. The driving direction is negative Z. Positive X points right and positive Y points up.
-- **Simulation.** `src/gameplay/Game.js` owns the phase, fixed clock and interpolated pose. `Dynamics.js` separates the velocity heading from the body's slip angle, limits lateral force and checks the projected footprint against continuous rails. `Suspension.js` samples the surface at each wheel. A frame can catch up at most eight 120 Hz steps. At very low frame rates a timer also services the same accumulator.
-- **Next vehicle.** Replace the visual factory in `src/vehicle/Aurex.js` with a GLB adapter exposing the same root and update method. Keep the root at road level between axles, the nose along negative Z, the sprung body on BodyPivot and four independent wheel pivots in front-left, front-right, rear-left, rear-right order. The physics module has no dependency on the model.
-- **Road.** `src/world/Road.js` exposes position, tangent, normal, lane, height and section queries. The current centreline is straight in plan with a variable elevation. Each section has a permanent ID and a private vertex range in the shared deck mesh. Use `road.setSegmentState(id, changes)` to update collision samples and the matching deck vertices. Supported changes include drop in metres, roll and tilt in radians, an optional local height function and an intact flag. Railings, towers and cables are still fixed scenery.
-- **Event.** Subscribe to `emergency-marker` on the game. It fires once per run at 28% progress, or 896 m. There is no emergency UI or forced control change. The current build completes the crossing at 3,200 m.
-- **Graphics.** Three.js uses ACES filmic tone mapping, sRGB output, HDR lighting, PCF shadows and a reduced-resolution planar reflection sampled through the wet road shader. Skyline and bridge instances stream by distance. The economy mode reduces shadow and reflection costs and omits fine details from reflections. F3 includes the additional passes. Active parts count visible scene meshes and streamed instances before frustum rejection.
-- **Sound.** `src/audio/Engine.js` synthesises the crank harmonics, irregular combustion pulses, transmission shifts, intake, wind, tyres and impacts through Web Audio. There is no music.
+## Incident and recovery
 
-See [CREDITS.txt](CREDITS.txt) for third-party assets and licences.
+The 896 m marker starts the strike. Two earlier horn cues use estimated arrival time and bridge progress. Reversing holds the ship on approach. The ship has residual travel and bow deformation after contact. The deck stays driveable through the first shock. After the alert, follow **Keep left** or **Keep right** to avoid a blocked lane or a missing half-span. The amber bar measures the gap to the advancing main collapse front. Additional localized failures can occur ahead of it. A low frame rate automatically removes the live mirror.
+
+The clock allows 60 seconds after the alert. Cross onto the waterfront with wheel contact to stop it. The best score is the largest time remaining. The two finish actions work without a page reload. Retry uses the same layout with fresh traffic staged for the rolling start. Restart cycles to the next layout and starts on the near side.
+
+## Engineering notes
+
+- `src/config.js` stores the handling, geometry, lighting, timing and disaster constants. Distances are in metres, velocity in m/s and time in seconds. Forward is negative Z, right is positive X and up is positive Y.
+- `Game` owns phases and interpolation at 120 Hz with bounded catch-up. `Director` advances on the same ticks. It tracks independent horn, impact, shock, time, collapse, progress, failure and victory events. The original steering and powertrain are unchanged. A droop limit keeps the axle together when two wheels cross a torn seam. `Aurex.js` can be replaced independently of the wheel probes.
+- `Structure` controls the two independently failing halves of each 20 m span and the separate expansion joint. `Road.getRoadHeight` and `Slabs` use the same displacement function. Hangers are released from registered locations. Detached sections fall at 9.81 m/s² until submerged. Local buckling, recoil and rotation are directed animations. Debris uses ballistic trajectories, pooled meshes and GPU particles. Traffic and larger obstacles have simplified collision bounds. Small fragments are visual.
+- The jump at 2,820 m has a 14 m approach that rises 0.67 m, a 2.74° grade and a 6 m gap. A point travelling horizontally at speed v clears the far lip when `rise + gap × tan(angle) ≥ 9.81 × gap² / (2v²)`. This gives 48.9 km/h before allowing for tyre travel, curvature, pitch and braking. The HUD recommends 80 km/h. Tests drive the four wheel probes over the actual jump.
+- `DisasterAudio` synthesises positioned horns, diesel, cable tension, steel, concrete and water in Web Audio. The engine bus ducks during impact. No music is loaded.
+- Rebuild the original freighter and pre-fractured pier with `blender -b -t 3 -P blender/make_ship.py` from the repository root. The generated GLB is included. The hull finish, instanced freight, displacement, wake and damage are applied at runtime.
+- `tests/disaster.test.js` covers both starts in every layout, low speed, stopping and reversing, the ramp, shock, failure reasons, timing at multiple refresh rates and repeated reset. The browser suite also checks the renderer's geometry, texture, program and scene counts across retries.
+
+See [CREDITS.txt](CREDITS.txt) for asset sources.

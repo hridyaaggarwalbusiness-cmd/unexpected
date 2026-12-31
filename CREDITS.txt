@@ -1,4 +1,8 @@
-COASTLINE GT | Foundation 1.1
+COASTLINE GT | Coastal crossing
+
+The Meridian freighter, pier fractures, roadway damage, traffic assets,
+water and particle effects, and all emergency sound synthesis are original.
+The freighter and pier are generated with blender/make_ship.py.
 
 The AUREX V12 mesh, bridge, city, shaders, interface and synthesised engine
 and driving effects were created for this game. No music or footage from

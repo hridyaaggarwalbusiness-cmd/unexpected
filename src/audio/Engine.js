@@ -53,9 +53,9 @@ export class Engine {
     master.gain.value = 0
     master.connect(limiter)
     this.volume()
-    const mix=ctx.createGain()
+    const mix = ctx.createGain()
     mix.connect(master)
-    this.mix=mix.gain
+    this.mix = mix.gain
     const pipe = (this.pipe = ctx.createBiquadFilter())
     pipe.type = 'lowpass'
     pipe.Q.value = 0.84
@@ -85,7 +85,7 @@ export class Engine {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
     const data = buffer.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    this.fx=new DisasterAudio(ctx,master,buffer,this.director)
+    this.fx = new DisasterAudio(ctx, master, buffer, this.director)
     const noise = (type, frequency, q) => {
       const n = ctx.createBufferSource(),
         filter = ctx.createBiquadFilter(),
@@ -107,25 +107,25 @@ export class Engine {
     this.crash = noise('lowpass', 1650, 1.6)
     this.thud = noise('lowpass', 178, 2)
   }
-  effect(type,x,y,s,power){
-    if(!this.fx || this.muted || !this.driving)return
-    if(type==='impact'){
-      const t=this.ctx.currentTime
+  effect(type, x, y, s, power) {
+    if (!this.fx || this.muted || !this.driving) return
+    if (type === 'impact') {
+      const t = this.ctx.currentTime
       this.mix.cancelScheduledValues(t)
-      this.mix.setTargetAtTime(.52,t,.015)
-      this.mix.setTargetAtTime(1,t+.48,.21)
+      this.mix.setTargetAtTime(0.52, t, 0.015)
+      this.mix.setTargetAtTime(1, t + 0.48, 0.21)
     }
-    this.fx.play(type,x,y,s,power)
+    this.fx.play(type, x, y, s, power)
   }
-  reset(){
-    this.lastGear=1
-    if(!this.fx)return
+  reset() {
+    this.lastGear = 1
+    if (!this.fx) return
     this.fx.reset()
     this.mix.cancelScheduledValues(0)
-    this.mix.value=1
-    for(const layer of [this.thud,this.crash]){
-       layer.gain.cancelScheduledValues(0)
-       layer.gain.value=0
+    this.mix.value = 1
+    for (const layer of [this.thud, this.crash]) {
+      layer.gain.cancelScheduledValues(0)
+      layer.gain.value = 0
     }
   }
   volume() {

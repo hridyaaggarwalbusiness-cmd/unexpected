@@ -60,6 +60,23 @@ export class Suspension {
       pitch += w.front * w.body
       roll += w.side * w.body
     }
+    // Across a torn longitudinal seam an unsupported corner cannot fall
+    // independently through a rigid chassis. Bound its droop relative to
+    // the other end of the axle, leaving fully airborne motion untouched.
+    if (road.structure?.time >= 0 && contacts > 0 && contacts < 4) {
+      for (let i = 0; i < 4; i++) {
+        const w = this.wheels[i],
+          other = this.wheels[i ^ 1]
+        if (w.contact || !other.contact || w.body >= other.body - 0.32) continue
+        const lift = other.body - 0.32 - w.body
+        w.body += lift
+        w.y += lift
+        w.vy = Math.max(other.vy, w.vy)
+        height += lift
+        pitch += w.front * lift
+        roll += w.side * lift
+      }
+    }
     car.contacts = contacts
     car.impact = Math.max(car.impact, Math.min(1, landing * 0.09))
     car.y = height / 4

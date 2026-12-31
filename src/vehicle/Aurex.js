@@ -414,8 +414,9 @@ export function makeAurex(scene) {
   m.lens.emissive.set(0xe1000b)
   spanReflections(m.paint)
   spanReflections(m.glass, true)
-  const mirrors=new Shapes(), mirrorRig=group('Mirrors',pivot)
-  hull(body, m,mirrors)
+  const mirrors = new Shapes(),
+    mirrorRig = group('Mirrors', pivot)
+  hull(body, m, mirrors)
   mirrors.bake(mirrorRig)
   greenhouse(glass, body, trim, m)
   rear(body, trim, lights, m)
@@ -440,9 +441,9 @@ export function makeAurex(scene) {
     root,
     pivot,
     rig,
-    update(c,d) {
-      const shock=d.structure.shockTime<0?9:d.time-d.structure.shockTime
-      mirrorRig.position.y=.019*Math.exp(-shock*3.75)*Math.sin(67*shock)
+    update(c, d) {
+      const shock = d.structure.shockTime < 0 ? 9 : d.time - d.structure.shockTime
+      mirrorRig.position.y = 0.019 * Math.exp(-shock * 3.75) * Math.sin(67 * shock)
       root.position.set(c.x, c.y, -c.s)
       root.rotation.y = -c.yaw
       pivot.rotation.set(c.pitch, 0, c.roll, 'YXZ')

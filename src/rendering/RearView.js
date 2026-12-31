@@ -3,17 +3,20 @@ import * as T from 'three'
 // Use a small texture so the mirror can update independently of the chase
 // camera. The proximity gauge still operates when there is no GPU headroom.
 export class RearView {
-  camera = new T.PerspectiveCamera(23, 4, .3, 430)
-  screen = new T.OrthographicCamera(-1,1,1,-1,0,1)
-  target = new T.WebGLRenderTarget(352,88)
+  camera = new T.PerspectiveCamera(23, 4, 0.3, 430)
+  screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  target = new T.WebGLRenderTarget(352, 88)
   last = -1
-  constructor(){
+  constructor() {
     this.camera.layers.enable(1)
-    this.panel=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-      uniforms:{rear:{value:this.target.texture}},
-      vertexShader:`varying vec2 coord;
+    this.camera.layers.enable(2)
+    this.panel = new T.Mesh(
+      new T.PlaneGeometry(2, 2),
+      new T.ShaderMaterial({
+        uniforms: { rear: { value: this.target.texture } },
+        vertexShader: `varying vec2 coord;
         void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-      fragmentShader:`uniform sampler2D rear;
+        fragmentShader: `uniform sampler2D rear;
         varying vec2 coord;
         void main(){
           vec2 edge=abs(coord-.5);
@@ -24,39 +27,42 @@ export class RearView {
           gl_FragColor=vec4(mix(c,vec3(.019,.023,.039),smoothstep(.456,.473,rim)),1.);
           #include <colorspace_fragment>
         }`,
-      depthTest:false,depthWrite:false
-    }))
-    this.panel.frustumCulled=false
+        depthTest: false,
+        depthWrite: false,
+      }),
+    )
+    this.panel.frustumCulled = false
   }
-  prepare(r,d){
-    const available=!r.economy && (r.fps===0 || r.fps>(d.rear?36:47)) && r.size.x>800 && r.camera.aspect>1.35
-    d.rear=available && d.active && d.time>=3.5 && !d.won && d.game.phase==='driving'
-    if(!d.rear)this.last=-1
+  prepare(r, d) {
+    const available =
+      !r.economy && (r.fps === 0 || r.fps > (d.rear ? 36 : 47)) && r.size.x > 800 && r.camera.aspect > 1.35
+    d.rear = available && d.active && d.time >= 3.5 && !d.won && d.game.phase === 'driving'
+    if (!d.rear) this.last = -1
   }
-  draw({gl,scene,size},d,c){
-    if(!d.rear)return
-    const cam=this.camera
-    const auto=gl.autoClear
-    if(this.last<0 || d.clock-this.last>.12){
-      cam.position.set(c.x,c.y+3.4,-c.s+3)
-      cam.lookAt(c.x,c.y+6,-c.s+93)
-      const shadow=gl.shadowMap.autoUpdate
-      gl.shadowMap.autoUpdate=false
+  draw({ gl, scene, size }, d, c) {
+    if (!d.rear) return
+    const cam = this.camera
+    const auto = gl.autoClear
+    if (this.last < 0 || d.clock - this.last > 0.12) {
+      cam.position.set(c.x, c.y + 3.4, -c.s + 3)
+      cam.lookAt(c.x, c.y + 6, -c.s + 93)
+      const shadow = gl.shadowMap.autoUpdate
+      gl.shadowMap.autoUpdate = false
       gl.setRenderTarget(this.target)
-      gl.render(scene,cam)
+      gl.render(scene, cam)
       gl.setRenderTarget(null)
-      gl.shadowMap.autoUpdate=shadow
-      this.last=d.clock
+      gl.shadowMap.autoUpdate = shadow
+      this.last = d.clock
     }
-    const width=Math.round(Math.min(size.x*.236,size.y*.5))
-    const h=Math.round(width*.25)
-    gl.autoClear=false
-    gl.setViewport(Math.floor((size.x-width)/2),size.y-h-Math.round(size.y*.04),width,h)
-    gl.render(this.panel,this.screen)
-    gl.setViewport(0,0,size.x,size.y)
-    gl.autoClear=auto
+    const width = Math.round(Math.min(size.x * 0.236, size.y * 0.5))
+    const h = Math.round(width * 0.25)
+    gl.autoClear = false
+    gl.setViewport(Math.floor((size.x - width) / 2), size.y - h - Math.round(size.y * 0.04), width, h)
+    gl.render(this.panel, this.screen)
+    gl.setViewport(0, 0, size.x, size.y)
+    gl.autoClear = auto
   }
-  dispose(){
+  dispose() {
     this.target.dispose()
     this.panel.geometry.dispose()
     this.panel.material.dispose()

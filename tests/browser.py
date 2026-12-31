@@ -3,6 +3,7 @@
 Run against npm run dev. The clock is advanced explicitly between captures.
 Measure real performance in a fresh tab with F3, without this harness.
 """
+
 import argparse
 import shutil
 from pathlib import Path
@@ -56,11 +57,13 @@ def verify(page):
         if args.screens:
             page.screenshot(path=args.screens / f"{name}.png", timeout=60000)
 
+    js("gt.game.director.seed=1")
     shot("01-opening")
     page.locator("#controls").click()
     assert js("document.body.classList.contains('help')")
     keys.press("Escape")
     keys.press("Enter")
+    js("gt.game.restart()")
     shot("02-stationary")
     assert js("gt.game.phase==='driving' && gt.audio.ctx.state==='running'")
     keys.down("w")
@@ -137,12 +140,156 @@ def verify(page):
     page.wait_for_function("gt.renderer.camera.aspect===1024/680")
     js("draw()")
     assert js("gt.renderer.size.x===1024 && gt.game.car.s===16")
+    keys.press("m")
+    keys.press("F3")
+    keys.press("Escape")
+    page.locator("#shake").click()
+    assert js("document.getElementById('shake').ariaPressed==='true'")
+    page.locator("#shake").click()
+    keys.press("Escape")
+    page.set_viewport_size({"width": 1440, "height": 810})
+    page.wait_for_function("gt.renderer.camera.aspect===1440/810")
+    js("""() => {
+       gt.game.director.seed=1
+       gt.game.restart()
+       window.drive=dist=>{
+         const {game,input}=gt
+         let count=0
+         while(game.car.s<dist&&game.phase==='driving'&&count++<9500){
+           const c=game.car, sign=game.director.seed%2?1:-1
+           const goal=(c.s<1290?-1:c.s<1850?sign:c.s<2310?-sign:c.s<2640?sign:-sign)*1.85
+           const e=goal-c.x-.367*c.vx-.57*c.steer
+           input.held.delete('KeyD');input.held.delete('KeyA')
+           if(Math.abs(e)>.18)input.held.add(e>0?'KeyD':'KeyA')
+           step(1)
+         }
+       }
+    }""")
+
+    def external(name, eye, target, fov):
+        if not args.screens:
+            return
+        js(
+            """([eye,target,fov])=>{
+           const {renderer,world,game}=gt
+           const cam=renderer.camera
+           cam.fov=fov
+           cam.position.set(...eye)
+           cam.lookAt(...target)
+           cam.updateProjectionMatrix()
+           // This pass is solely for inspecting the exterior meshes.
+           renderer.gl.info.reset()
+           renderer.gl.render(renderer.scene,cam)
+           document.querySelector('main').hidden=true
+        }""",
+            [eye, target, fov],
+        )
+        page.screenshot(path=args.screens / f"{name}-external.png", timeout=60000)
+        js("document.querySelector('main').hidden=false")
+
     keys.down("w")
-    js("step(7800);draw()")
+    for pos, name in [
+        (310, "09-peaceful"),
+        (832, "10-approach"),
+        (902, "11-contact"),
+        (960, "13-eruption"),
+        (1015, "15-alert"),
+        (1119, "16-traffic"),
+        (1255, "17-tower"),
+        (1480, "19-pole"),
+        (1628, "20-cargo"),
+        (2158, "21-cables"),
+        (2209, "22-partial-collapse"),
+        (2525, "24-fracture"),
+        (2732, "25-tower-failure"),
+        (2847, "26-jump"),
+        (3046, "27-last-span"),
+        (3162, "28-waterfront"),
+        (3201, "29-safety"),
+    ]:
+        js(f"drive({pos})")
+        shot(name)
+        print(
+            name, js("[gt.game.phase,Math.round(gt.game.car.s),gt.renderer.gl.info.render.calls]"), flush=True
+        )
+        assert js("gt.game.phase==='driving'")
+        if pos <= 960:
+            assert js("document.getElementById('incident').hidden")
+        if pos == 902:
+            assert js("gt.game.director.active")
+            external("12-foundation", [77, 26, -984], [30, 16, -1050], 42)
+        if pos == 960:
+            external("14-spray", [88, 34, -973], [34, 16, -1050], 43)
+        if pos == 1015:
+            assert js("!document.getElementById('incident').hidden")
+        if pos == 1255:
+            external("18-snapped-hangers", [59, 100, -975], [0, 102, -1050], 58)
+        if pos == 2209:
+            external("23-falling-deck", [-43, 78, -2154], [0, 54, -2221], 45)
+        if pos == 2847:
+            assert js("gt.game.car.contacts===0")
+    js("step(326)")
     keys.up("w")
-    assert js("gt.game.phase==='complete'")
+    shot("30-escaped")
+    assert js("gt.game.phase==='complete' && gt.game.director.remainingTime>0")
     page.locator("#resume").click()
+    assert js("gt.game.car.s===710 && gt.game.phase==='driving'")
+    keys.down("w")
+    js("step(7400)")
+    keys.up("w")
+    shot("31-ocean")
+    assert js("gt.game.phase==='failed' && gt.game.director.reason.includes('ocean')")
+    page.locator("#again").click()
     assert js("gt.game.car.speed===0 && gt.game.phase==='driving'")
+    js("gt.game.director.seed=1;gt.game.restart()")
+    keys.down("w")
+    js("drive(900)")
+    keys.up("w")
+    keys.down("s")
+    js("step(760)")
+    keys.up("s")
+    js("step(443)")
+    shot("32-rear-collapse")
+    external("33-progressive-collapse", [-102, 88, -1190], [0, 44, -1060], 58)
+    js("step(3000)")
+    shot("34-caught")
+    assert js("gt.game.phase==='failed' && gt.game.director.reason.includes('Collapse')")
+    page.locator("#resume").click()
+    keys.down("w")
+    js("drive(2750)")
+    keys.up("w")
+    keys.down("s")
+    js("""() => {
+      let n=0
+      while(gt.game.car.speed>.1 && n++<1360 && gt.game.phase==='driving') step(1)
+    }""")
+    keys.up("s")
+    js("step(7400)")
+    shot("35-timeout")
+    print("timeout result", js("[gt.game.phase,gt.game.director.reason,gt.game.car.s]"), flush=True)
+    assert js("gt.game.phase==='failed' && gt.game.director.reason.includes('expired')")
+    keys.press("r")
+    # Check renderer resource counts after repeated resets on the same page.
+    totals = []
+    for _ in range(6):
+        js("""() => {
+          gt.game.restart(true)
+          gt.input.held.add("KeyW")
+          step(945)
+          draw()
+          gt.game.restart(true)
+          draw()
+        }""")
+        assert js("""gt.game.car.contacts===4 && Number.isFinite(gt.game.car.y)
+          && gt.audio.fx.events.size===0 && gt.world.effects.plumes.head<=1
+          && gt.world.deck.slabs.surface.attributes.failure.array.every(n=>n===0)
+          && gt.world.deck.slabs.surface.attributes.position.array.every(Number.isFinite)""")
+        totals.append(
+            js("""[gt.renderer.gl.info.memory.geometries,gt.renderer.gl.info.memory.textures,
+          gt.renderer.gl.info.programs.length,gt.renderer.scene.children.length]""")
+        )
+    print("Restart counts [geometries, textures, programs, scene children]", totals, flush=True)
+    assert totals[-1] == totals[1]
     assert not errors, errors
     print("Chromium integration checks passed")
 

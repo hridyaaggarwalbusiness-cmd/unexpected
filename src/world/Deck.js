@@ -115,16 +115,16 @@ export class Deck {
     uniforms.asphalt = { value: texture }
     uniforms.reflected = { value: this.reflection.texture }
     const material = new T.ShaderMaterial({ uniforms, lights: true, vertexShader, fragmentShader })
-    this.slabs=buildSlabs(scene,road)
-    this.mesh=new T.Mesh(this.slabs.surface,material)
-    this.mesh.frustumCulled=false
-    road.onSegmentChange=this.slabs.sync
-    this.mesh.receiveShadow=true
+    this.slabs = buildSlabs(scene, road)
+    this.mesh = new T.Mesh(this.slabs.surface, material)
+    this.mesh.frustumCulled = false
+    road.onSegmentChange = this.slabs.sync
+    this.mesh.receiveShadow = true
     scene.add(this.mesh)
   }
   update(car, { gl, scene, camera, size, economy }) {
-    this.slabs.update(car.s, this.damaged)
-    this.damaged=this.road.structure.time>=0
+    this.slabs.update(car.s, this.damaged, economy)
+    this.damaged = this.road.structure.time >= 0
     this.uniforms.car.value.set(car.x, -car.s, Math.sin(car.yaw), Math.cos(car.yaw))
     this.uniforms.brake.value = car.brake
     const cam = this.camera
@@ -140,7 +140,8 @@ export class Deck {
     this.uniforms.reflection.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     // Detail layer 1 includes the full car and roadside hardware. The low
     // resolution pass retains the cables, lamps, railings, skyline and sky.
-    cam.layers.mask = economy || this.road.structure.time>=0 ? 1 : 3
+    // Exclude the large off-axis hull and particles from the road pass.
+    cam.layers.mask = economy || this.road.structure.time >= 0 ? 1 : 3
     const ratio = Math.min(economy ? 0.29 : 0.48, 820 / size.x)
     this.reflection.setSize(Math.ceil(size.x * ratio), Math.ceil(size.y * ratio))
     this.mesh.visible = false
