@@ -10,7 +10,7 @@ export function doorPoint(v,side){
 }
 export function seatPoint(v,side=-1){
  const seat=vehicleAnchors(v.model).doors[+(side>0)].seat
- return {...anchor(v,seat),y:v.y+seat[1]-.54,yaw:v.yaw}
+ return {...anchor(v,seat),y:v.y+seat[1]-(v.model==='aurex'?.77:.66),yaw:v.yaw}
 }
 export function nearestAccess(w){
  const {c,mode,vehicle,boat,land}=w

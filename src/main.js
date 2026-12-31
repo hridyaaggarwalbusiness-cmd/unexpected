@@ -1,3 +1,6 @@
+import { Activities } from './roam/Activities.js'
+import { Wanted } from './roam/Wanted.js'
+import { Panel } from './roam/Panel.js'
 import { Roam } from './roam/Roam.js'
 import { View } from './roam/View.js'
 import { createSpray } from './effects/Spray.js'
@@ -26,6 +29,9 @@ async function init() {
   const world = await createWorld(renderer, road, d)
   const roam=new Roam(game,world.kit)
   const roamView=new View(roam,model,renderer)
+  new Activities(roam)
+  new Wanted(roam)
+  new Panel(roam)
   el('explore').onclick=()=>{audio.start();roam.resume()}
   audio.director = d
   d.onEffect = (...args) => {

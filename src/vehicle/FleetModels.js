@@ -184,7 +184,7 @@ export class FleetModels {
     }
     const damaged = v.damage > 0.55 && v.crush && this.pools[name + v.crush]
     this.part(damaged ? name + v.crush : name, 0, 0, 0, col)
-    this.part(name + 'Glass')
+    this.part(name + 'Glass',0,0,0,v.mods?.tint?0x323849:white)
     this.part((damaged ? name + v.crush : name) + 'Trim')
     if (level === 2) {
       this.part(name + 'Detail')
@@ -205,7 +205,7 @@ export class FleetModels {
         const x = side * (w - 0.106),
           z = end * ax
         this.part(level === 2 ? 'rubber' : 'wheel', x, r + drop, z, white, r / 0.35, steer, -(v.spin || 0))
-        if (level === 2) this.part('alloy', x, r + drop, z, white, r / 0.35, steer, -(v.spin || 0))
+        if (level === 2) this.part('alloy', x, r + drop, z, v.mods?.wheels?0xd0aa66:white, r / 0.35, steer, -(v.spin || 0))
       }
     }
   }

@@ -167,10 +167,12 @@ export class Fleet {
     return best ?? choices[0]
   }
   update(dt, c, p) {
+    const response=p.roam?.wanted
+    if(response?.level)c=response.last
     const chasing = p.chasing
     const fast = c.s >= MOTORWAY && c.s < BORDER
     if (chasing) this.age += dt
-    const count = fast ? (p.low ? 4 : 6) : this.age > 9 ? (p.low ? 3 : 4) : this.age > 4 ? 3 : 2
+    const count = response?.level ? [0,1,2,3,4,6][response.level] : fast ? (p.low ? 4 : 6) : this.age > 9 ? (p.low ? 3 : 4) : this.age > 4 ? 3 : 2
     let front = false,
       rear = false,
       nearby = 0
@@ -342,7 +344,8 @@ export class Fleet {
           target = Math.min(target, Math.sqrt(24 * Math.max(0, BLOCK - 18 - v.s)))
         // Once the blockade breaks even distant units get the stand-down
         // order, allowing a full braking distance at motorway speed.
-        if (v.stun || !chasing || p.events.breach >= 0 || v.s >= BORDER - 15) target = 0
+        if (v.stun || !chasing || (!response && (p.events.breach >= 0 || v.s >= BORDER - 15))) target = 0
+        if(response?.level===1)target=Math.min(16,target)
         if (chasing && dist2 < 8.3 ** 2) {
           const ahead = dx * Math.sin(c.yaw) + ds * Math.cos(c.yaw)
           if (ahead > 2) rear = true

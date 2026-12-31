@@ -1,3 +1,4 @@
+import {overlaps} from '../roam/Motion.js'
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
 import { place, heading } from '../world/Path.js'
@@ -87,6 +88,8 @@ export function perceived(agent, vehicle, chasing) {
   if (d > 48) return
   // Sound travels around corners. Visual stimuli require a forward cone
   // and a clear strip on one of the adjacent streets.
+  if(vehicle.noise&&d<38)return 'alarm'
+  if(vehicle.equipped&&d<16&&dx*Math.sin(agent.yaw)+ds*Math.cos(agent.yaw)>0)return 'threat'
   if (vehicle.police && chasing && d < 46) return 'siren'
   if (vehicle.horn && d < 31) return 'horn'
   if (d > 24 || dx * Math.sin(agent.yaw) + ds * Math.cos(agent.yaw) < -0.22 * d) return
@@ -132,13 +135,25 @@ export class Population {
         } else add({ x, s, edge, forward: rng() < 0.5 })
       }
     }
+    // Friends share a destination and pace until their paths diverge.
+    for(const e of this.graph.edges){
+      if(e.length<105||e.a.s<BORDER)continue
+      const q=quarter(e.a.x,e.a.s)
+      if(!['Waterfront','Beach','Downtown'].includes(q))continue
+      const group=id,n=2+Math.floor(rng()*3)
+      for(let i=0;i<n;i++){
+        const u=.43+Math.floor(i/2)*1.32/e.length,k=(i%2?1:-1)*.39/e.length
+        add({x:e.a.x+(e.b.x-e.a.x)*u+(e.b.s-e.a.s)*k,s:e.a.s+(e.b.s-e.a.s)*u-(e.b.x-e.a.x)*k,group,edge:e,forward:true})
+      }
+    }
+    for(let s=12926;s<13272;s+=16)add({x:-230-rng()*17,s,activity:rng()<.5?'photo':'look',yaw:-1.57,beach:true})
     for (const p of kit.benches) add({ ...p, activity: 'sit' })
     for (const p of kit.locations) {
       if (p.shopkeeper)
         add({
           ...p.shopkeeper,
           yaw: (Math.sign(p.vehicleSpawns[0].x - p.entrance.x) * Math.PI) / 2,
-          activity: 'idle',
+          activity: 'idle',shop:p,
           floor: p.interior.floor,
         })
       else add({ ...p.npcSpawns[0], yaw: -1.57, activity: 'look' })
@@ -163,7 +178,9 @@ export class Population {
         to,
         yaw: site.yaw ?? Math.atan2(to.x - site.x, to.s - site.s),
         rng: random(site.id + 439),
-        speed: 1.13 + (site.seed % 1) * 0.51,
+        district:quarter(site.x,site.s), nextGoal:this.time+site.seed%11,
+        jog:site.id%5===0&&!site.group&&['Waterfront','Beach'].includes(quarter(site.x,site.s)),
+        speed:site.group?1.28: 1.13 + (site.seed % 1) * 0.51,
         state: site.activity || 'walk',
         distance: site.seed,
         look: 0,
@@ -193,16 +210,32 @@ export class Population {
     const people = new Map(),
       traffic = new Map()
     for (const a of this.pedestrians.values()) insert(people, cell(a.x, a.s, 2), a)
+    const world=p.roam
     for (const v of [c, ...p.fleet.cars]) if (v === c || v.active) insert(traffic, cell(v.x, v.s, 48), v)
     for (const a of this.pedestrians.values()) {
       const { rng } = a
       let unsafe = false
+      const d2=sq(a.x-c.x,a.s-c.s)
+      if(world){
+       if(a.heldUntil>t||a===world.panel?.npc){
+        a.yaw+=delta(Math.atan2(c.x-a.x,c.s-a.s)-a.yaw)*Math.min(1,dt*8)
+        a.state=a.scared?'react':'talk';a.blend=0;continue
+       }
+       if(a===world.missions?.offer?.actor){a.state='request';a.blend=0;a.yaw=Math.atan2(c.x-a.x,c.s-a.s);continue}
+       if(d2>90**2)continue
+      }
       if (t >= a.next) {
-        a.next = t + 0.125 + rng() * 0.1
+        a.next = t + (d2<35**2?.1:.29) + rng() * 0.09
+        if(world&&t>a.nextGoal&&a.edge&&!a.edge.cross&&!a.stimulus&&!(t<a.escapeUntil)){
+          a.nextGoal=t+11+17*rng()
+          a.goal=({Industrial:'load',Waterfront:'photo',Downtown:'shop',Residential:'talk',Beach:'photo'})[a.district]||'look'
+          if(!a.group&&!a.jog&&rng()<.55)a.wait=t+2+3*rng()
+        }
         nearby(traffic, a, 48, (v) => {
-          if (t < a.cooldown || a.stimulus || a.floor) return
+          if (t < a.cooldown || a.stimulus || (a.floor&&!v.equipped&&!v.noise)) return
           const stimulus = perceived(a, v, p.chasing)
           if (!stimulus) return
+          if(world&&['threat','traffic','accident'].includes(stimulus)&&!world.land.grid.clear(a,v))return
           if (stimulus === 'traffic' || stimulus === 'accident') {
             // Reject sightlines passing behind a block, beyond the widest
             // footway. Audio remains audible outside the forward cone.
@@ -233,8 +266,9 @@ export class Population {
         flee = t < a.escapeUntil
       if (!flee)
         a.look = Math.sin(a.seed + t * 0.91) * 0.21 + (a.activity === 'look' ? 0.53 * Math.sin(t * 0.58) : 0)
+      if(world&&!flee&&d2<16)a.look=clamp(delta(a.yaw-Math.atan2(c.x-a.x,c.s-a.s)),-1,1)
       if (startled || a.activity || t < a.wait) {
-        a.state = startled && a.activity !== 'sit' ? 'react' : a.activity || 'look'
+        a.state = startled && a.activity !== 'sit' ? 'react' : a.activity || a.goal || 'look'
         a.blend = T.MathUtils.damp(a.blend, 0, 12, dt)
         continue
       }
@@ -249,10 +283,10 @@ export class Population {
         // A startled walker can retreat to the nearer kerb. Never
         // send them out into another traffic lane to escape a hazard.
         const options = to.links.filter((l) => l !== edge && !(flee && l.cross))
-        a.edge = options[Math.floor(rng() * options.length)] || edge
+        a.edge = options[a.group?a.group%options.length:Math.floor(rng() * options.length)] || edge
         a.to = a.edge.a === to ? a.edge.b : a.edge.a
         a.entered = false
-        if (!flee && rng() < 0.13) a.wait = t + 1 + rng() * 3.7
+        if (!flee && !a.group && rng() < 0.13) a.wait = t + 1 + rng() * 3.7
         continue
       }
       dx /= distance
@@ -278,7 +312,7 @@ export class Population {
         a.entered = true
       }
       let dodge = 0,
-        pace = flee ? 3.17 : edge.cross ? 1.88 : a.speed
+        pace = flee ? 3.17 : edge.cross ? 1.88 : a.jog?2.92:a.speed
       nearby(people, a, 2, (b) => {
         if (a === b) return
         const x = b.x - a.x,
@@ -289,14 +323,35 @@ export class Population {
           if (ahead < 0.69) pace *= 0.42
         }
       })
+      if(world&&d2<40**2){
+       const gap=Math.sqrt(d2)
+       if(gap<2&&gap>.05)dodge=((c.x-a.x)*ds-(c.s-a.s)*dx>0?-1:1)*.91
+       if(a.group&&!dodge)dodge=a.id%2?.38:-.38
+      }
       const along = Math.min(distance, pace * dt)
       const steer = T.MathUtils.damp(a.offset, dodge, 5, dt) - a.offset
+      if(world){
+        const x=a.x+along*dx+steer*ds,s=a.s+along*ds-steer*dx
+        let blocked=world.land.grid.hit(x,s,.235)||sq(x-c.x,s-c.s)<.56**2
+        nearby(people,a,2,b=>{if(a!==b&&sq(x-b.x,s-b.s)<.49**2&&sq(x-b.x,s-b.s)<sq(a.x-b.x,a.s-b.s))blocked=true})
+        nearby(traffic,a,48,v=>{if((v!==c||world.vehicle)&&overlaps(v,x,s,.3))blocked=true})
+        if(!blocked)blocked=world.cars.some(v=>Math.abs(v.x-x)<4&&overlaps(v,x,s,.25))
+        if(blocked){
+         a.blocked=(a.blocked||0)+dt
+         a.state='look';a.blend=0
+         if(a.blocked>1+a.seed%1){
+          a.to=a.to===edge.b?edge.a:edge.b;a.blocked=0;a.offset=0
+         }
+         continue
+        }
+        a.blocked=0
+      }
       a.offset += steer
       a.x += along * dx + steer * ds
       a.s += along * ds - steer * dx
       a.distance += Math.hypot(along, steer)
       a.yaw += delta(Math.atan2(dx, ds) - a.yaw) * Math.min(1, dt * 8)
-      a.state = flee ? 'flee' : edge.cross ? 'cross' : 'walk'
+      a.state = flee ? 'flee' : edge.cross ? 'cross' : a.jog?'run':'walk'
       a.blend = T.MathUtils.damp(a.blend, 1, 10, dt)
     }
   }
@@ -346,13 +401,14 @@ export function crowd(parent, road, kit, pursuit) {
     }
     const dt = clamp(t - last, 0, 0.5)
     const steps = Math.max(1, Math.ceil(dt * 15))
-    for (let i = 1; i <= steps; i++)
+    if(!pursuit.roam)for (let i = 1; i <= steps; i++)
       population.step(c, pursuit, t - dt + (dt * i) / steps, dt / steps, low ? 13 : 32)
     last = t
     for (const mesh of pool) mesh.visible = false
     shadows.count = 0
     let i = 0
     for (const a of population.pedestrians.values()) {
+      if(a.hidden)continue
       const mesh = pool[i++]
       const dist = sq(a.x - c.x, a.s - c.s)
       const near = dist < (low ? 13 : 26) ** 2
@@ -369,7 +425,7 @@ export function crowd(parent, road, kit, pursuit) {
       const footway = crossing
         ? 0.025 + 0.127 * (1 - T.MathUtils.smoothstep(Math.min(curb, a.edge.length - curb), 1.66, 2.2))
         : 0.152
-      const h = a.floor ?? road.elevation(a.s) + footway
+      const h = a.floor ?? (pursuit.roam&&a.beach?pursuit.roam.land.getRoadHeight(a.x,-a.s):road.elevation(a.s) + footway)
       place(mesh.position, a.x, h, a.s)
       mesh.rotation.y = heading(a.s) + Math.PI - a.yaw
       if (changed || near || t >= mesh.userData.next || last === 0) {

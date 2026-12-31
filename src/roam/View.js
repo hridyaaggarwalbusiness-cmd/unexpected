@@ -65,7 +65,7 @@ export class View {
   this.model.materials.paint.color.set(0xdb0617)
   this.model.materials.paint.roughness=.222
   this.model.materials.glass.opacity=.84
-  this.model.rim?.color.set(0xc3c7ce)
+  this.model.rig.rim.color.set(0x787978)
   document.exitPointerLock?.()
  }
  render(c,dt){
@@ -75,6 +75,7 @@ export class View {
   this.model.root.visible=distance(c,v)<143
   const mods=v.mods||{}
   this.model.materials.paint.color.set(mods.paint??0xdb0617)
+  this.model.rig.rim.color.set(mods.wheels?0xcfa861:0x787978)
   this.model.materials.paint.roughness=mods.matte?.79:.22
   this.model.materials.glass.opacity=mods.tint?.82:.43
   if(this.model.root.visible)this.model.update(w.vehicle===v?c:{...c,...v,brake:0,eBrake:0,wheelAngle:0,speed:0,wheels:[v.y,v.y,v.y,v.y]},w.d)
@@ -137,6 +138,7 @@ export class View {
    }
   }
   this.camera(pos,dt||1/60)
+  w.missions?.draw()
   this.effects?.draw(w)
  }
  rider(b){
@@ -154,13 +156,14 @@ export class View {
   const sin=Math.sin(yaw),cos=Math.cos(yaw)
   const height=preview?.76:scenic?2.6:w.mode==='SWIMMING'?1.66:vehicle?1.15:1.28
   const base=pos.y+height
-  const range=preview?5.4:scenic?13:w.aim?1.75:vehicle?w.boat?.type==='speedboat'?11:6.8:3.5
+  const range=preview?5.4:scenic?13:w.aim?1.75:vehicle?w.boat?.type==='speedboat'?11:7.45:3.5
   let reach=range
   for(let u=.24;u<range;u+=.2){
    if(w.land.grid.hit(pos.x-u*sin,pos.s-u*cos,.18,true)){
     reach=Math.max(.36,u-.2);break
    }
   }
+  if(cam.position.distanceTo(this.eye)>20)this.arm=reach
   this.arm=Math.min(reach,damp(this.arm,reach,6,dt))
   const side=w.aim?.47:0
   const x=pos.x-sin*this.arm+cos*side,s=pos.s-cos*this.arm-sin*side
