@@ -13,7 +13,7 @@ const keys = new Set([
   'KeyM',
   'KeyR',
   'Escape',
-  'F3',
+  'F3','KeyF','KeyE','KeyH','KeyX','KeyG','KeyQ','KeyB','Tab','ShiftLeft','ShiftRight',
 ])
 export class Input {
   held = new Set()

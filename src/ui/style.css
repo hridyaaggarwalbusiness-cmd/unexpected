@@ -826,3 +826,4 @@ body.pursuit[data-phase='paused'] #overlay {
   }
 }
 .cutaway #hud, .cutaway #route { visibility:hidden }
+#explore{margin-top:1rem;padding:.6rem 0;text-shadow:0 1px 4px black} body.walking #hud{display:none}

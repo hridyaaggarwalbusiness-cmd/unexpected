@@ -6,6 +6,7 @@ import { transform } from './Places.js'
 
 const seaLevel = 60.8
 const waves = [
+  [0.19, 0.093, 0.051, 0.79],
   [0.122, 0.36, 0.23, 1.75],
   [0.063, -0.21, 0.59, 2.18],
   [0.038, 0.77, -0.46, 2.93],
@@ -13,7 +14,20 @@ const waves = [
 export function waterHeight(x, s, time) {
   let y = seaLevel
   for (const [a, k, l, w] of waves) y += a * Math.sin(x * k + s * l - time * w)
-  return y
+  return seaLevel+(y-seaLevel)*attenuation(x,s)
+}
+const attenuation=(x,s)=> .34+.66*T.MathUtils.smoothstep(-x,238,294)
+export const getWaterHeight=waterHeight
+export function getWaterNormal(x,s,t){
+ return new T.Vector3(waterHeight(x-.1,s,t)-waterHeight(x+.1,s,t),.2,waterHeight(x,s-.1,t)-waterHeight(x,s+.1,t)).normalize()
+}
+export function getWaterVelocity(x,s,t){
+ let y=0,dx=0,ds=0
+ for(const [a,k,l,w] of waves){
+ const phase=x*k+s*l-t*w,f=.48*a*w*Math.sin(phase)/Math.hypot(k,l)
+ y-=a*w*Math.cos(phase); dx+=k*f;ds+=l*f
+ }
+ return new T.Vector3(dx,y,ds).multiplyScalar(attenuation(x,s))
 }
 export const coastline = (s) => -261 + 2.4 * Math.sin(s * 0.061) + 1.5 * Math.sin(s * 0.127)
 export function beachHeight(road, x, s) {
@@ -231,6 +245,8 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       vec3 delta=vec3(0.);
       vec2 slope=vec2(0.);
       ${waves.map(([a, k, l, w]) => 'wave(delta,slope,' + a + ',vec2(' + k + ',' + l + '),' + w + ');').join('\n')}
+      float damping=.34+.66*smoothstep(238.,294.,-chart.x);
+      delta*=damping;slope*=damping;
       mat2 toWorld=mat2(.809017,-.587785,-.587785,-.809017);
       N=normalize(vec3(0.,1.,0.)+vec3(toWorld*(-slope),0.).xzy);
       P=position+vec3(toWorld*delta.xz,delta.y).xzy;
@@ -259,6 +275,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       vec3 sky=mix(vec3(.48,.61,.71),vec3(.105,.244,.45),smoothstep(.02,.75,h));
       sky*=.69+.78*sqrt(clamp(texture2D(clouds,skyUV).rgb,vec3(0.),vec3(2.)));
       vec3 c=mix(sea,sky,f*.79)*(.93+.84*chop.y+.56*ripple.x+.12*sin(a)*cos(b));
+      c+=.046*pow(abs(sin(.47*a)+cos(.42*b))*.5,6.)*exp(-abs(depth)*.48);
       c+=vec3(1.,.8,.52)*pow(max(dot(r,sun),0.),308.)*3.;
       // Nearest berth on the regular four-pier grid, in road metres.
       float pier=12723.+51.*clamp(floor((st.y-12723.)/51.+.5),0.,3.);
@@ -276,7 +293,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       #include <colorspace_fragment>
     }`,
   })
-  const bay = grid(61, 285, (i, j) => [-201 - 184 * j, BORDER + 262 + i * 699, seaLevel, 0xffffff], water)
+  const bay = grid(98, 301, (i, j) => [-201 - 184 * j, BORDER + 170 + i * 784, seaLevel, 0xffffff], water)
   const boats = [],
     mat = new T.MeshStandardMaterial({
       vertexColors: true,
@@ -376,6 +393,11 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       const { mesh, x, s } = b
       mesh.visible = (x - c.x) ** 2 + (s - c.s) ** 2 < 325 ** 2
       if (!mesh.visible) continue
+      if(b.controlled){
+        place(mesh.position,x,b.y,s)
+        mesh.rotation.set(b.pitch,heading(s)-b.yaw,b.roll,'YXZ')
+        continue
+      }
       const t = clock.value,
         l = mesh.scale.x * 3.5,
         w = mesh.scale.x
@@ -384,7 +406,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
         a = waterHeight(x - w, s, t),
         d = waterHeight(x + w, s, t)
       place(mesh.position, x, (f + r + a + d) * 0.25, s)
-      mesh.rotation.set(Math.atan((f - r) / (2 * l)), heading(s), Math.atan((d - a) / (2 * w)), 'YXZ')
+      mesh.rotation.set(Math.atan((f - r) / (2 * l)), heading(s)-(b.yaw||0), Math.atan((d - a) / (2 * w)), 'YXZ')
     }
   }
 }

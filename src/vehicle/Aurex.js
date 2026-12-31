@@ -549,6 +549,7 @@ export function makeAurex(scene) {
   return {
     root,
     pivot,
+    materials:m,
     rig,
     update(c, d) {
       const shock = d.structure.shockTime < 0 ? 9 : d.time - d.structure.shockTime

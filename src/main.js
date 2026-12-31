@@ -1,3 +1,5 @@
+import { Roam } from './roam/Roam.js'
+import { View } from './roam/View.js'
 import { createSpray } from './effects/Spray.js'
 import { Engine } from './audio/Engine.js'
 import './ui/style.css'
@@ -22,12 +24,16 @@ async function init() {
   const spray = createSpray(model.root)
   const d = game.director
   const world = await createWorld(renderer, road, d)
+  const roam=new Roam(game,world.kit)
+  const roamView=new View(roam,model,renderer)
+  el('explore').onclick=()=>{audio.start();roam.resume()}
   audio.director = d
   d.onEffect = (...args) => {
     world.effects.burst(...args)
     audio.effect(...args)
   }
   d.onReset = () => {
+    roam.reset()
     renderer.blur.reset()
     renderer.rear.last = -1
     world.deck.primed = false
@@ -85,6 +91,7 @@ async function init() {
   input.bind(
     (code) => {
       audio.start()
+      if(roam.active&&game.phase==='driving'&&roam.key(code))return
       if (code === 'KeyM') mute()
       dirty = true
       if (code === 'F3') el('debug').hidden = !el('debug').hidden
@@ -139,10 +146,14 @@ async function init() {
       }
       audio.update(game.car)
       const car = game.view
+      if(roam.active)roamView.render(car,Math.min(.1,dt))
+      else {
       model.update(car, d)
       if (game.phase === 'intro') rig.intro(car)
       else rig.update(car, Math.min(0.1, dt))
       if (game.phase !== 'intro') rig.disaster(car, d, ui.reduced)
+      }
+      document.body.classList.toggle('walking',roam.active&&!roam.vehicle&&!roam.boat)
       document.body.classList.toggle('cutaway', !!d.pursuit.events.camera.shot && game.phase === 'driving')
       const scale = renderer.scale
       renderer.measure(dt, game.phase === 'driving')
@@ -155,6 +166,7 @@ async function init() {
         else submitted = gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE, 0)
       }
       ui.tick(renderer)
+      roam.panel?.draw()
       dirty = false
     }
     last = time
@@ -162,7 +174,7 @@ async function init() {
   }
   if (import.meta.env.DEV)
     window.gt = {
-      game,
+      game,roam,
       renderer,
       model,
       world,

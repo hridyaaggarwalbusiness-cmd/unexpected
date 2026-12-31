@@ -1,3 +1,4 @@
+import { ramps as jumps } from '../roam/Terrain.js'
 import { piazza } from './Plaza.js'
 import { marina } from './Marina.js'
 import * as T from 'three'
@@ -183,6 +184,7 @@ export function scenery(scene, road, kit) {
     770,
     false,
   )
+  kit.obstacles = []
   kit.parked = []
   kit.locations = []
   kit.benches = []
@@ -287,6 +289,7 @@ export function scenery(scene, road, kit) {
       put(leaf, x, s, h + y * 0.38, w, y, y * 0.7, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
   }
   function tree(x, s, h, scale, palm = false) {
+    kit.obstacles.push([x,s,.34*scale,.34*scale])
     if (palm) {
       put(pick(palms), x, s, h, scale, scale, scale, pick([0xdfdeb0, 0xffffff, 0xfff7cb]), 275, 6 * rng())
       return
@@ -352,6 +355,7 @@ export function scenery(scene, road, kit) {
     }
   }
   function lamp(x, s, angle) {
+    kit.obstacles.push([x,s,.21,.21])
     put(trunk, x, s, 4, 0.066, 8, 0.066, slate, 285)
     put(trunk, x, s, 0.58, 0.14, 1.16, 0.14, slate, 142)
     put(structure, x, s, 7.98, 2.95, 0.092, 0.095, slate, 275, angle)
@@ -360,6 +364,7 @@ export function scenery(scene, road, kit) {
     put(detail, x, s - 0.24, 5.37, 0.31, 0.19, 0.16, 0x242628, 110, angle)
   }
   function ridge(x, s, scale, height) {
+    if(s>BORDER+940)kit.obstacles.push([x,s,scale*1.12,scale*1.24])
     put(
       stone,
       s < MOTORWAY ? x : Math.sign(x) * Math.max(Math.abs(x), 14 + 1.27 * scale),
@@ -452,6 +457,7 @@ export function scenery(scene, road, kit) {
           if (!second && a.x === 0 && [3577, 3712, 3820, 3960, 4052].some((d) => Math.abs(ss - d) < 4.2))
             continue
           if (second && Math.abs(((ss - BORDER - 373 + 51) % 51) - 25.5) > 21.2) continue
+          kit.obstacles.push([xx-2,ss,.35,span,'low'])
           put(structure, xx - 2, ss, 0.38, 0.35, 0.81, span + 0.04, 0xc7c1b3, 350)
           put(detail, xx - 2, ss, 0.981, 0.092, 0.08, span + 0.04, slate, 180)
           if (!second && j % 15 === origin % 15) ridge(xx - 6, ss, 4, 1.6)
@@ -552,6 +558,7 @@ export function scenery(scene, road, kit) {
         for (let t = origin + 34; t < end - 15; t += 15) {
           const [x, s] = point(t, width + 41)
           for (let j = 0; j < 4; j++) {
+            kit.obstacles.push([x+j*3,s,2.72,12.2])
             const tier = (j + Math.floor(t / 15)) % 3
             for (let m = 1; m <= tier; m++) {
               put(
@@ -576,6 +583,7 @@ export function scenery(scene, road, kit) {
         const [x, s] = point(length * 0.52, width + 45)
         for (const k of [-1, 1]) {
           const x0 = x + 13 * k
+          kit.obstacles.push([x0,s,3.91,4.82])
           put(structure, x0, s, 1, 3.91, 2.2, 4.82, slate, 338)
           put(structure, x0, s, 26, 4.24, 3, 3.4, 0xd99542, 410)
           put(windowBay, x0 - 2.13, s, 26, 0.19, 1.71, 3.11, 0x446470, 169)
@@ -873,6 +881,12 @@ export function scenery(scene, road, kit) {
       }
     }
   }
+  for(const r of jumps){
+    const y=road.elevation(r.s)-road.elevation(r.s+5)
+    put(structure,r.x,r.s+5,y+1.06,6.4,.19,10.31,0x434853,260,0,Math.atan(.245))
+    for(const side of [-1,1])put(detail,r.x+side*2.91,r.s+5,y+1.17,.27,.04,10.31,0xffac19,194,0,Math.atan(.245))
+    for(let j=1;j<10;j+=2)put(detail,r.x,r.s+j,j*.245+.01,4.8,.04,.22,ivory,154,0,Math.atan(.245))
+  }
   stream.seal()
   kit.stream = stream
   return (car, low, t, camera, rear) => {
@@ -1050,7 +1064,7 @@ function landscape(parent, road, kit) {
                   ? -222 * j
                   : -9 * j
         const hill = side > 0 && s > 5220 && s < BORDER - 740
-        return [x, road.elevation(s) - 1.55 + (hill ? j * 80 : 0), 0x5b633d]
+        return [x, road.elevation(s) - (s>=BORDER||s<4850?.085:1.55) + (hill ? j * 80 : 0), 0x5b633d]
       },
       new T.MeshLambertMaterial({ vertexColors: true }),
     )

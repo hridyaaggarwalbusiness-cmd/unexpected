@@ -29,13 +29,14 @@ export class Suspension {
       landing = 0
     for (let i = 0; i < 4; ++i) {
       const w = this.wheels[i]
-      const ground = road.getRoadHeight(car.x + cos * w.x + sin * w.s, -(car.s + cos * w.s - sin * w.x))
+      const ground = road.getRoadHeight(car.x + cos * w.x + sin * w.s, -(car.s + cos * w.s - sin * w.x),w)
       const load = 0.0033 * car.ax * w.front + 0.003 * car.ay * w.side
       if (initial) {
         w.body = ground
         w.vy = 0
         w.contact = true
       }
+      if(car.terrain&&ground>w.body+.65){w.body=ground-.1;w.vy=Math.max(0,w.vy)}
       const compression = ground - w.body
       const supported = compression >= -C.travel && compression < 0.68
       if (supported) {

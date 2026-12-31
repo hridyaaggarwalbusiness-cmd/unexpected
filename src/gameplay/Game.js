@@ -94,6 +94,12 @@ export class Game extends EventTarget {
   tick = (dt) => {
     if (this.phase !== 'driving') return
     capture(this.previous, this.car)
+    if(this.roam && this.director.pursuit.finished){
+      if(!this.roam.active)this.roam.begin()
+      this.roam.tick(dt)
+      if(this.car.crash>.06)this.dispatchEvent(new Event('collision'))
+      return
+    }
     if (this.director) this.director.crossing.step(dt, this.input)
     else this.car.step(dt, this.input)
     if (this.car.crash > 0.06) this.dispatchEvent(new Event('collision'))
