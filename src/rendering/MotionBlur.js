@@ -103,8 +103,26 @@ export class MotionBlur {
     this.last = -1
     this.active = false
   }
+  lowDetail(renderer) {
+    return this.mode === 'Low' || (this.mode === 'Auto' && (renderer.economy || renderer.low))
+  }
+  prepareTarget(renderer, low = this.lowDetail(renderer)) {
+    const { size, economy } = renderer,
+      target = this.target
+    const samples = this.mode === 'High' ? 2 : 0
+    if (target.samples !== samples) {
+      target.dispose()
+      target.samples = samples
+    }
+    // Keep a single-sample scene target under load. Going straight
+    // back to the canvas restores expensive default-framebuffer MSAA.
+    // The existing adaptive buffer already reduces the size in economy mode.
+    const scale = low && (!economy || renderer.constrained) ? 0.84 : 1
+    target.setSize(Math.round(size.x * scale), Math.round(size.y * scale))
+    return target
+  }
   draw(renderer, d, c) {
-    const { gl, scene, camera, size, economy } = renderer
+    const { gl, scene, camera, size } = renderer
     const speed = Math.abs(c.speed),
       t = d.clock
     if (this.cut !== d.cinema?.cut || this.flight !== !!d.flight || Math.abs(c.s - this.station) > 100)
@@ -113,23 +131,13 @@ export class MotionBlur {
     this.station = c.s
     this.flight = !!d.flight
     const dt = t - this.last
-    const low = this.mode === 'Low' || (this.mode === 'Auto' && (economy || renderer.low))
+    const low = this.lowDetail(renderer)
     this.active =
       this.supported && this.mode !== 'Off' && speed > 11 && d.game.phase === 'driving' && !d.sinking
     this.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     if (this.active) {
-      const target = this.target,
+      const target = this.prepareTarget(renderer, low),
         u = this.u
-      const samples = this.mode === 'High' ? 2 : 0
-      if (target.samples !== samples) {
-        target.dispose()
-        target.samples = samples
-      }
-      // Keep a single-sample scene target under load. Going straight
-      // back to the canvas restores expensive default-framebuffer MSAA.
-      // The existing adaptive buffer already reduces the size in economy mode.
-      const scale = low && (!economy || renderer.constrained) ? 0.84 : 1
-      target.setSize(Math.round(size.x * scale), Math.round(size.y * scale))
       u.resolution.value.copy(size)
       u.fromClip.value.copy(camera.projectionMatrixInverse)
       u.worldSpace.value.copy(camera.matrixWorld)

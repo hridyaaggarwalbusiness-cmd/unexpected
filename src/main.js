@@ -38,6 +38,7 @@ async function init() {
     input.held.clear()
   }
   let dirty = true
+  let last = 0
   let lastPhysics = 0
   const simulate = (time) => {
     if (time <= lastPhysics) return
@@ -55,6 +56,7 @@ async function init() {
     }
   }, 20)
   const start = () => {
+    last = 0
     game.change('driving')
     rig.reset()
   }
@@ -116,26 +118,44 @@ async function init() {
     renderer.resize()
     dirty = true
   })
-  let last = 0
+  // While the first resolution samples settle, don't queue several draws
+  // ahead of a canvas resize. Poll without blocking the input/simulation.
+  const { gl, scene, camera, blur, rear } = renderer
+  const gpu = gl.getContext()
+  let settling = true
+  let submitted
   function render(time) {
     const dt = last ? Math.max(0, (time - last) * 0.001) : 0
-    last = time
     if (dirty || game.phase === 'driving') {
       simulate(time)
+      if (submitted) {
+        if (!dirty && gpu.clientWaitSync(submitted, 0, 0) === gpu.TIMEOUT_EXPIRED) {
+          requestAnimationFrame(render)
+          return
+        }
+        gpu.deleteSync(submitted)
+        submitted = null
+      }
       audio.update(game.car)
       const car = game.view
       model.update(car, d)
       if (game.phase === 'intro') rig.intro(car)
       else rig.update(car, Math.min(0.1, dt))
       if (game.phase !== 'intro') rig.disaster(car, d, ui.reduced)
+      const scale = renderer.scale
       renderer.measure(dt, game.phase === 'driving')
       renderer.blur.mode = ui.blur
       renderer.low = ui.detail === 'Low' || (ui.detail === 'Auto' && renderer.economy)
       spray(game.car, d.clock, renderer.size.y)
       renderer.draw(world, car)
+      if (settling && game.phase === 'driving') {
+        if (dt > 0 && renderer.time === 0 && scale === renderer.scale) settling = false
+        else submitted = gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      }
       ui.tick(renderer)
       dirty = false
     }
+    last = time
     requestAnimationFrame(render)
   }
   if (import.meta.env.DEV)
@@ -152,19 +172,42 @@ async function init() {
         dirty = true
       },
     }
-  // Compile the preloaded ship, traffic, debris and deck variants before ignition.
-  renderer.gl.compile(renderer.blur.quad, renderer.blur.cam)
-  renderer.gl.compile(renderer.rear.panel, renderer.rear.screen)
-  await document.fonts.ready
-  if (renderer.gl.extensions.has('KHR_parallel_shader_compile'))
-    await renderer.gl.compileAsync(renderer.scene, renderer.camera)
-  else renderer.gl.compile(renderer.scene, renderer.camera)
+  const parallel = gl.extensions.has('KHR_parallel_shader_compile')
+  const compile = () => (parallel ? gl.compileAsync(scene, camera) : gl.compile(scene, camera))
+  gl.compile(blur.quad, blur.cam)
+  gl.compile(rear.panel, rear.screen)
+  await Promise.all([document.fonts.ready, compile()])
+  await globalThis.scheduler?.yield?.()
+
+  // The linear scene target uses different programs from the sRGB title
+  // frame. Exercise the actual pass, including speed-gated wheel and spray
+  // buffers, without advancing the simulation or seeding temporal history.
+  const preview = { ...game.view, contacts: 4, speed: 40 }
+  model.update(preview, d)
+  spray(preview, 0, renderer.size.y)
+  rig.intro(game.view)
+  camera.updateMatrixWorld()
+  renderer.low = ui.detail === 'Low'
+  blur.mode = ui.blur
+  world.update(game.view, renderer)
+  world.preloadCity(renderer)
+  if (blur.supported && blur.mode !== 'Off') {
+    gl.setRenderTarget(blur.prepareTarget(renderer))
+    world.preloadCity(renderer)
+    await compile()
+    await globalThis.scheduler?.yield?.()
+    gl.render(scene, camera)
+    gl.setRenderTarget(null)
+    gl.render(blur.quad, blur.cam)
+  } else gl.render(scene, camera)
+
   requestAnimationFrame((time) => {
     render(time)
     el('boot').remove()
   })
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
+      if (submitted) gpu.deleteSync(submitted)
       clearInterval(fallback)
       audio.dispose()
       world.dispose()

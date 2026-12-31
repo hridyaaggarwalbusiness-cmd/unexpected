@@ -25,9 +25,9 @@ export async function createWorld(renderer, road, d) {
   const shore = landing(scene, road)
   const effects = new Effects(scene, water)
   effects.reset(d)
-  streamCity.preload(renderer)
   const deck = new Deck(scene, road, texture)
   return {
+    preloadCity: streamCity.preload,
     deck,
     effects,
     director: d,

@@ -194,9 +194,10 @@ function skyline(scene) {
   hills.setIndex(indices)
   scene.add(new T.Mesh(hills, new T.MeshBasicMaterial({ color: 0x404760, side: T.DoubleSide })))
   streamCity.preload = (renderer) => {
+    const current = mesh.material
     mesh.material = diffuse
     renderer.gl.compile(mesh, renderer.camera, scene)
-    mesh.material = facade
+    mesh.material = current
   }
   streamCity.dispose = () => {
     facade.dispose()
