@@ -76,6 +76,8 @@ with sync_playwright() as pw:
     draw("door")
     assert js("run(100)")[0] == "ON_FOOT"
     draw("idle")
+    # The road shader must leave the vehicle shadow and lamp glow at the car.
+    assert js("Math.abs(gt.world.deck.uniforms.car.value.x-w.aurex.x)<0.01 && Math.abs(c.x-w.aurex.x)>1")
     if not args.quick:
         page.keyboard.press("f")
         for i in range(6):

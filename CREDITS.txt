@@ -83,3 +83,10 @@ Body, shape targets, rig, weights and eyelid morphs by the MakeHuman and MPFB te
 MakeHuman system skin, eyes, brows, lashes, short01 hair, male_casualsuit05 and shoes05.
 Reshaped, dressed, rebased to translation-only joint rest frames, reduced and compressed
 for this project. Original procedural animation. No recording or game assets from GTA.
+
+Milestone 4
+-----------
+The coastal GLSL, generated multi-scale wind texture, foam and ripple masks,
+wake animation, foot placement and contact poses are original project work.
+They use the existing skies, geometry, textures and driver rig credited above.
+No new third-party models, recordings, animation clips or music were added.

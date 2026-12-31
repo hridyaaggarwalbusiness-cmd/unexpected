@@ -220,8 +220,12 @@ export class Deck {
     if (car.s < 4000 || this.mesh.visible) this.slabs.update(car.s, this.damaged, economy)
     this.mesh.visible = car.s < 4000
     this.damaged = this.road.structure.time >= 0
-    this.uniforms.car.value.set(car.x, -car.s, Math.sin(car.yaw), Math.cos(car.yaw))
-    this.uniforms.brake.value = car.brake
+    // On foot the shared simulation root follows the walker. Leave the
+    // tyre occlusion and reflected tail lamps with the parked Aurex.
+    const roam = d.pursuit?.roam
+    const body = roam && !roam.vehicle ? roam.aurex : car
+    this.uniforms.car.value.set(body.x, -body.s, Math.sin(body.yaw), Math.cos(body.yaw))
+    this.uniforms.brake.value = body === car ? car.brake : 0
     // Retain the projecting matrix with the corresponding planar texture.
     // Large moves, cuts and direction changes invalidate it immediately.
     const now = d.clock
@@ -240,7 +244,7 @@ export class Deck {
         )
       }
     }
-    this.uniforms.grounded.value = 1 - T.MathUtils.smoothstep(car.y - this.road.elevation(car.s), 0.1, 2.5)
+    this.uniforms.grounded.value = 1 - T.MathUtils.smoothstep(body.y - this.road.elevation(body.s), 0.1, 2.5)
     const cadence = this.coastal
       ? economy
         ? 1 / 10

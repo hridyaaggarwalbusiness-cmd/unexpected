@@ -4,7 +4,7 @@ Drive the AUREX V12 across a 3.2 km suspension bridge at sunset, explore Port Az
 
 ## Bellavista free roam
 
-Choose **Explore Bellavista** for direct access, or escape the police in the story. Stop the car and press **F** to get out. Walk with **WASD**, hold **Shift** to sprint and press **Space** to jump. Drag the mouse to look around. Use **E** for conversations and shops, **Tab** for activities, inventory and recovery, and **M** to mark a destination. The controls table below describes story mode. See [Milestone 3](DEVELOPMENT_STATUS.md) for the full control list, driver asset sources, verification and known issues.
+Choose **Explore Bellavista** for direct access, or escape the police in the story. Stop the car and press **F** to get out. Jog with **WASD**, hold **C** to walk or **Shift** to sprint, and press **Space** to jump. Drag the mouse to look around. The camera recentres behind the moving character. Use **E** for conversations and shops, **Tab** for activities, inventory and recovery, and **M** to mark a destination. The controls table below describes story mode. Accept a job to track it, press **X** to cancel or **G** to retry a failed job. Use **B** when the recovery prompt appears. See [Milestone 4](DEVELOPMENT_STATUS.md) for the full control list, driver asset sources, verification and known issues.
 
 ## Run
 
@@ -40,7 +40,7 @@ npm run build
 npm run preview
 ```
 
-The build is self-contained under `dist/`. Serve that directory at the site root over HTTP. The download includes a compiled copy, which can also be served with `python -m http.server 4173 --directory dist`. The included `firebase.json` points Firebase Hosting at the same directory. There is no Firebase project binding or deployment credential in the repository.
+The build is self-contained under `dist/`. Serve that directory at the site root over HTTP. After building, you can also serve it with `python -m http.server 4173 --directory dist`. The included `firebase.json` points Firebase Hosting at the same directory. There is no Firebase project binding or deployment credential in the repository.
 
 The optional browser suite uses Python Playwright and Chromium. With the development server listening on port 5173, run the following in a second terminal. It uses the system Chromium if installed and otherwise uses the Playwright browser.
 
@@ -144,7 +144,7 @@ Missing the landing, losing the roadway or running out of time leads to a fall, 
 
 The **Bridge Escaped** notification marks the handoff to normal driving. After 1,200 active simulation ticks (10 seconds), dispatch identifies the car and names the current district. Pausing or hiding the tab pauses the count. Follow the gold route on the map. If you miss a turn, guidance updates from the street you took. A capture requires police ahead and behind while the car is almost stationary for four seconds. Move out of the box to clear the warning.
 
-Each 7.5 km highway run includes a jackknifing truck, rockfall, tunnel interception, police pileup and final roadblock. Steering, braking or pulling the handbrake restores the driving view. Reduced motion disables pursuit cutaways and impact slowdown. Follow the keep-left or keep-right cue. Brake or change lanes to avoid obstacles. Hit the marked centre cruiser at speed to break through the final blockade. At low speed, reverse and reposition if you hit a solid section. Police disengage at the welcome sign. Explore Bellavista at your own pace or press Escape and select **Replay pursuit** for a new layout. **Restart drive** returns to the start of the bridge.
+Each 7.5 km highway run includes a jackknifing truck, rockfall, tunnel interception, police pileup and final roadblock. Sustained steering, braking or pulling the handbrake restores the driving view. Reduced motion disables pursuit cutaways and impact slowdown. Follow the keep-left or keep-right cue. Brake or change lanes to avoid obstacles. Hit the marked centre cruiser at speed to break through the final blockade. At low speed, reverse and reposition if you hit a solid section. Police disengage at the welcome sign. Explore Bellavista at your own pace or press Escape and select **Replay pursuit** for a new layout. **Restart drive** returns to the start of the bridge.
 
 ## Engineering notes
 

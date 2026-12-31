@@ -1,3 +1,72 @@
+# Coastline GT · Milestone 4
+
+The starting point was GitHub main at `f0510e80e39c187753815dd14dc9c18cbfa1989f`. The local branch `checkpoint/pre-m4-f0510e8` preserves it. Working checkpoints include `2481411` for the chase and incidents, `fa636a0` for water and movement, `da16385` for collision and crowd response, `bd50afb` for missions and `024e899` for entry and wheel refinements. Earlier notes below describe previous builds.
+
+## Controls and saves
+
+- WASD or arrows jog at 4.05 m/s. Hold C to walk at 1.82 m/s or Shift to sprint at 6.85 m/s. Drag or capture the pointer to look around. Automatic yaw follow resumes after 1.25 seconds of movement without manual input. The direction frame stays fixed during a held strafe or reverse.
+- F boards or leaves. E interacts. Tab opens the inventory and six activity categories. Unaccepted offers have no HUD destination. X cancels. G restarts a failed eligible job. B offers local recovery after sustained blockage in peaceful free roam. The inventory retains recovery for lost or submerged cars.
+- Free roam continues to read and write `coastline/bellavista/v1`. The saved safe position is validated against the footprint before reuse. Continue restores owned vehicles and progress. It does not resume an unfinished contract. Replay keeps purchases. New adventure still requires a second click.
+- The story, models, accelerator curve and 310 km/h cap are retained. F3 is the existing performance display. The Vite inspection object and staged test controls are absent from the production bundle.
+
+## Diagnosis and changes
+
+The baseline drive logged chassis motion, wheel loads and contacts, terrain, impulses, camera pose, FOV, time scale and timestep. A 60 Hz input replay measured adjacent changes in the vertical component of camera forward during ordinary chase after station 3,600. A binary rear-clearance check lifted the camera and changed its aim as followers entered and left the threshold. Landing height error was already small. Removing the visual suspension signal alone made no difference.
+
+| Baseline isolation | Peak change in vertical direction |
+| --- | ---: |
+| Original | 0.05950 |
+| Shake disabled | 0.05861 |
+| Suspension pose removed | 0.05950 |
+| Police contact response bypassed | 0.05866 |
+| Flat grade | 0.05980 |
+| Reduced cinematics | 0.05950 |
+| Steering assistance disabled | 0.05855 |
+| Follower clearance disabled | 0.00401 |
+| Revised chase with scenery collision checks | 0.00028 |
+
+The existing 120 Hz fixed-step integrator owns chassis movement. Rendering interpolates velocity and pose. The chase arm predicts translation, filters grade and yaw and checks a near-plane envelope against the collision grid and nearby vehicles. The camera no longer adds a height or aim offset for nearby police. Police yield after contact. The measured peak frame-to-frame change in camera-to-car distance fell from 8.73 cm to 1.07 cm at 60 Hz. Landing height error was under 1.7 mm at stations 3,220–3,370. Additional 30 and 120 Hz runs reached 310 km/h. In the 30 Hz run a bus crossing the camera arm caused one 51 cm safety correction. A clear view can still require a sudden contraction.
+
+Free roam sweeps oriented vehicle footprints, projects out incoming velocity, limits overlap correction and tracks separation by body. Pedestrians use avoidance, speed-sensitive impulse transfer, constrained angular motion for severe impacts and timed recovery. Incidents reserve actors, start on progress crossing or qualifying impacts, and update the chase under the shot. The five major shots use a wall-time clock with shared simulation slowdown. Short proximity cuts were removed. The truck reverse shot was partially hidden by the trailer during review. The revised angle looks across the exposed rear. Blockade timing now shows the ignition before returning to chase.
+
+Near-shore tiles use three index resolutions and six shared Gerstner components. Height, velocity, normal and depth queries drive four-point hull response, swimming and car flooding. The shader uses generated ripple normals, bottom absorption, caustics, wind, foam, contact masks, an existing reduced-resolution reflection target and a bounded disturbance buffer. On supported coastal HDR passes it reads a separate copy of scene colour and depth. Disabled postprocessing or multisampled paths use chart depth and transparency. The distant sea uses a cheaper surface. The physical waves and local surface effects are approximations.
+
+## Verification
+
+Run `npm ci`, `npm test`, `node tests/realtime.mjs` and `npm run build`. The development server supports `python tests/pursuit.py --swiftshader --frames 3` and `python tests/roam.py --swiftshader` with Chromium and Playwright installed.
+
+- 82 Node tests passed. Coverage includes seeded bridge and pursuit runs, steering, contact, incident cancellation, shot framing, wall reversal, recovery, water, boards and exits, pedestrian response, movement, yaw reversals, circling, contracts, currency and save migration.
+- A separate monotonic-clock test measured 4,717, 4,714, 4,730, 4,718 and 4,715 ms for the truck, rockfall, tunnel, pileup and blockade respectively. These timings assume the browser can keep up with simulation.
+- Chromium exercised the story through Bellavista, capture, restarts and eight pursuit retries. Additional moving sequences sampled nine frames per major incident. Free-roam tests used staged positions and funds for walking, sprinting, jump, access, shops, bank, both watercraft, swimming, rescue, submerged escape and reload. The flat-ground mid-stance test measured under 1 mm of horizontal ankle drift over 12 samples.
+- Only the supplied skill ZIP was available. Neither referenced gameplay recording was present. The visual checks used newly generated game sequences. No automatic return to the title was reproduced. Source review found no runtime reload path. A page reload intentionally reopens the title. Blur and visibility loss pause play.
+
+## Performance
+
+Chromium ANGLE SwiftShader, 640 × 360, Low, three synchronized draws after one warm-up per station. The samples include readback and some tests shared the CPU. Different shot timing also changes visibility. These short comparisons cannot establish hardware gains. The comparison preceded final door, wheel and blockade framing adjustments.
+
+| Station | Baseline ms/draw | Revised ms/draw | Revised calls | Revised triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Bridge | 307.4 | 338.1 | 86 | 157,790 |
+| City pursuit | 565.1 | 478.1 | 158 | 341,796 |
+| Blockade impact | 523.6 | 665.7 | 124 | 246,065 |
+| Bellavista | 568.2 | 509.7 | 134 | 278,684 |
+
+Development boot to title took 24.82 s before and 25.12 s after. The driver pose and matrix update averaged 0.045 ms, navigation 0.009 ms and a forced scenery update 1.65 ms. After eight retries renderer counts held at 280 geometries, 55 textures, 157 programs and 60 root children. Collected JS heap ranged from 44.51 to 44.88 MiB. Counts do not measure VRAM. This short run cannot rule out longer-term leaks.
+
+A production preview booted locally in 26.04 s. Playwright used the menu, jobs board, accept, decline, cancel, pause, resume and synthetic window blur. It reloaded a profile with the completion flag staged for menu review, checked the title at 640 × 360, 390 × 844 and 1,024 × 576, continued free roam and replayed the pursuit. No page, asset or console errors were recorded. In a short 760 × 432 Low free-roam sample, 14 animation-frame intervals averaged 823 ms (1.22 FPS). SwiftShader missed both targets. A physical GPU was unavailable.
+
+One subsequent on-foot review revealed that the road shader followed the walker with a car-sized dark patch and red lamp reflections. Both now stay with the parked coupe. The player car's tyre spray also switches off when leaving it. The camera, crowd and effect update loops sampled separately averaged 0.017, 0.147 and 0.014 ms per call. These values exclude drawing.
+
+The last Low coastal comparison used WebGL disjoint timer queries at the pier with SwiftShader and the same 640 × 360 viewport. Staying on the renderer's single-sample target avoided a costly switch to default framebuffer MSAA. Median time across three samples fell from 570 to 311 ms for the frame and from 165 to 71 ms summed over six water tile draws including capture. The equivalent final Auto medians were 433 and 84 ms. The three settings checked at the beach returned no WebGL errors. Both Low and Auto used scene depth. Motion blur Off exercised the fallback. A targeted rerun found the road shadow at station 12,559 while the pedestrian moved to 12,566.58.
+
+## Release and remaining checks
+
+The Vite build completed and produced a local `dist/` for Firebase Hosting. The largest JS bundle is 1,023 kB (318 kB gzip, rounded). Vite warns about the chunk size. No production inspection object was found. The repository retains its existing build-output ignore rule. The Firebase CLI had no authorized account and the preview-only channel request for `coastline-m4` failed at authentication. No live site was changed.
+
+The full story and free-roam browser suites preceded the last entry interpolation, wheel-radius, shot-height, shadow and water refinements. The final code passed the Node suite and build, with focused browser checks on walking, entry, shadows and water. Hardware frame pacing, VRAM, extended travel, real tab suspension across browsers, mobile GPUs, every path through traffic, every obstruction and the reported recordings remain unverified. Severe pedestrian responses use a short bounded joint simulation with ground-plane motion, without full body-to-body dynamics. Doors, hands and silhouettes can still intersect in tight spaces. Light props use pooled visual responses. Foam, local wakes and reflections do not simulate fluid transport.
+
+---
+
 # Coastline GT · Milestone 3
 
 This work continues main at `5ece9376c3d9e9905d134bb9aa49daec47c2615d`. The earlier milestone notes are retained below as a historical record.

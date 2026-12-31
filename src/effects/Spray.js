@@ -45,6 +45,10 @@ export function createSpray(root) {
   mist.layers.set(1)
   root.add(mist)
   return (car, time, height) => {
+    if (!car) {
+      mist.visible = false
+      return
+    }
     const amount = Math.min(
       1,
       T.MathUtils.smoothstep(car.speed, 13, 84) + Math.abs(car.slip) * 0.85 + car.impact * 0.4,

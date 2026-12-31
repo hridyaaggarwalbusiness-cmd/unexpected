@@ -266,7 +266,9 @@ export function ocean(kit, clock) {
         vec3 color=mix(sea*(1.+grain*.21),reflected,fresnel);
         float spec=max(dot(r,sun),0.);
         color+=vec3(1.,.88,.64)*(.16*pow(spec,53.)+3.5*pow(spec,425.));
-        float swash=1.-smoothstep(.04,.49,abs(depth-.1+.27*grain+.09*sin(st.x*1.5-clock*1.96)));
+        float runup=.11+.08*sin(st.x*1.5-clock*1.96)+.14*swell.b;
+        float swash=1.-smoothstep(.024,.26,abs(depth-runup+.4*grain));
+        swash*=.33+.64*smoothstep(-.13,.22,grain+.4*cap.b);
         float breaker=smoothstep(.13,.34,P.y-60.8+.22*grain)*(1.-smoothstep(.25,1.5,depth));
         float contact=(1.-smoothstep(.04,.47,edge+.19*grain))*.58;
         float foam=clamp((swash+breaker+contact+trail)*(.39+grain*1.96+cap.g*.51),0.,.89);

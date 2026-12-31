@@ -78,7 +78,7 @@ export async function createWorld(renderer, road, d) {
       const coastal =
         (car.s > 12520 && car.s < 13310 && car.x < -192) || (car.s > 3504 && car.s < 4620 && car.x < -5)
       deck.coastal = coastal
-      renderer.blur.coastal = coastal && !renderer.low
+      renderer.blur.coastal = coastal
       ocean.reflection.value = coastal ? 1 : 0
       district(car, renderer.low, d.clock, renderer.camera, d.rear || !!p.events.camera.shot)
       traffic(car, renderer.camera)

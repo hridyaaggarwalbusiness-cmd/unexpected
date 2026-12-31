@@ -162,7 +162,7 @@ async function init() {
       renderer.measure(dt, game.phase === 'driving')
       renderer.blur.mode = ui.blur
       renderer.low = ui.detail === 'Low' || (ui.detail === 'Auto' && renderer.economy)
-      spray(game.car, d.clock, renderer.size.y)
+      spray(roam.active && roam.vehicle !== roam.aurex ? null : game.car, d.clock, renderer.size.y)
       renderer.draw(world, car)
       if (settling && game.phase === 'driving') {
         if (dt > 0 && renderer.time === 0 && scale === renderer.scale) settling = false
