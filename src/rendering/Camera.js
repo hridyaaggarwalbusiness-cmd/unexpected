@@ -140,7 +140,9 @@ export class Rig {
       subject.s +
       (shoulder ? -8 : reveal ? (truck ? 0.55 : 11) : -9 + 2 * T.MathUtils.smoothstep(age, 0.52, 2.8))
     const aim = h + (shoulder ? 1 : 0.95 + lift)
-    let y = this.road.elevation(s) + (shoulder ? 3.75 : reveal ? 3.9 : 2.6 + lift * 0.36)
+    let y =
+      this.road.elevation(s) +
+      (shoulder ? 3.75 : reveal ? 3.9 : shot.kind === 'blockade' ? 4.65 : 2.6 + lift * 0.36)
     // Sweep the full sightline, including the lens, against crash actors.
     for (const body of p.rig.bodies) {
       if (body === subject || (shoulder && body === p.d.game.car)) continue

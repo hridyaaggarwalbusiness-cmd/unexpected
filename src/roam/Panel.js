@@ -591,7 +591,11 @@ export class Panel {
       this.next = w.time + 0.22
     }
     const context = this.context()
-    const access = !w.transition && Math.abs(w.c.speed) < 2.6 && nearestAccess(w)
+    const access =
+      !w.transition &&
+      Math.abs(w.c.speed) < (w.vehicle || w.boat ? 2.6 : 4.5) &&
+      (w.mode !== 'ON_FOOT' || w.walker.grounded) &&
+      nearestAccess(w)
     label(
       'prompt',
       w.transition

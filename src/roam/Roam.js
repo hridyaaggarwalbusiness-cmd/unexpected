@@ -43,6 +43,8 @@ export class Roam extends EventTarget {
     this.kit.parked = this.originals.map((v) => ({ ...v }))
     this.kit.boats.forEach((b, i) => Object.assign(b, this.berths[i], { controlled: false, yaw: 0 }))
     this.p.roam = null
+    this.p.exploreNav = null
+    this.missions?.reset()
     this.view?.reset()
   }
   resume() {
@@ -358,7 +360,12 @@ export class Roam extends EventTarget {
     c.crash = 0
     if (this.transition) {
       const a = this.transition
-      if ((a.elapsed += dt) >= a.duration) finishAccess(this, a)
+      a.elapsed += dt
+      if (!a.exit) {
+        const yaw = (a.v || a.boat).yaw || 0
+        this.orbit = a.orbit + delta(yaw - a.orbit) * M.smoothstep(a.elapsed / a.duration, 0, 1)
+      }
+      if (a.elapsed >= a.duration) finishAccess(this, a)
     } else if (['boarding', 'leaving'].includes(this.missions?.active?.stage)) {
       this.stop()
     } else if (this.vehicle) {

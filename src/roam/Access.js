@@ -79,7 +79,8 @@ export function nearestAccess(w) {
   return result
 }
 export function useAccess(w) {
-  if (Math.abs(w.c.speed) > 2.6) return w.notify('Slow down to board or leave')
+  if (w.mode === 'ON_FOOT' && !w.walker.grounded) return
+  if (Math.abs(w.c.speed) > (w.vehicle || w.boat ? 2.6 : 4.5)) return w.notify('Slow down to board or leave')
   const a = nearestAccess(w)
   if (!a) return w.notify('Move closer to a clear door or berth')
   if (a.boat && w.mode !== 'WATERCRAFT' && !w.permit(a.boat.type))
@@ -93,9 +94,11 @@ export function useAccess(w) {
     ...a,
     exit,
     elapsed: 0,
+    orbit: w.orbit,
     start: { x: c.x, s: c.s, y: c.y, yaw: c.yaw },
     duration: a.boat ? 0.85 : 1.25,
   }
+  w.manual = 0
   w.mode = 'INTERACTING'
   w.stop()
 }

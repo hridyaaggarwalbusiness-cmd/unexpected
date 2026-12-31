@@ -560,3 +560,19 @@ test('continuous mouse turn through a full circle, then automatic corner follow'
   w.run(230)
   assert.ok(Math.cos(w.c.yaw - w.orbit) > 0.99 && Math.sin(w.orbit - start) < -0.96)
 })
+test('entry from a side view eases behind the wheel and avoids a one-frame yaw cut', () => {
+  const w = world()
+  w.key('KeyF')
+  w.run(159)
+  w.orbit = 2.8
+  w.c.speed = 4
+  w.key('KeyF')
+  assert.ok(w.transition)
+  for (let i = 0; i < 160; i++) {
+    const yaw = w.orbit
+    w.run(1)
+    assert.ok(Math.abs(w.orbit - yaw) < 0.04)
+  }
+  assert.equal(w.vehicle, w.aurex)
+  assert.equal(w.orbit, 0)
+})

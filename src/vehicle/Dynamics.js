@@ -121,7 +121,7 @@ export class Dynamics {
       if (braking && prev * this.speed < 0) this.speed = 0
     }
     this.ax = damp(this.ax, (this.speed - prev) / dt, 12, dt)
-    this.spin += (this.speed * dt) / C.wheelRadius
+    if (!ground) this.spin += (this.speed * dt) / C.wheelRadius
 
     // Kinematic bicycle at parking speed, blending into a tyre-force limited
     // turn at speed. The body can yaw past the direction of travel under slip.

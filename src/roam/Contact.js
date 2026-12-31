@@ -62,6 +62,7 @@ export class Contacts {
   box = {}
   hit = {}
   reset() {
+    this.contacts = new WeakMap()
     this.slide = 0
     this.stuck = 0
     this.last = null
@@ -119,7 +120,11 @@ export class Contacts {
       move(c, t * dx + nx * push, t * ds + ns * push)
       remaining *= 1 - t
       const incoming = Math.max(0, -(c.vx * nx + c.vs * ns))
-      if (incoming > 2 && this.last !== body) {
+      // Keep an independent separation interval for each surface. A
+      // corner can produce alternating wall contacts within one tick.
+      const began = !(this.contacts.get(body) > w.time)
+      this.contacts.set(body, w.time + 0.12)
+      if (incoming > 2 && began) {
         c.crash = Math.min(1, incoming / 19)
         c.impact = Math.max(c.crash, c.impact)
         w.collision(c.crash)

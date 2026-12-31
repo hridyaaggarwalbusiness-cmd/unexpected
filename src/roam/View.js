@@ -42,7 +42,7 @@ export class View {
     this.tool = box(driver.b.RightHand, 0, -0.115, 0.045, 0.086, 0.33, 0.095, 0x284354)
     box(this.tool, 0, -0.12, 0, 0.096, 0.045, 0.106, 0x42efee)
     const canvas = renderer.gl.domElement
-    const enabled = () => w.active && w.game.phase === 'driving' && !w.panel?.open
+    const enabled = () => w.active && w.game.phase === 'driving' && !w.panel?.open && !w.transition
     canvas.addEventListener('mousemove', (e) => {
       if (!enabled() || (!document.pointerLockElement && !e.buttons)) return
       w.orbit += e.movementX * 0.004

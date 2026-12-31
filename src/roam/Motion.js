@@ -1,3 +1,4 @@
+import { car as C } from '../config.js'
 import { pedestrianContacts } from '../city/Impacts.js'
 import { models } from '../vehicle/FleetModels.js'
 import { Contacts } from './Contact.js'
@@ -57,6 +58,10 @@ export class Drive {
   advance(c, dt) {
     const w = this.world
     this.contacts.advance(w, c, dt)
+    // Roll at the projected post-contact travel speed, including reverse.
+    c.spin +=
+      (dt * (c.vx * Math.sin(c.yaw) + c.vs * Math.cos(c.yaw))) /
+      (models[w.vehicle.model]?.[4] ?? C.wheelRadius)
     pedestrianContacts(w, c, w.vehicle)
     c.suspension.sample(w.land, c, dt)
     const v = w.vehicle
@@ -125,7 +130,13 @@ export class Walker {
     const { c, input, land } = w
     const forward = +input.gas - +input.brake,
       right = input.turn
-    const fast = (input.held.has('ShiftLeft') || input.held.has('ShiftRight')) && this.stamina > 1
+    if (this.stamina <= 1) this.tired = true
+    if (this.stamina > 16) this.tired = false
+    const fast =
+      (input.held.has('ShiftLeft') || input.held.has('ShiftRight')) &&
+      !this.tired &&
+      !input.held.has('KeyC') &&
+      !w.aim
     const moving = !!(forward || right),
       swimming = w.mode === 'SWIMMING'
     // Latch the movement frame until the input changes. Auto-follow must

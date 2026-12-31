@@ -97,7 +97,7 @@ async function init() {
       if (roam.active && game.phase === 'driving' && roam.key(code)) return
       if (code === 'KeyM') mute()
       dirty = true
-      if (import.meta.env.DEV && code === 'F3') el('debug').hidden = !el('debug').hidden
+      if (code === 'F3') el('debug').hidden = !el('debug').hidden
       if (ui.help) {
         if (code === 'Escape' || code === 'Enter') ui.close()
         return

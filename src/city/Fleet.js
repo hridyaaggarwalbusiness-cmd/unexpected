@@ -1,3 +1,4 @@
+import { models as dimensions } from '../vehicle/FleetModels.js'
 import { AI, resetBody, driving } from './CrashRig.js'
 import { MathUtils as M } from 'three'
 import {
@@ -432,7 +433,7 @@ export class Fleet {
       v.pitch = M.damp(v.pitch, accel * 0.002, 9, step)
       v.roll = M.damp(v.roll, turning && left < 13 ? 0.065 * Math.sign(angle) : 0, 8, step)
       v.speed += accel * step
-      v.spin += (step * v.speed) / 0.34
+      v.spin += (step * v.speed) / (dimensions[v.model]?.[4] ?? 0.34)
       const limit = l.road.width - 1.2
       const desired = clamp((clamp(v.target, -limit, limit) - v.offset) * 3, -5.4, 5.4)
       v.lateral = M.damp(v.lateral, desired, 7, step)
