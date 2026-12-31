@@ -255,7 +255,7 @@ export class Panel{
   }
   const cash='$'+d.money.toLocaleString()
   label('account',cash+(t.level?'  '+ '★'.repeat(t.level)+'\n'+(t.arrest?'Detained in '+Math.ceil(4-t.arrest)+' s':t.search?'Searching':'Pursuit'):'')+(w.equipped?'\n'+(t.reload?'Reloading':t.ammo+' / 8'):''))
-  label('toast',w.time<w.until?w.message:'')
+  label('toast',w.p.evaded>=5&&w.time<w.until?w.message:'')
   el('reticle').hidden=!w.aim
   const task=m.target
   label('task',task?m.title+'   ·   '+Math.round(distance(task,w.c))+' m'+(m.active?'\n'+m.active.text+'   ·   X cancel':''):'')

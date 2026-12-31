@@ -20,7 +20,7 @@ export function move(v,dx,ds){
  v.yaw+=turn
  if(v.travelYaw!==undefined)v.travelYaw+=turn
 }
-export const ramps=[{x:61,s:12710},{x:407,s:12945}]
+export const ramps=[{x:61,s:12789},{x:407,s:12789}]
 const key=(i,j)=>i+j*4096
 export class Solids{
  cells=new Map()
@@ -87,7 +87,7 @@ export class Terrain{
  sample(x,s,out={}){
   const base=this.road.elevation(s)
   let y=base-.075,kind=x>395?'gravel':s>13294?'rock':x>330&&s>13090?'mud':'grass'
-  if(s>4860&&s<BORDER)kind='asphalt',y=base
+  if(s>4860&&s<BORDER&&Math.abs(x)<11)kind='asphalt',y=base
   else {
    for(const e of this.edges){
     if(x<e.a.x-13||x>e.b.x+13||s<e.a.s-13||s>e.b.s+13)continue
@@ -102,6 +102,10 @@ export class Terrain{
       kind='pavement';y=base+.15*clamp(lateral/.22,0,1)
     }
    }
+   if(s>4860&&s<BORDER&&x>11){
+    y=base-1.55+Math.max(0,x-18)*(s>5220&&s<BORDER-740?80/626:0)
+    kind='rock'
+   }
    if(kind!=='asphalt'){
     if(x< -221&&s>=12900&&s<=13293){
      y=x>=-224.7?base+.18:seabed(this.road,x,s);kind=x>=-224.7?'pavement':'sand'
@@ -114,6 +118,7 @@ export class Terrain{
      if(x>=-20.5&&[13464,13736].some(h=>Math.abs(s-h)<7.5))y=base+.15,kind='pavement'
     }
     if(Math.abs(x-32)<19.5&&Math.abs(s-12792)<29.5)y=base+.15,kind='pavement'
+    if(Math.abs(s-12792)<3.14&&x>35.18&&x<37.01)y=base+.32+.11*clamp(Math.floor((x-35.18)/.41),0,3)
     for(const l of this.shops){
      const side=Math.sign(l.entrance.x-l.vehicleSpawns[0].x),v=(x-l.entrance.x)*side
      if(v>=-4.25&&v<l.interior.depth&&Math.abs(s-l.entrance.s)<l.interior.width/2){
@@ -141,7 +146,6 @@ export class Terrain{
  depth(x,s,t){return Math.max(0,waterHeight(x,s,t)-this.sample(x,s,this.tmp).height)}
  // Distant surf and escarpments end the playable landscape. No road projection.
  outside(x,s){
-  return s<3505||s>13865||x>615||x< -376|| (s>13300&&x>310) ||
-    (s>4860&&s<BORDER-10&&Math.abs(x)>10.1)
+  return s<3505||s>13865||x>615||x< -376|| (s>13300&&x>310) 
  }
 }

@@ -1,3 +1,5 @@
+import { Feedback } from './roam/Feedback.js'
+import { Driver } from './roam/Driver.js'
 import { Activities } from './roam/Activities.js'
 import { Wanted } from './roam/Wanted.js'
 import { Panel } from './roam/Panel.js'
@@ -26,9 +28,10 @@ async function init() {
   const model = makeAurex(renderer.scene)
   const spray = createSpray(model.root)
   const d = game.director
-  const world = await createWorld(renderer, road, d)
+  const [world,driver] = await Promise.all([createWorld(renderer, road, d),Driver.load()])
   const roam=new Roam(game,world.kit)
-  const roamView=new View(roam,model,renderer)
+  const roamView=new View(roam,model,renderer,driver)
+  roamView.effects=new Feedback(roam)
   new Activities(roam)
   new Wanted(roam)
   new Panel(roam)

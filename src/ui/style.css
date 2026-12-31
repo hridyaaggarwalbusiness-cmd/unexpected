@@ -853,3 +853,6 @@ body.menu #roam>:not(section){visibility:hidden}
 body.menu #roam{pointer-events:auto}
 @media(max-height:530px){#toast{bottom:25vh}#task{top:17vh}#roam section.atlas{width:64vw;display:grid;grid-template-columns:58% 1fr;gap:6px} #roam section.atlas #contents{grid-column:1;grid-row:1/6} #roam section.atlas :is(h3,small,p,button){grid-column:2}#roam section.atlas #contents button{display:inline-flex;width:auto}}
 .story{margin-top:9px;text-shadow:0 2px 4px #000}
+#toast{bottom:auto;top:5vh;white-space:normal;max-width:44vw}
+#prompt{bottom:3vh;padding:.4em .9em}
+@media(max-height:540px){#toast{font-size:11px;max-width:42vw}#prompt{font-size:11px}}

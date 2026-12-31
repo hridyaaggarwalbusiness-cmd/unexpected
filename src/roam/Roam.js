@@ -67,7 +67,7 @@ export class Roam extends EventTarget{
   }else data.story=true
   data.started=true
   this.save.write()
-  this.notify('Bellavista   ·   F  Exit car    E  Interact    M  Map    Tab  Inventory')
+  this.notify('M  Map   ·   Tab  Inventory   ·   E  Interact')
   this.dispatchEvent(new Event(resume?'resume':'arrival'))
  }
  stop(){
@@ -80,6 +80,7 @@ export class Roam extends EventTarget{
   Object.assign(this.c,{x:v.x,s:v.s,yaw:v.yaw,spin:v.spin||0,terrain:this.drive})
   this.stop()
   this.c.suspension.sample(this.land,this.c,0,true)
+  v.y=this.c.y
   this.orbit=v.yaw
  }
  blocked(x,s,r,ignore,vehicle=false){
@@ -134,7 +135,7 @@ export class Roam extends EventTarget{
   v.damage=Math.min(1,(v.damage||0)+amount*.17);v.crush='front'
   this.dispatchEvent(new Event('impact'))
  }
- splash(){this.p.sound?.('scrape',.27,this.c.x,this.c.s)}
+ splash(){this.view?.effects?.burst({...this.c,y:60.8},0xd5fafa);this.p.sound?.('scrape',.27,this.c.x,this.c.s)}
  key(code){
   if(this.panel?.open){
    if(['Escape','Tab','KeyM'].includes(code))this.panel.close()
@@ -153,7 +154,7 @@ export class Roam extends EventTarget{
   if(code==='Space'&&this.mode==='ON_FOOT'&&this.walker.grounded){
    this.walker.grounded=false;this.walker.vy=5.35
   }
-  if(code==='KeyH'&&this.vehicle)this.hornUntil=this.time+.55
+  if(code==='KeyH'&&this.vehicle){this.hornUntil=this.time+.55;this.p.sound?.('horn',.38,this.c.x,this.c.s)}
   return true
  }
  tick(dt){
@@ -173,7 +174,7 @@ export class Roam extends EventTarget{
   }else if(this.boat)this.water.step(this,dt)
   else this.walker.step(this,dt)
   if((this.vehicle||this.boat)&&this.time>this.manual)this.orbit+=delta(c.yaw-this.orbit)*(1-Math.exp(-dt*7))
-  if(p.evaded<9)p.flight(c,dt)
+  if(p.evaded<9&&!this.wanted?.level)p.flight(c,dt)
   else if(!this.wanted?.level)p.heli.active=false
   p.fade=Math.max(0,p.fade-dt*.29)
   p.fleet.update(dt,c,p)

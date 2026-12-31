@@ -73,3 +73,13 @@ The client uses Three.js's copy of the meshoptimizer 1.0 decoder.
 meshoptimizer and gltfpack by Arseny Kapoulkine, MIT licence.
 https://github.com/zeux/meshoptimizer
 See public/licenses/meshoptimizer.txt.
+
+Bellavista player · driver.glb
+Original configuration of CC0 1.0 MakeHuman / MPFB2 assets from HumanForge v0.5.0
+https://github.com/abdulrehman043/humanforge/tree/b3e5885ade1b3d48e12994a121e33e07e806390b/assets/human
+https://github.com/abdulrehman043/humanforge/blob/b3e5885ade1b3d48e12994a121e33e07e806390b/LICENSE.ASSETS.md
+https://creativecommons.org/publicdomain/zero/1.0/
+Body, shape targets, rig, weights and eyelid morphs by the MakeHuman and MPFB teams.
+MakeHuman system skin, eyes, brows, lashes, short01 hair, male_casualsuit05 and shoes05.
+Reshaped, dressed, rebased to translation-only joint rest frames, reduced and compressed
+for this project. Original procedural animation. No recording or game assets from GTA.

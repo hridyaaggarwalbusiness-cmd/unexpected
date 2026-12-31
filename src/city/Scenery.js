@@ -649,6 +649,7 @@ export function scenery(scene, road, kit) {
         if (n.lanes.some((l) => l.dx === dx && l.ds === ds)) continue
         const x = n.x + dx * (n.radius + 0.32),
           s = n.s + ds * (n.radius + 0.32)
+        kit.obstacles.push([x,s,dx?.58:2*n.radius+.66,dx?2*n.radius+.66:.58,'low'])
         put(structure, x, s, 0.39, 2 * n.radius + 0.66, 0.84, 0.58, zinc, 255, dx ? pi / 2 : 0)
         put(detail, x, s, 0.84, 2 * n.radius + 0.69, 0.088, 0.63, sand, 148, dx ? pi / 2 : 0)
       }
@@ -670,6 +671,7 @@ export function scenery(scene, road, kit) {
         put(detail, x + l.ds * j, s - l.dx * j, 0.027, 0.56, 0.023, 2.68, 0xded9c6, 165, l.dx ? pi / 2 : 0)
       const px = x - l.ds * (l.road.width + 0.62),
         ps = s + l.dx * (l.road.width + 0.62)
+      kit.obstacles.push([px,ps,.17,.17])
       put(trunk, px, ps, 2.44, 0.083, 4.88, 0.083, slate, 198)
       for (let i = 0; i < 3; i++)
         put(metal, px - l.dx * 0.26, ps - l.ds * 0.26, 4.13 + i * 0.35, 0.38, 0.054, 0.26, slate, 119, l.yaw)
@@ -707,6 +709,7 @@ export function scenery(scene, road, kit) {
         put(structure, 10.3 * side, s, -0.52, 2.3, 1.21, 5.32, zinc, 423, 0, pitch)
         put(detail, 9.7 * side, s, 0.135, 0.27, 0.3, 5.12, sand, 220, 0, pitch)
         if (merge && side === 1) continue
+        kit.obstacles.push([side*9.97,s,.2,5.28,inside?'wall':'low'])
         if (inside) {
           put(structure, side * 10.68, s, 3.88, 1.1, 8.4, 5.2, 0x65656a, 418, 0, pitch)
           put(detail, side * 10.04, s, 2.3, 0.24, 4.81, 4.87, 0x9da5a3, 175, 0, pitch)

@@ -15,7 +15,6 @@ export function seatPoint(v,side=-1){
 export function nearestAccess(w){
  const {c,mode,vehicle,boat,land}=w
  if(mode==='WATERCRAFT'){
-  const sign=Math.sign(boat.boarding.s-c.s)
   if(distance(c,boat.boarding)<8&&pier(boat.boarding.x,boat.boarding.s))
    return {boat,point:boat.boarding}
   for(const side of [1,-1]){
@@ -53,6 +52,7 @@ export function useAccess(w){
  if(!a)return w.notify('Move closer to a clear door or berth')
  if(a.boat&&w.mode!=='WATERCRAFT'&&!w.permit(a.boat.type))return w.notify('Get a pass at Porto Nautica · M for map')
  if(w.missions?.locksExit())return w.notify('Finish the trip or cancel with X')
+ if(a.v&&a.v.y===undefined)a.v.y=w.land.getRoadHeight(a.v.x,-a.v.s)
  const exit=['DRIVING','WATERCRAFT'].includes(w.mode)
  const {c}=w
  w.aim=w.equipped=false
@@ -72,7 +72,8 @@ export function finishAccess(w,a){
    const h=w.land.getRoadHeight(point.x,-point.s)
    const swim=sea-h>1.25
    Object.assign(w.c,{x:point.x,s:point.s,y:swim?sea-1.32:h,roll:0,pitch:0,rpm:0})
-   w.walker.vy=0
+   Object.assign(w.walker,{vy:0,pace:0,blend:0,grounded:!swim,moveAge:0,direction:w.c.yaw})
+   if(v?.temporary)w.missions.remove(v)
    w.mode=swim?'SWIMMING':'ON_FOOT'
    if(swim)w.splash()
   }

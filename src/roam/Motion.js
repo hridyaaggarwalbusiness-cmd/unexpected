@@ -80,11 +80,16 @@ export class Walker {
   const fast=(input.held.has('ShiftLeft')||input.held.has('ShiftRight'))&&this.stamina>1
   const moving=!!(forward||right), swimming=w.mode==='SWIMMING'
   const angle=w.orbit+Math.atan2(right,forward)
-  if(moving||w.aim)c.yaw+=delta((w.aim?w.orbit:angle)-c.yaw)*Math.min(dt*14,1)
-  const target=!moving?0:swimming?fast?4:2.1:w.aim?1.9:fast?6.6:2.45
-  c.speed=M.damp(c.speed,target,12,dt)
+  this.moveAge=moving?(this.moveAge||0)+dt:0
+  this.turn=moving||w.aim?clamp(10*delta((w.aim?w.orbit:angle)-c.yaw),-8,8):0
+  c.yaw+=dt*this.turn
+  const target=!moving?0:swimming?fast?4:2.1:w.aim?1.65:fast?6.25:1.67+1.64*M.smoothstep(this.moveAge,1.4,2.1)
+  const accel=this.grounded||swimming?moving?9:13:3
+  c.speed=M.damp(c.speed,target,accel,dt)
   this.stamina=clamp(this.stamina+dt*(moving&&fast?-6:3),0,100)
-  const dir=moving?angle:c.yaw
+  this.direction??=c.yaw
+  if(moving)this.direction+=delta(angle-this.direction)*Math.min(1,dt*(this.grounded?16:6))
+  const dir=this.direction
   const x=c.x,s=c.s
   for(const axis of [0,1]){
    const test={x:c.x,s:c.s,yaw:c.yaw}
@@ -97,6 +102,11 @@ export class Walker {
   c.vx=(c.x-x)/dt;c.vs=(c.s-s)/dt
   const step=distance(c,{x,s})
   this.distance+=step
+  this.pace=M.damp(this.pace||0,step/dt,13,dt)
+  const jog=M.smoothstep(this.pace,1.9,3.4),sprint=M.smoothstep(this.pace,3.6,6.2)
+  this.stride=1.38+.94*jog+1.15*sprint
+  this.stance=.54-.17*jog-.1*sprint
+  this.phase=((this.phase||0)+step/this.stride)%1
   this.blend=M.damp(this.blend,Math.min(1,step/dt),12,dt)
   const ground=land.sample(c.x,c.s)
   const sea=waterHeight(c.x,c.s,w.time)

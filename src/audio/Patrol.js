@@ -113,6 +113,7 @@ export class Patrol {
         pulse(steel, 0.084, 0.28, 129)
         pulse(spring, 0.27, 0.48, 86)
       }
+      if(type==='horn'){pulse(spring,.47,.32,396);pulse(steel,.34,.31,481)}
       if(type==='pulse'){pulse(spring,.38,.31,636);pulse(crunch,.77,.15,1210)}
       if(type==='fire'){
         pulse(boom, 0.55, 1.7, 52)

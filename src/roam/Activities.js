@@ -38,7 +38,7 @@ export class Activities{
   w.addEventListener('impact',()=>{if(this.active)this.active.penalty+=w.c.crash})
  }
  reset(){
-  this.offer=this.active=this.retry=null;this.next=8;this.index=0
+  this.offer=this.active=this.retry=null;this.next=this.w.time+8;this.index=0
   this.guest.visible=false;this.state='AVAILABLE';this.ambient=null
  }
  get target(){return this.active?.goal||this.w.waypoint||this.offer?.point}
@@ -154,7 +154,8 @@ export class Activities{
    }
   }else{this.retry=a.kind;w.notify(reason+'   ·   G  Retry')}
   if(a.actor){a.actor.heldUntil=0;a.actor.hidden=false}
-  if(a.car===w.vehicle){w.vehicle.locked=false;w.vehicle.temporary=true}
+  if(a.car&&a.car===w.vehicle){w.vehicle.locked=false;w.vehicle.temporary=true}
+  else if(a.car&&a.car===w.transition?.v){this.remove(a.car);w.transition=null;w.mode='ON_FOOT'}
   else this.remove(a.car)
   this.remove(a.rival)
   this.guest.visible=false;this.next=w.time+15
@@ -191,13 +192,16 @@ export class Activities{
      a.stage='driving';a.goal=pt(490,12724);a.text='Deliver to Officina 08 · avoid damage'
     }break
    case 'rescue':
-    if(!w.boat){a.goal=pt(-268,12723);a.text='Board at the pier · F';break}
+    if(!w.boat){
+      if(a.stage!=='accepted')return this.finish(false,'Left the rescue craft')
+      a.goal=pt(-268,12723);a.text='Board at the pier · F';break
+    }
     if(a.stage==='accepted'){a.goal=a.swimmer;a.stage='at sea';a.text='Slow down beside the swimmer'}
     else if(a.stage==='at sea'&&stop){a.stage='rescued';a.goal=pt(-281,12723);a.text='Stop at the pier with the survivor'}
     else if(a.stage==='rescued'&&stop)return this.finish(true)
     break
    case 'stunt':
-    if(near&&c.contacts===0&&w.vehicle)a.air=(a.air||0)+dt
+    if(distance(c,a.goal)<29&&c.s>a.goal.s+8&&c.contacts===0&&w.vehicle)a.air=(a.air||0)+dt
     if(a.air>.19&&c.contacts===4&&w.vehicle)return this.finish(c.impact<.92,'Hard landing')
     break
    case 'race':case 'speed':

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {place,heading} from '../world/Path.js'
-import {character,body,pose} from '../city/Humanoid.js'
+import {pose} from '../city/Humanoid.js'
 import {vehicleAnchors} from '../vehicle/FleetModels.js'
 import {waterHeight} from '../city/Marina.js'
 import {delta,clamp} from '../city/Network.js'
@@ -22,22 +22,23 @@ export function actor(mesh,pos,state,t,opts={}){
 }
 export class View {
  group=new T.Group()
- person=character()
+
  door=new T.Group()
  target=new T.Vector3()
  eye=new T.Vector3()
  arm=6
- constructor(w,model,renderer){
+ constructor(w,model,renderer,driver){
+  this.driver=driver;this.person=driver.root
   this.w=w;w.view=this
   this.model=model;this.cam=renderer.camera
-  this.group.add(this.person,this.door)
+  this.group.add(this.person,this.door,driver.shadow)
   this.group.visible=false
   renderer.scene.add(this.group)
-  this.coats=[this.person.geometry,body(6),body(12)]
+
   this.panel=box(this.door,0,.04,.67,.065,.58,1.34,0xde1929)
   box(this.door,0,.275,1.04,.088,.05,.22,0x363638)
   box(this.door,0,.36,.67,.064,.035,1.34,0x20282e)
-  this.tool=box(this.person.skeleton.bones[16],0,-.115,.045,.086,.33,.095,0x284354)
+  this.tool=box(driver.b.RightHand,0,-.115,.045,.086,.33,.095,0x284354)
   box(this.tool,0,-.12,0,.096,.045,.106,0x42efee)
   const canvas=renderer.gl.domElement
   const enabled=()=>w.active&&w.game.phase==='driving'&&!w.panel?.open
@@ -80,10 +81,8 @@ export class View {
   this.model.materials.glass.opacity=mods.tint?.82:.43
   if(this.model.root.visible)this.model.update(w.vehicle===v?c:{...c,...v,brake:0,eBrake:0,wheelAngle:0,speed:0,wheels:[v.y,v.y,v.y,v.y]},w.d)
   this.door.visible=false
-  const human=this.person
+  let sit=0
   this.tool.visible=!!w.equipped
-  human.geometry=this.coats[w.save?.data.outfit||0]
-  human.material.color.setScalar(1-.42*clamp(walker.wet/6,0,1))
   let pos=c
   if(a){
    const {point,exit,v,boat,start}=a
@@ -98,9 +97,8 @@ export class View {
    pos={x:lerp(lerp(from.x,outside.x,approach),seat.x,seated),
         s:lerp(lerp(from.s,outside.s,approach),seat.s,seated),
         y:lerp(y,seat.y,seated)+.12*Math.sin(seated*Math.PI),
-        yaw:seat.yaw-(a.side||0)*1.35*(1-seated)}
-   actor(human,pos,'entry',t,{progress:seated})
-   human.skeleton.bones[0].rotation.y=0
+        yaw:seat.yaw+delta(start.yaw-seat.yaw)*(1-approach)-(a.side||0)*1.2*(1-seated)*approach}
+   sit=seated
    if(v){
     const hinge=vehicleAnchors(v.model).doors[+(a.side>0)].hinge
     const p=offset(v,hinge[0],-hinge[2])
@@ -111,33 +109,10 @@ export class View {
    }
   }else if(w.vehicle||w.boat){
    const seat=w.boat?this.rider(w.boat):seatPoint(w.vehicle)
-   actor(human,seat,'sit',t)
-   human.rotation.z=-(w.boat?.roll||0)*1.38
-   human.skeleton.bones[1].rotation.x+=.13
-  }else{
-   const swim=w.mode==='SWIMMING',jump=!swim&&!walker.grounded
-   const state=swim?'swim':jump?'jump':c.speed>3?'run':walker.blend>.05?'walk':'idle'
-   actor(human,c,state,t,{blend:walker.blend,distance:walker.distance,progress:clamp(.5-walker.vy/10.7,0,1),look:clamp(delta(c.yaw-w.orbit),-.72,.72)})
-   const bones=human.skeleton.bones
-   if(jump)bones[0].position.y-=.48*Math.sin(Math.PI*clamp(.5-walker.vy/10.7,0,1))
-   if(t-walker.landed<.23)bones[0].position.y-=.095*Math.sin((t-walker.landed)*Math.PI/.23)
-   if(swim){
-    const k=walker.blend
-    bones[1].rotation.x=.24+.64*k
-    bones[4].rotation.x=-.51*k
-    for(const j of [5,11]){
-     const phase=t*(2.6+1.78*k)+(j===5?0:Math.PI)
-     bones[j].rotation.x=.67*k+.29*Math.cos(phase)
-     bones[j+3].rotation.x=-1.24+k*1.93*Math.cos(phase)
-     bones[j+3].rotation.z=(j===5?-1:1)*(.66+.44*Math.sin(phase))
-    }
-   }
-   if(w.equipped){
-    bones[14].rotation.x=w.wanted.reload>0?-.45:w.aim?-1.46:-.59
-    bones[15].rotation.x=w.aim?-.14:-.75
-   }
+   pos=seat;sit=1
   }
-  this.camera(pos,dt||1/60)
+  this.driver.pose(w,pos,sit,dt||1/60)
+  this.camera(a?pos:c,dt||1/60)
   w.missions?.draw()
   this.effects?.draw(w)
  }
@@ -159,13 +134,13 @@ export class View {
   const range=preview?5.4:scenic?13:w.aim?1.75:vehicle?w.boat?.type==='speedboat'?11:7.45:3.5
   let reach=range
   for(let u=.24;u<range;u+=.2){
-   if(w.land.grid.hit(pos.x-u*sin,pos.s-u*cos,.18,true)){
+   if(!preview&&w.land.grid.hit(pos.x-u*sin,pos.s-u*cos,.18,true)){
     reach=Math.max(.36,u-.2);break
    }
   }
   if(cam.position.distanceTo(this.eye)>20)this.arm=reach
   this.arm=Math.min(reach,damp(this.arm,reach,6,dt))
-  const side=w.aim?.47:0
+  const side=w.aim?.47:preview?1.2:0
   const x=pos.x-sin*this.arm+cos*side,s=pos.s-cos*this.arm-sin*side
   const y=Math.max(w.land.getRoadHeight(x,-s)+.32,waterHeight(x,s,w.time)+.21,base+Math.tan(tilt)*this.arm+(vehicle?.56:.12))
   place(this.eye,x,Math.min(y,base+(w.inside?1.45:12)),s)
