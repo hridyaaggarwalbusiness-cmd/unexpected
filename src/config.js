@@ -80,3 +80,14 @@ export const chase = {
   accelerationLag: 0.35,
   steeringOffset: 0.28,
 }
+
+export const disaster = {
+  initialWarningProgress: .235, finalWarningProgress: .255,
+  shipImpactProgress: simulation.emergencyAt, emergencyDuration:60,
+  minimumReactionTime: 2, collapseInitialDelay: 2.5,
+  initialCollapseGap:180, initialCollapseSpeed:27, maximumCollapseSpeed:43,
+  vibrationDuration:.6, fractureDuration:.8, detachmentDuration:1.2,
+  supports: [430,1050,1960,2770], bowContact:21.3,
+  jumpStart:2820, jumpGap:6, rampLength:14, rampRise:.67,
+  shakeDuration:.65, secondaryShake:2.2, maximumCameraRoll:1.6, maximumVerticalOffset:.1, vibrationDecay:3.8,
+}

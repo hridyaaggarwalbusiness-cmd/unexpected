@@ -45,7 +45,12 @@ export class Road {
   }
   getRoadHeight(x, z) {
     const seg = this.getSegmentAtDistance(-z)
-    return seg.intact ? this.surface(x - this.centerX(-z), -z, seg) : -Infinity
+    if(!seg.intact)return -Infinity
+    const offset=x-this.centerX(-z)
+    const base=this.surface(offset,-z,seg)
+    if(!this.structure || this.structure.time<0)return base
+    const p=this.structure.panel(offset,-z,seg)
+    return p.state>=4?-Infinity:base+this.structure.height(offset,-z,seg,p)
   }
   getRoadPosition(s, out = new Vector3(), x = 0) {
     return out.set(this.centerX(s) + x, this.surface(x, s), -s)

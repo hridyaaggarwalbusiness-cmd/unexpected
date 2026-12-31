@@ -15,12 +15,16 @@ async function init() {
   const input = new Input()
   const audio = new Engine()
   const road = new Road()
-  const game = new Game(road, input)
+  const game = new Game(road,input,Math.floor(Math.random()*10000))
   const rig = new Rig(renderer.camera, road)
   const ui = new Instruments(game)
   const model = makeAurex(renderer.scene)
   const spray = createSpray(model.root)
-  const world = await createWorld(renderer, road)
+  const d=game.director
+  const world = await createWorld(renderer, road,d)
+  audio.director=d
+  d.onEffect=(...args)=>{world.effects.burst(...args);audio.effect(...args)}
+  d.onReset=()=>{world.effects.reset(d);audio.reset();rig.mode=0;rig.reset();input.held.clear()}
   let dirty = true
   let lastPhysics = 0
   const simulate = (time) => {
@@ -98,9 +102,10 @@ async function init() {
       simulate(time)
       audio.update(game.car)
       const car = game.view
-      model.update(car)
+      model.update(car,d)
       if (game.phase === 'intro') rig.intro(car)
       else rig.update(car, Math.min(0.1, dt))
+      if(game.phase!=='intro')rig.disaster(car,d,ui.reduced)
       renderer.measure(dt, game.phase === 'driving')
       spray(game.car, Math.min(0.066, dt), renderer.size.y)
       renderer.draw(world, car)
@@ -122,7 +127,8 @@ async function init() {
         dirty = true
       },
     }
-  await document.fonts.ready
+  // Compile the preloaded ship, traffic, debris and deck variants before ignition.
+  await Promise.all([document.fonts.ready,renderer.gl.compileAsync(renderer.scene,renderer.camera)])
   requestAnimationFrame((time) => {
     render(time)
     el('boot').remove()

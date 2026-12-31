@@ -48,7 +48,34 @@
           ><kbd>C</kbd> <span>Restart</span><kbd>R</kbd> <span>Pause</span><kbd>Esc</kbd> <span>Mute</span
           ><kbd>M</kbd> <span>Performance</span><kbd>F3</kbd>
         </div>
+        <button id="shake" aria-pressed="false">Reduced camera shake <kbd>Off</kbd></button>
+        <div id="outcome">
+          <p id="cause"></p>
+          <dl id="stats">
+            <div><dt>Time left</dt><dd id="spare"></dd></div>
+            <div><dt>Peak speed</dt><dd id="peak"></dd></div>
+            <div><dt>Near misses</dt><dd id="misses"></dd></div>
+            <div><dt>Best time left</dt><dd id="best"></dd></div>
+          </dl>
+        </div>
         <button id="resume" class="primary">Resume</button>
+        <button id="again">Restart full drive</button>
+      </section>
+      <section id="incident" hidden>
+        <div id="alert" role="alert">
+          <strong><svg viewBox="0 0 22 20"><path d="M11 1L21 19H1z M11 7v6m0 2v1"/></svg> Emergency alert</strong>
+          <div>Critical bridge failure</div>
+          <span>Reach the other side</span>
+        </div>
+        <div id="escape">
+          <div id="clock"><span>Time left</span><b id="remaining"></b></div>
+          <div><span>To safety</span><b id="distance"></b></div>
+          <div id="proximity"><span>Collapse</span><strong id="clearance"></strong><div><div id="bar"></div></div></div>
+        </div>
+        <div id="nav" hidden>
+          <svg viewBox="0 0 40 40"><path d="M3 20h32M21 6l14 14-14 14"/></svg>
+          <div><strong id="instruction"></strong><span id="hazard"></span></div>
+        </div>
       </section>
       <div id="hud">
         <svg id="dial" viewBox="0 0 240 240"></svg>

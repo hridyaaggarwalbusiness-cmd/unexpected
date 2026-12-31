@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bridge, chase as K } from '../config.js'
+import { disaster as D, bridge, chase as K } from '../config.js'
 const { damp, clamp, lerp } = T.MathUtils
 export class Rig {
   mode = 0
@@ -75,6 +75,64 @@ export class Rig {
       T.MathUtils.radToDeg(2 * Math.atan(Math.tan(T.MathUtils.degToRad(this.fov / 2)) * fit)) +
       (hood ? 12 : low ? 6 : 0)
     cam.updateProjectionMatrix()
+  }
+  disaster(c,d,reduced){
+    const cam=this.cam
+    const {smoothstep}=T.MathUtils
+    // Crane out over the shipping channel while keeping the car and lane
+    // vanishing point in the same field of view. No input is intercepted.
+    const anticipation=d.horns?smoothstep(d.clock-d.firstHorn,0,2.25):0
+    const distance=D.supports[1]-c.s
+    const pan=anticipation*smoothstep(c.s,620,846)*(1-smoothstep(d.time,1,3.5))*smoothstep(distance,14,85)
+    if(pan>0 && this.mode!==2){
+      cam.position.x=lerp(cam.position.x,18.6+c.x*.25,pan)
+      cam.position.y=lerp(cam.position.y,c.y+16.7,pan)
+      cam.position.z=lerp(cam.position.z,-c.s+25.6,pan)
+      this.target.set(c.x+12.4,c.y+2,-c.s-15)
+      this.target.x=lerp(c.x,this.target.x,pan)
+      this.target.y=lerp(c.y+.9,this.target.y,pan)
+      this.target.z=lerp(-c.s-8.5,this.target.z,pan)
+      cam.lookAt(this.target)
+      cam.fov=lerp(cam.fov,cam.aspect>1.4?51:68,pan)
+      cam.updateProjectionMatrix()
+    }
+    if(!d.active)return
+    const t=d.time
+    if(c.y<this.road.elevation(c.s)-2){
+       const fall=smoothstep(this.road.elevation(c.s)-c.y,2,10)
+       cam.position.y=lerp(cam.position.y,c.y+5.2,fall)
+       cam.position.z+=4.2*fall
+       cam.lookAt(c.x,c.y+1,-c.s-4)
+    }
+    const shock=d.structure.shockTime<0?-1:t-d.structure.shockTime
+    const intensity=reduced?.12:1
+    const echo=shock<0?0:Math.exp(-shock*D.vibrationDecay*.58)
+    const hit=Math.exp(-t*D.vibrationDecay)
+    const rumble=1-smoothstep(d.distanceToCollapse,0,170)
+    const pulse=intensity*(.53*hit+.93*echo+.31*rumble)
+    cam.position.x+=.09*pulse*Math.cos(44*t)
+    cam.position.y+=D.maximumVerticalOffset*pulse*Math.sin(32*t)
+    cam.rotateZ(pulse*T.MathUtils.degToRad(D.maximumCameraRoll)*Math.sin(18*t))
+    if(this.mode!==2 && !d.won && c.y>this.road.elevation(c.s)-1.25){
+      let view=0
+      for(const gap of d.structure.partial){
+        const offset=c.s-gap.s
+        view=Math.max(view,smoothstep(offset,-140,-18)*(1-smoothstep(offset,24,gap.length+48)))
+      }
+      view=Math.max(view,smoothstep(c.s,2700,2800)*(1-smoothstep(c.s,2830,2930)))
+      if(view>0){
+        cam.position.y+=2.25*view
+        cam.position.z+=3.32*view
+        cam.lookAt(this.target)
+      }
+    }
+    if(d.won){
+      const k=smoothstep(d.coast,0,2.37)
+      const a=2.68*k
+      const r=6.6+13.4*k
+      cam.position.set(c.x-Math.sin(a)*r,c.y+2.25+k*10.5,-c.s+Math.cos(a)*r)
+      cam.lookAt(c.x+4*k,c.y+1,-c.s-Math.cos(a)*9)
+    }
   }
   reset() {
     this.yaw = this.lag = this.side = this.lift = 0

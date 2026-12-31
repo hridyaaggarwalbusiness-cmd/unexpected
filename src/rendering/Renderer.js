@@ -1,7 +1,9 @@
+import { RearView } from './RearView.js'
 import * as T from 'three'
 import { graphics as G } from '../config.js'
 
 export class Renderer {
+  rear = new RearView()
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(56, 1, G.cameraNear, G.cameraFar)
   scale = 1
@@ -64,10 +66,13 @@ export class Renderer {
   draw(world, car) {
     this.gl.info.reset()
     this.camera.updateMatrixWorld()
+    this.rear.prepare(this,world.director)
     world.update(car, this)
     this.gl.render(this.scene, this.camera)
+    this.rear.draw(this,world.director,car)
   }
   dispose() {
+    this.rear.dispose()
     const resources = new Set()
     this.scene.traverse((o) => {
       if (o.isInstancedMesh) resources.add(o)

@@ -1,8 +1,10 @@
+import { Director } from '../disaster/Director.js'
 import { MathUtils } from 'three'
 import { Dynamics } from '../vehicle/Dynamics.js'
 import { FixedStep } from '../core/FixedStep.js'
 import { simulation, bridge } from '../config.js'
 
+const coasting={gas:false,brake:false,turn:0,handbrake:false}
 const keys = [
   'x',
   's',
@@ -34,11 +36,12 @@ export class Game extends EventTarget {
   previous = pose()
   view = pose()
   reached = false
-  constructor(road, controls) {
+  constructor(road, controls, seed) {
     super()
     this.road = road
     this.input = controls
     this.car = new Dynamics(road)
+    if(seed!==undefined)this.director=new Director(this,seed)
     this.sync()
   }
   get progress() {
@@ -58,17 +61,31 @@ export class Game extends EventTarget {
     if (this.phase === 'driving') this.change('paused')
     else if (this.phase === 'paused') this.change('driving')
   }
-  restart() {
+  restart(retry=false) {
     this.road.reset()
     this.car.reset()
+    if(retry && this.director){
+      this.car.s=710
+      this.car.speed=this.car.vs=47
+      this.car.gear=4
+      this.car.rpm=7250
+
+    }
+    this.director?.reset(retry,!retry)
+    // Re-sample after rebuilding the support at the checkpoint.
+    this.car.suspension.sample(this.road,this.car,0,true)
     this.reached = false
     this.change('driving')
   }
   tick = (dt) => {
     if (this.phase !== 'driving') return
     capture(this.previous, this.car)
-    this.car.step(dt, this.input)
+    if(this.director?.won){
+       this.car.speed*=Math.exp(-1.22*dt)
+       this.car.step(dt,coasting)
+    }else this.car.step(dt, this.input)
     if (this.car.crash > 0.06) this.dispatchEvent(new Event('collision'))
+    if(this.director){this.director.tick(dt);return}
     if (!this.reached && this.progress >= simulation.emergencyAt) {
       this.reached = true
       this.dispatchEvent(new Event('emergency-marker'))

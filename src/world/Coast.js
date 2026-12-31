@@ -87,7 +87,7 @@ function skyline(scene) {
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 375; i++) {
-      const x = side * (415 + rand() * 490)
+      const x = side * ((side>0?535:415) + rand() * 420)
       const s = rand() * (B.length + 950) - 475
       const downtown = Math.exp(-(((s - 625) / 168) ** 2)) + Math.exp(-(((s - 3110) / 330) ** 2))
       const h = 30 + rand() ** 2 * (64 + 150 * downtown)
@@ -107,7 +107,7 @@ function skyline(scene) {
     cell = next
     let count = 0
     for (const item of blocks) {
-      if (item.s < s - 220) continue
+      if (item.s < s - (s>3110?1650:320)) continue
       if (item.s > s + 1920) break
       mesh.setMatrixAt(count, item.mat)
       mesh.setColorAt(count++, item.color)
@@ -126,7 +126,7 @@ function skyline(scene) {
     dummy.updateMatrix()
     banks.setMatrixAt(i, dummy.matrix)
   }
-  quay(0, 710, -1600, 690, 4500)
+  quay(0, 806, -1600, 605, 4500)
   quay(1, -710, -1600, 690, 4500)
   quay(2, 0, 473, 900, 800)
   quay(3, 0, -B.length - 473, 900, 800)
@@ -181,10 +181,10 @@ export function makeCoast(scene, pano) {
   const water = new T.Mesh(
     new T.PlaneGeometry(8800, 8800),
     new T.ShaderMaterial({
-      uniforms: { sun: { value: sun }, t: { value: 0 } },
+      uniforms: { sun: { value: sun }, t: { value: 0 },boat:{value:new T.Vector4()}, impacts:{value:Array.from({length:6},()=>new T.Vector4())} },
       vertexShader: `varying vec3 p;
       void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `uniform vec3 sun; uniform float t; varying vec3 p;
+      fragmentShader: `uniform vec3 sun; uniform float t; uniform vec4 impacts[6],boat; varying vec3 p;
     float rand(vec2 q){
       vec3 t3=fract(vec3(q.xyx)*.1031);
       t3+=dot(t3,t3.yzx+33.33);
@@ -200,9 +200,33 @@ export function makeCoast(scene, pano) {
       vec3 d=normalize(p-cameraPosition);
       vec2 q=vec2(p.x*.29+p.z*.12,p.z*.61-p.x*.36);
       float wave=1.4*ripple(q+vec2(.1,t*.45))+.72*ripple(q*2.-t*.3)-1.06;
+      vec2 bp=p.xz-boat.xy;
+      float beam=23.*sqrt(smoothstep(0.,53.,bp.x));
+      float bow=abs(bp.y)-beam;
+      float wake=smoothstep(.0,4.,bp.x)*(1.-smoothstep(275.,446.,bp.x));
+      float crest=exp(-abs(bow-.5-wave*3.-.24*max(0.,bp.x-256.))*.3);
+      float foam=wake*crest*(.5+.064*boat.z);
+      float churn=smoothstep(264.,304.,bp.x)*(1.-smoothstep(309.,489.,bp.x));
+      foam+=churn*max(0.,.6+wave)*exp(-abs(bp.y)*.064);
+      foam+=smoothstep(4.,9.,boat.z)*exp(-abs(bow-.15*bp.x)*.26)*wake;
+      foam+=.62*exp(-abs(bp.x-abs(bp.y)*.68)*.19)*(1.-smoothstep(20.,69.,abs(bp.y)));
+      for(int i=0;i<6;i++){
+        vec4 splash=impacts[i];
+        float age=t-splash.z;
+        if(age>0. && age<9.){
+          float r=length(p.xz-splash.xy);
+          float radius=age*9.*sqrt(splash.w);
+          float q=r-radius+wave*2.4;
+          float energy=exp(-age*.32)*splash.w;
+          foam+=energy*(exp(-abs(q+wave*3.)*.28)+.44*exp(-r*.069));
+          wave+=sin(q*.85)*exp(-abs(q)*.088)*energy*.51;
+        }
+      }
       float f=pow(max(dot(normalize(d.xz),normalize(sun.xz)),0.),42.);
       vec3 c=mix(vec3(.012,.061,.095),vec3(.35,.37,.427),exp(d.y*8.));
       c+=vec3(1.,.44,.12)*f*pow(max(0.,1.+wave*.55),3.)+wave*.022;
+      c*=1.-.63*smoothstep(-5.,6.,bp.x)*(1.-smoothstep(275.,308.,bp.x))*(1.-smoothstep(0.,12.,bow));
+      c=mix(c,vec3(1.31,1.5,1.57),clamp(foam*(.68+wave*.53),0.,1.));
       gl_FragColor=vec4(mix(c,vec3(.92,.52,.32),smoothstep(600.,2200.,length(cameraPosition-p))),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

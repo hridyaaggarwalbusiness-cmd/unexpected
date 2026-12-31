@@ -1,3 +1,4 @@
+import { DisasterAudio } from '../disaster/DisasterAudio.js'
 import { car } from '../config.js'
 
 // The fundamental is one crank revolution. Two banks fire three times per
@@ -52,10 +53,13 @@ export class Engine {
     master.gain.value = 0
     master.connect(limiter)
     this.volume()
+    const mix=ctx.createGain()
+    mix.connect(master)
+    this.mix=mix.gain
     const pipe = (this.pipe = ctx.createBiquadFilter())
     pipe.type = 'lowpass'
     pipe.Q.value = 0.84
-    pipe.connect(master)
+    pipe.connect(mix)
     // Unequal branch lengths, exhaust resonance, and intake harmonics.
     for (const partials of [
       [0, 0.24, 0.37, 1, 0.08, 0.13, 0.58, 0.08, 0.07, 0.34, 0.08, 0.03, 0.16],
@@ -81,6 +85,7 @@ export class Engine {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
     const data = buffer.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    this.fx=new DisasterAudio(ctx,master,buffer,this.director)
     const noise = (type, frequency, q) => {
       const n = ctx.createBufferSource(),
         filter = ctx.createBiquadFilter(),
@@ -91,7 +96,7 @@ export class Engine {
       filter.frequency.value = frequency
       filter.Q.value = q
       gain.gain.value = 0
-      n.connect(filter).connect(gain).connect(master)
+      n.connect(filter).connect(gain).connect(mix)
       n.start(0, Math.random())
       return { filter, gain: gain.gain }
     }
@@ -101,6 +106,27 @@ export class Engine {
     this.skid = noise('bandpass', 1340, 6.2)
     this.crash = noise('lowpass', 1650, 1.6)
     this.thud = noise('lowpass', 178, 2)
+  }
+  effect(type,x,y,s,power){
+    if(!this.fx || this.muted || !this.driving)return
+    if(type==='impact'){
+      const t=this.ctx.currentTime
+      this.mix.cancelScheduledValues(t)
+      this.mix.setTargetAtTime(.52,t,.015)
+      this.mix.setTargetAtTime(1,t+.48,.21)
+    }
+    this.fx.play(type,x,y,s,power)
+  }
+  reset(){
+    this.lastGear=1
+    if(!this.fx)return
+    this.fx.reset()
+    this.mix.cancelScheduledValues(0)
+    this.mix.value=1
+    for(const layer of [this.thud,this.crash]){
+       layer.gain.cancelScheduledValues(0)
+       layer.gain.value=0
+    }
   }
   volume() {
     if (this.ctx)
@@ -126,6 +152,7 @@ export class Engine {
     const t = this.ctx.currentTime,
       rpm = c.rpm / car.redline,
       v = Math.min(1, Math.abs(c.speed) / 86)
+    this.fx.update(c)
     const load = c.throttle * (1 - 0.67 * Math.sin(c.shift * 20))
     const off = (1 - c.throttle) * rpm
     const rev = c.rpm / 60 + 0.18 * Math.sin(41 * t) + 0.13 * Math.sin(57 * t)

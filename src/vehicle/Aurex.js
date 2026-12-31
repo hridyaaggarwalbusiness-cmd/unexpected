@@ -56,7 +56,7 @@ function top(t, z) {
   return h + (shoulder(z) - h) * smoothstep(Math.abs(t), 0.43, 0.93) + 0.018 * (1 - t * t)
 }
 const sweepTail = (z, t) => z - smoothstep(z, 1.84, 2.325) * 0.18 * t ** 6
-function hull(p, m) {
+function hull(p, m, mirrors) {
   // Lower sill, pinched intake, high rear haunch and rolled fender lip.
   for (const side of [-1, 1]) {
     p.patch(m.paint, 12, 184, (u, v) => {
@@ -133,9 +133,9 @@ function hull(p, m) {
       ],
       0.021,
     )
-    p.ellipsoid(m.carbon, side * 1.043, 0.811, -0.606, 0.13, 0.057, 0.108, side * 0.33)
-    p.ellipsoid(m.paint, side * 1.044, 0.835, -0.619, 0.124, 0.042, 0.098, side * 0.33)
-    p.ellipsoid(m.chrome, side * 1.051, 0.814, -0.531, 0.098, 0.035, 0.015, -side * 0.22)
+    mirrors.ellipsoid(m.carbon, side * 1.043, 0.811, -0.606, 0.13, 0.057, 0.108, side * 0.33)
+    mirrors.ellipsoid(m.paint, side * 1.044, 0.835, -0.619, 0.124, 0.042, 0.098, side * 0.33)
+    mirrors.ellipsoid(m.chrome, side * 1.051, 0.814, -0.531, 0.098, 0.035, 0.015, -side * 0.22)
     // Slim, swept LED projectors and bonnet shut line
     p.patch(m.black, 12, 5, (u, v) => {
       const z = -2.22 + 0.45 * u,
@@ -414,7 +414,9 @@ export function makeAurex(scene) {
   m.lens.emissive.set(0xe1000b)
   spanReflections(m.paint)
   spanReflections(m.glass, true)
-  hull(body, m)
+  const mirrors=new Shapes(), mirrorRig=group('Mirrors',pivot)
+  hull(body, m,mirrors)
+  mirrors.bake(mirrorRig)
   greenhouse(glass, body, trim, m)
   rear(body, trim, lights, m)
   for (const side of [-1, 1]) interior.ellipsoid(m.black, side * 0.34, 0.809, 0.256, 0.217, 0.257, 0.123)
@@ -438,7 +440,9 @@ export function makeAurex(scene) {
     root,
     pivot,
     rig,
-    update(c) {
+    update(c,d) {
+      const shock=d.structure.shockTime<0?9:d.time-d.structure.shockTime
+      mirrorRig.position.y=.019*Math.exp(-shock*3.75)*Math.sin(67*shock)
       root.position.set(c.x, c.y, -c.s)
       root.rotation.y = -c.yaw
       pivot.rotation.set(c.pitch, 0, c.roll, 'YXZ')
