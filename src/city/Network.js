@@ -54,13 +54,17 @@ grid(
   [-166, 0, 172, 395],
   (i, j) => (j === 0 && (i < 2 || i > 4)) || (j === 3 && (i === 0 || i === 5)),
 )
-grid([BORDER+180, BORDER+340, BORDER+560, BORDER+730], [-214, 0, 128, 316], (i, j) => (j === 0 && i === 0) || (j === 3 && i === 3))
+grid(
+  [BORDER + 180, BORDER + 340, BORDER + 560, BORDER + 730],
+  [-214, 0, 128, 316],
+  (i, j) => (j === 0 && i === 0) || (j === 3 && i === 3),
+)
 street(node(0, START), node(0, 3650), 9.2)
 export const exit = node(0, MOTORWAY),
   boundary = node(0, BORDER)
-const stations = Array.from({length:26},(_,i)=>MOTORWAY+i*LENGTH/25)
+const stations = Array.from({ length: 26 }, (_, i) => MOTORWAY + (i * LENGTH) / 25)
 for (let i = 1; i < stations.length; i++) street(node(0, stations[i - 1]), node(0, stations[i]), 9.7)
-street(boundary, node(0, BORDER+180), 9.2)
+street(boundary, node(0, BORDER + 180), 9.2)
 export const onHighway = (c) => c.s > MOTORWAY + 10 && c.s < BORDER
 export const district = (x, s) =>
   s >= BORDER

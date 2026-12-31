@@ -61,7 +61,7 @@ export async function createWorld(renderer, road, d) {
       water.visible = car.s < 3900
       ship(d)
       effects.update(renderer)
-      vehicles(d,renderer.camera)
+      vehicles(d, renderer.camera)
       const size = renderer.low ? 1024 : graphics.shadowMapSize
       if (key.shadow.mapSize.x !== size) {
         key.shadow.mapSize.setScalar(size)

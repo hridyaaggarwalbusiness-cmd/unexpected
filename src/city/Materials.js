@@ -66,7 +66,8 @@ export function masonry(map, light) {
     float grit=texture2D(cement,tile*.38).r;
     diffuseColor.rgb*=clamp(.46+.72*grit,.43,1.1)*(.86+.14*smoothstep(.0,.32,tile.y));
     vec3 offset=site-patrol.xyz;
-    totalEmissiveRadiance+=mix(vec3(.06,.13,1.),vec3(1.,.02,.03),step(0.,patrol.w))*abs(patrol.w)*.38/(1.+dot(offset,offset)*.11);
+    if(patrol.w>2.)totalEmissiveRadiance+=vec3(4.,1.1,.15)*(patrol.w-2.)/(1.+dot(offset,offset)*.035);
+    else totalEmissiveRadiance+=mix(vec3(.06,.13,1.),vec3(1.,.02,.03),step(0.,patrol.w))*abs(patrol.w)*.38/(1.+dot(offset,offset)*.11);
     `,
       )
   }

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at idle. Sound unlocks on the first interaction. Drive to the waterfront at the far end. Use Controls or the pause menu to select reduced camera shake, motion blur and effects quality. These preferences are saved locally when available.
+Open the URL printed by Vite. Press **W** to launch, or **Enter** to start at idle. Sound unlocks on the first interaction. Drive to the waterfront at the far end. Use Controls or the pause menu to select Reduced motion, motion blur and effects quality. These preferences are saved locally when available.
 
 | Key | Action |
 | --- | --- |
@@ -47,6 +47,7 @@ python tests/browser.py --screens ../captures
 python tests/benchmark.py --frames 6
 python tests/stages.py --frames 6
 python tests/pursuit.py --frames 5 --screens ../pursuit
+python tests/shots.py --screens ../shots
 ```
 
 Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actual key events and advances the fixed simulation between stills. Exterior shots and the bridge overview use a separate inspection camera. For real frame timing, use F3 in an ordinary tab or run `python tests/performance.py --url http://127.0.0.1:4173` against a production preview. The performance script uses regular browser timing and no game debug API.
@@ -67,7 +68,9 @@ The Node suite checks repeatability at 30, 60, 90 and 144 display updates per si
 
 All figures here are Chromium on CPU-only SwiftShader. Hardware-accelerated frame rates remain unverified.
 
-### Port Azure to Bellavista, version 0.5
+See [milestone 1](DEVELOPMENT_STATUS.md) for the latest measurements.
+
+### Historical Port Azure to Bellavista results, version 0.5
 
 Run `python tests/pursuit.py --swiftshader --frames 5` against the development server for the controlled drive. Use `--hd` for 1280 × 720 at High detail. The harness uses keyboard input on the bridge and continuous throttle after recovery. It advances the simulation independently of the browser clock, waits for each WebGL draw to complete, checks all five dispatch clips, retries the pursuit eight times, waits for a capture and exercises both restart paths. The resource check compares Three.js counts and samples live JavaScript heap after garbage collection. These figures exclude driver and GPU memory.
 
@@ -137,7 +140,7 @@ Missing the landing, losing the roadway or running out of time leads to a fall, 
 
 The **Bridge Escaped** notification marks the handoff to normal driving. After 1,200 active simulation ticks (10 seconds), dispatch identifies the car and names the current district. Pausing or hiding the tab pauses the count. Follow the gold route on the map. If you miss a turn, guidance updates from the street you took. A capture requires police ahead and behind while the car is almost stationary for four seconds. Move out of the box to clear the warning.
 
-Two to three incidents play on each highway run. Follow the keep-left or keep-right cue. Brake or change lanes to avoid obstacles. Aim for the striped section of the final blockade. At low speed, reverse and reposition if you hit a solid section. Police disengage at the welcome sign. Explore Bellavista at your own pace or press Escape and select **Replay pursuit** for a new layout. **Restart drive** returns to the start of the bridge.
+Each 7.5 km highway run includes a jackknifing truck, rockfall, tunnel interception, police pileup and final roadblock. Steering, braking or pulling the handbrake restores the driving view. Reduced motion disables pursuit cutaways and impact slowdown. Follow the keep-left or keep-right cue. Brake or change lanes to avoid obstacles. Hit the marked centre cruiser at speed to break through the final blockade. At low speed, reverse and reposition if you hit a solid section. Police disengage at the welcome sign. Explore Bellavista at your own pace or press Escape and select **Replay pursuit** for a new layout. **Restart drive** returns to the start of the bridge.
 
 ## Engineering notes
 
@@ -145,13 +148,13 @@ Two to three incidents play on each highway run. Follow the keep-left or keep-ri
 - `Game` owns phases and interpolation at 120 Hz with bounded catch-up. `Director` advances on the same ticks. It tracks independent horn, impact, shock, time, collapse, progress, failure and victory events. The original powertrain and bridge steering are retained. In town the car can rotate freely and the steering gently aligns with a street when released. A droop limit keeps the axle together when two wheels cross a torn seam. `Aurex.js` can be replaced independently of the wheel probes.
 - `Structure` controls the two independently failing halves of each 20 m span including the final full-width rupture. `Road.getRoadHeight` and `Slabs` use the same displacement function. Hangers are released from registered locations. Detached sections fall at 9.81 m/s² until submerged. Local buckling, recoil and rotation are directed animations. Debris uses ballistic trajectories, pooled meshes and GPU particles. Traffic and larger obstacles have simplified collision bounds. Small fragments are visual.
 - `Crossing` handles the final approach, flight, tyre contact, recovery and failure. At 3,080 m, two 20 m sections fall away. The last 32 m of the approach bend up through a 12 m easing curve into a 4° slope. The far edge is 0.16 m above the lip. The point-mass formula `v² = gL² / (2cos²(θ)(L tan(θ) − Δh))` gives 196.9 km/h. Four wheel probes, body pitch and tyre travel determine the actual outcome. The HUD recommends 210 km/h to leave a margin. The tests hold speed only on approach, then let the simulated vehicle fly freely.
-- The fixed-step clock consumes wall time according to the current playback rate. Cinema predicts contact from launch velocity and height and selects a rate between 0.19× and 0.35× for the middle of the jump. The camera cuts from a 49 mm side track to a reverse view as the portal buckles. The four shots target 3.48 seconds. Peak drift eases to 0.57×. Road movement, particles, timers and wheel spin share simulation time. The camera interpolates shot progress on its real-time clock. The city, highway and second city use one continuous coordinate system. The highway has four eased curves and a 400 m tunnel.
+- The fixed-step clock consumes wall time according to the current playback rate. Cinema predicts contact from launch velocity and height and selects a rate between 0.19× and 0.35× for the middle of the jump. The camera cuts from a 49 mm side track to a reverse view as the portal buckles. The four shots target 3.48 seconds. Peak drift eases to 0.57×. Road movement, particles, timers and wheel spin share simulation time. The camera interpolates shot progress on its real-time clock. The city, highway and second city use one continuous coordinate system. The highway has eight eased curves and a 1,125 m tunnel.
 - `MotionBlur` reconstructs positions from the depth buffer and reprojects them through the previous view. The player has a sharp oriented mask. Four nearby traffic vehicles receive approximate velocity compensation. The pass uses three to nine weighted taps and skips unsupported hardware. The HUD and mirror are drawn separately. The framebuffer and mirror share integer pixel dimensions so adding guidance cannot change the viewport.
 - `DisasterAudio` synthesises positioned horns, diesel, cable tension, steel, concrete and water in Web Audio. The engine bus ducks during impact. No music is loaded.
 - Rebuild the original freighter and pre-fractured pier with `blender -b -t 3 -P blender/make_ship.py` from the repository root. The generated GLB is included. The hull finish, instanced freight, displacement, wake and damage are applied at runtime.
 - `tests/disaster.test.js` covers both starts in every layout, low speed, stopping and reversing, the ramp, shock, failure reasons, timing at multiple refresh rates and repeated reset. The browser suite also checks the renderer's geometry, texture, program and scene counts across retries.
-- `src/city/Network.js` defines 6.21 km of roads in Port Azure, 3.2 km of highway and 3.77 km in Bellavista. It supplies the street surface boundaries, the junction graph, cached A* paths, route instructions and the map. The city footprints are compact. The streets form a finite network and free driving has no timer.
-- `Pursuit` owns the handoff and radio events. `Fleet` steers lane-following traffic, predicts interceptions and holds the capture timer. `Incidents` selects seeded obstacles, predicts approach times, sweeps the player footprint and stages the secondary impact. Major crashes use authored trajectories and collision impulses. Small debris is visual. The helicopter banks around the tunnel and its light and sound fade under cover.
+- `src/city/Network.js` defines 6.21 km of roads in Port Azure, 7.5 km of highway and 3.77 km in Bellavista. It supplies the street surface boundaries, the junction graph, cached A* paths, route instructions and the map. The city footprints are compact. The streets form a finite network and free driving has no timer.
+- `Pursuit` owns the handoff and radio events. `Fleet` steers lane-following traffic, predicts interceptions and holds the capture timer. `Incidents` stages the five encounters and reserves units for each one. `CrashRig` resolves swept contacts and takes control of wrecks. `Direction` handles pursuit shots, cancellation and time dilation. Small debris is visual. The helicopter banks around the tunnel and its light and sound fade under cover.
 - `Scenery` stores transforms in 128 m cells, batches geometry by material, simplifies distant trees and limits shadow casters. `Actors` reuses vehicle and particle buffers. The road and paint share a cached reflection. The renderer schedules city shader preparation after the title frame. Textures and models load locally. The optional rear mirror adapts to frame rate.
 - Regenerate the vehicle, helicopter and vegetation kit with `blender -b -t 3 -P blender/make_coast.py` from the project root. `src/audio/Patrol.js` combines the five local speech clips with Web Audio sirens, stereo movement, tunnel delay and rotor noise.
 - `tests/pursuit.test.js` checks timing, alternative routes, wrong turns, police reactions, capture, the five incidents across eight seeds, tunnel behavior, blockade speeds and driving after escape.

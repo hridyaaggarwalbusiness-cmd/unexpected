@@ -1,11 +1,11 @@
-import {FleetModels} from '../vehicle/FleetModels.js'
+import { FleetModels } from '../vehicle/FleetModels.js'
 import * as T from 'three'
 import { Pool } from './Pool.js'
 
 const paints = [0xd5dbe1, 0xf6e5c8, 0x324357, 0x21496c, 0x746467, 0xb2afad]
-export function makeVehicles(scene, cargo,kit) {
+export function makeVehicles(scene, cargo, kit) {
   const box = new T.BoxGeometry()
-  const models=new FleetModels(scene,kit,['sedan','truck'])
+  const models = new FleetModels(scene, kit, ['sedan', 'truck'])
   const detail = new Pool(scene, box, new T.MeshStandardMaterial({ roughness: 0.61 }), 470)
   const wheels = new Pool(
     scene,
@@ -27,7 +27,7 @@ export function makeVehicles(scene, cargo,kit) {
   }
   const amber = new T.Color(4, 1.1, 0.042),
     stop = new T.Color(4, 0.031, 0.018)
-  return (d,cam) => {
+  return (d, cam) => {
     models.begin()
     for (const p of all) p.count = 0
     const s = d.game.car.s
@@ -43,14 +43,14 @@ export function makeVehicles(scene, cargo,kit) {
       if (truck) {
         dummy.translateZ(-2.41)
         dummy.updateMatrix()
-        models.draw(dummy,a,'truck',c,cam)
+        models.draw(dummy, a, 'truck', c, cam)
         dummy.translateZ(2.41)
         piece(detail, 0, 0.72, 0, 2.4, 0.49, 9.82, 0x1c2126)
         piece(containers, 0, 2.21, 1.21, 2.53, 2.64, 7.39, 0xb65a2a)
         if (near) for (let i = 0; i < 2; i++) piece(detail, i - 0.5, 2.17, 4.94, 0.045, 2.44, 0.035, 0xc6beac)
       } else {
-        a.spin=d.clock*(a.speed||16)/.35
-        models.draw(dummy,a,'sedan',c,cam)
+        a.spin = (d.clock * (a.speed || 16)) / 0.35
+        models.draw(dummy, a, 'sedan', c, cam)
       }
       const rear = truck ? 4.99 : 2.331
       if (near) piece(detail, 0, truck ? 0.65 : 0.59, rear + 0.012, 0.46, 0.142, 0.029, 0xebe5d0)

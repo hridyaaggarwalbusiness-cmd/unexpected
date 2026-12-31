@@ -14,7 +14,7 @@ import {
   roads,
   MOTORWAY,
 } from '../src/city/Network.js'
-import { swept } from '../src/city/Incidents.js'
+import { swept } from '../src/city/CrashRig.js'
 
 function city(seed = 0, s = 3590, x = 1.8, speed = 0) {
   const g = new Game(new Road(), { gas: false, turn: 0, brake: false, handbrake: false }, seed)
@@ -114,10 +114,22 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
       if (kind === 'fire') fx.push(g.car.s)
     }
     layouts.add(p.events.list.map((e) => e.s).join(' '))
+    const shots = new Set()
+    let elapsed = 0,
+      cutaway = 0,
+      lift = 0
     let covered = false,
       back = false
     for (let j = 0; j < 19000 && !p.finished; j++) {
       step(g, 1)
+      if (g.car.s > MOTORWAY) {
+        elapsed++
+        if (p.events.camera.shot) {
+          cutaway++
+          shots.add(p.events.camera.shot.kind)
+        }
+        lift = Math.max(lift, p.events.list.at(-1).wreck?.lift || 0)
+      }
       if (g.car.s > TUNNEL + 90 && g.car.s < PORTAL - 90) {
         covered = true
         assert.ok(p.heli.active && p.heli.light < 0.01 && p.heli.y > 42)
@@ -128,6 +140,40 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
         assert.fail('event overlap')
     }
     assert.ok(covered && back && p.finished)
+    assert.ok(elapsed / 120 >= 80 && elapsed / 120 <= 105)
+    assert.ok(cutaway / elapsed > 0.08 && cutaway / elapsed < 0.125)
+    assert.ok(lift > 0.6 && lift < 1.52)
+    for (const e of p.events.list) {
+      assert.deepEqual(e.history, [
+        'PRELOAD',
+        'ARMED',
+        'ACTIVE',
+        'PLAYER_CLEARED',
+        'POLICE_IMPACT',
+        'CINEMATIC',
+        'RECOVERY',
+        'COMPLETE',
+      ])
+      assert.ok(e.struck && e.wreck.damage > 0.55)
+      assert.notEqual(e.wreck.authority, 'AI_DRIVING')
+      if (e.kind !== 'tunnel') {
+        assert.ok(e.wreck.groundHits >= 1, e.kind)
+        assert.ok(Math.abs(e.wreck.roll) > 1.5, e.kind)
+      }
+    }
+    if (i === 0)
+      for (const name of [
+        'wheel',
+        'reveal',
+        'lateral',
+        'aerial',
+        'jackknife',
+        'rockfall',
+        'tunnel',
+        'pileup',
+        'blockade',
+      ])
+        assert.ok(shots.has(name), name)
     assert.equal(fx.length, 1)
     assert.ok(fx[0] > BLOCK + 19)
     assert.equal(p.radio, 2)
@@ -226,4 +272,117 @@ test('safe city remains driveable without a second alert after stopping and reve
   g.input.gas = true
   step(g, 850)
   assert.ok(g.car.s > BORDER && g.car.speed > 0 && p.finished && !p.chasing)
+})
+
+test('integrated road centreline, gallery and graph agree to centimetres', async () => {
+  const { place } = await import('../src/world/Path.js')
+  const { Vector3 } = await import('three')
+  const a = new Vector3(),
+    b = new Vector3()
+  let metres = 0
+  for (let s = MOTORWAY; s < BORDER; s++) metres += place(a, 0, 0, s).distanceTo(place(b, 0, 0, s + 1))
+  assert.ok(Math.abs(metres - 7500) < 0.01)
+  assert.equal(PORTAL - TUNNEL, 1125)
+  assert.equal(BORDER - BLOCK, 285)
+})
+
+test('driver interruption, pause, reduced motion and reset release the pursuit camera', () => {
+  const g = city(0, BLOCK - 15, 0, 82),
+    p = g.director.pursuit
+  p.identify(g.car)
+  p.alert = 4
+  g.input.gas = true
+  step(g, 28)
+  assert.equal(p.events.camera.shot.kind, 'blockade')
+  assert.ok(g.director.scale < 0.41)
+  const age = p.events.camera.shot.age
+  g.pause()
+  step(g, 30)
+  assert.equal(p.events.camera.shot.age, age)
+  g.pause()
+  g.input.turn = -1
+  step(g, 4)
+  assert.equal(p.events.camera.shot, null)
+  assert.equal(g.director.scale, 1)
+  g.retryPursuit()
+  g.input.turn = 0
+  p.reduced = true
+  for (let t = 0; t < 19000 && !p.finished; t++) {
+    step(g, 1)
+    assert.equal(p.events.camera.shot, null)
+    assert.equal(g.director.scale, 1)
+  }
+  assert.ok(p.finished && p.events.secondary)
+})
+
+test('opposing traffic exchanges momentum and stays under physical authority', () => {
+  const g = city(0, 5330, 0, 86),
+    p = g.director.pursuit
+  const a = p.fleet.cars[6],
+    b = p.fleet.cars[7]
+  for (const v of p.fleet.cars) v.active = false
+  for (const [v, s, dir] of [
+    [a, 5340, 1],
+    [b, 5345, -1],
+  ]) {
+    Object.assign(v, {
+      model: 'sedan',
+      active: true,
+      x: 5 + dir * 0.25,
+      s,
+      yaw: dir > 0 ? 0 : Math.PI,
+      speed: 86,
+    })
+  }
+  p.rig.begin(p, g.car)
+  a.s += 86 / 120
+  b.s -= 86 / 120
+  p.rig.solve(1 / 120, p, g.car)
+  assert.ok(a.damage > 0.9 && b.damage > 0.9)
+  assert.ok(a.vs < 86 && b.vs > -86)
+  const lane = a.u
+  step(g, 32)
+  assert.equal(a.u, lane)
+  assert.ok(a.lift > 0 && Math.abs(a.roll) > 0.1)
+})
+
+test('replacing a disabled reservation still delivers the truck and one contact sequence', () => {
+  const g = city(0, 6010, -2, 83),
+    p = g.director.pursuit
+  p.identify(g.car)
+  p.alert = 4
+  g.input.gas = true
+  step(g, 10)
+  const e = p.events.active
+  assert.equal(e.kind, 'jackknife')
+  e.police[0].authority = 'DISABLED'
+  step(g, 1050)
+  assert.ok(e.attempts > 1 && e.struck)
+  assert.equal(e.history.filter((s) => s === 'POLICE_IMPACT').length, 1)
+  assert.equal(e.state, 'COMPLETE')
+})
+
+test('highway steering, countersteer, handbrake and grip recovery at 310 km/h', () => {
+  const g = city(1, 5600, 0, 86)
+  const c = g.car
+  g.input.gas = true
+  g.input.turn = 1
+  step(g, 52)
+  assert.ok(c.roll > 0.02 && c.speed < 85)
+  g.input.turn = -1
+  step(g, 41)
+  assert.ok(c.steer < -0.7)
+  g.input.turn = 0
+  step(g, 128)
+  assert.ok(c.x > 1 && Math.abs(c.vx) < 0.1)
+  g.input.handbrake = true
+  g.input.turn = 1
+  step(g, 60)
+  assert.ok(c.slip > 0.2)
+  g.input.handbrake = false
+  g.input.turn = -1
+  step(g, 48)
+  g.input.turn = 0
+  step(g, 200)
+  assert.ok(c.x < 8 && Math.abs(c.slip) < 0.01 && c.contacts === 4)
 })

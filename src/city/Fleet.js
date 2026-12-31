@@ -1,7 +1,8 @@
 import { AI, resetBody, driving } from './CrashRig.js'
 import { MathUtils as M } from 'three'
 import {
-  ramps,roads,
+  ramps,
+  roads,
   nearest,
   path,
   station,
@@ -38,9 +39,12 @@ function place(v, l, u, speed) {
     avoid: 0,
   })
   resetBody(v)
-  v.ramp=0;v.reaction=0;v.lateral=0
+  v.ramp = 0
+  v.reaction = 0
+  v.lateral = 0
   sample(v)
-  v.ox=v.x;v.os=v.s
+  v.ox = v.x
+  v.os = v.s
 }
 // Blend adjacent offset lane lines with a quadratic turn through the junction.
 function sample(v) {
@@ -66,7 +70,7 @@ export class Fleet {
   cars = Array.from({ length: 58 }, (_, i) => ({
     id: i,
     police: i < 6,
-    model: i < 6 ? ['police','interceptor','patrolSUV'][i%3] : models[i % models.length],
+    model: i < 6 ? ['police', 'interceptor', 'patrolSUV'][i % 3] : models[i % models.length],
     role: roles[i],
   }))
   reset(seed) {
@@ -75,14 +79,15 @@ export class Fleet {
     for (const v of this.cars) v.active = false
     this.age = 0
     this.capture = 0
-    this.frame = 0;this.memory=null
+    this.frame = 0
+    this.memory = null
     const city = roads.filter((e) => !e.highway && e.a.s >= 3650 && e.a.s < BORDER)
     const far = roads.filter((e) => e.a.s >= BORDER + 180)
     for (let i = 6; i < 49 + seed; i++) {
       const v = this.cars[i]
       const highway = i >= 35 && i < 43
       const e = highway
-        ? roads.filter((e) => e.highway)[(i - 35)*2]
+        ? roads.filter((e) => e.highway)[(i - 35) * 2]
         : i >= 43
           ? far[((i - 43) * 3) % far.length]
           : city[((i - 6) * 7 + seed) % city.length]
@@ -94,14 +99,14 @@ export class Fleet {
   }
   spawn(v, c, highway) {
     const side = (this.seed + v.id) % 2 ? 1 : -1
-    const ramp=highway && c.vs>20 && ramps.find(s=>s>c.s+95&&s<c.s+280)
-    if(ramp && v.id>=2 && v.id%3===0){
-      const station=ramp-120-v.id*3
-      const access=nearest(0,station)
-      v.target=6.7
-      place(v,lane(access,true),station-access.a.s,Math.min(68,c.vs*.84))
-      v.ramp=ramp
-      v.offset=v.x=v.ox=8+31*((ramp-v.s)/140)**2
+    const ramp = highway && c.vs > 20 && ramps.find((s) => s > c.s + 95 && s < c.s + 280)
+    if (ramp && v.id >= 2 && v.id % 3 === 0) {
+      const station = ramp - 120 - v.id * 3
+      const access = nearest(0, station)
+      v.target = 6.7
+      place(v, lane(access, true), station - access.a.s, Math.min(68, c.vs * 0.84))
+      v.ramp = ramp
+      v.offset = v.x = v.ox = 8 + 31 * ((ramp - v.s) / 140) ** 2
       return
     }
     const e = nearest(c.x, c.s)
@@ -163,23 +168,29 @@ export class Fleet {
     let front = false,
       rear = false,
       nearby = 0
+    const upcoming = p.events.list.find((e) => e.s - c.s < 475 && e.s - c.s > -125)
     this.frame++
     // Delayed observations with a short dead-reckoning interval behind cover.
-    if(!this.memory || this.frame%23===1){
-      const visible=this.cars.some(v=>v.active&&v.police&&Math.hypot(v.x-c.x,v.s-c.s)<132&&
-        (Math.abs(v.x-c.x)<15||Math.abs(v.s-c.s)<15))
-      if(!this.memory||visible||p.heli.light>.36||this.frame-this.memory.frame>240)
-        this.memory={x:c.x,s:c.s,vx:c.vx,vs:c.vs,frame:this.frame}
+    if (!this.memory || this.frame % 23 === 1) {
+      const visible = this.cars.some(
+        (v) =>
+          v.active &&
+          v.police &&
+          Math.hypot(v.x - c.x, v.s - c.s) < 132 &&
+          (Math.abs(v.x - c.x) < 15 || Math.abs(v.s - c.s) < 15),
+      )
+      if (!this.memory || visible || p.heli.light > 0.36 || this.frame - this.memory.frame > 240)
+        this.memory = { x: c.x, s: c.s, vx: c.vx, vs: c.vs, frame: this.frame }
     }
-    const intel=this.memory
+    const intel = this.memory
     for (const v of this.cars) {
       if (!v.active) {
         if (!chasing || v.id >= count) continue
         this.spawn(v, c, fast)
       }
-      if(!driving(v)){
-        if(!chasing&&v.police&&c.s-v.s>300)v.active=false
-        if(v.police&&chasing&&fast&&c.s-v.s>345&&c.s<BLOCK-500)v.active=false
+      if (!driving(v)) {
+        if (!chasing && v.police && c.s - v.s > 300) v.active = false
+        if (v.police && chasing && fast && c.s - v.s > 345 && c.s < BLOCK - 500) v.active = false
         continue
       }
       // Retire lost patrols out of sight. Replacement units join behind
@@ -191,12 +202,12 @@ export class Fleet {
         v.id < count &&
         c.vs > 25 &&
         c.s - v.s > 385 &&
-        c.s < BLOCK-320 &&
+        c.s < BLOCK - 320 &&
         c.s >= 5110 + v.id * 35 &&
         this.frame % 120 === v.id * 17
       ) {
         this.spawn(v, c, true)
-        if(!v.ramp)v.x=v.ox=v.offset=v.target=(v.id%2?1:-1)*7.9
+        if (!v.ramp) v.x = v.ox = v.offset = v.target = (v.id % 2 ? 1 : -1) * 7.9
       }
       const dx = c.x - v.x,
         ds = c.s - v.s,
@@ -204,7 +215,7 @@ export class Fleet {
       if (!v.police && dist2 > 370 ** 2 && this.frame % 6) continue
       const step = !v.police && dist2 > 370 ** 2 ? dt * 6 : dt
       v.stun = Math.max(0, v.stun - step)
-      if(!v.stun)v.authority=AI
+      if (!v.stun) v.authority = AI
       v.hit = Math.max(0, v.hit - step)
       const l = v.lane,
         left = l.road.length - v.u,
@@ -234,24 +245,28 @@ export class Fleet {
           else if (Math.abs(side) < 2.15 && along > 0)
             target = Math.min(target, Math.abs(c.speed) + (along - follow) * 0.7)
         }
-        if(hw&&chasing&&c.vs>14&&!v.stun){
-          v.reaction-=step
-          if(v.reaction<=0){
-            const lead=clamp(.28+v.speed*.009,.32,1.1)
-            const predicted=intel.x+intel.vx*lead
-            const flank=v.id%2?1:-1
-            const offset={pursuer: v.id===0?0:-3.4,flanker:flank*3.6,interceptor:3.8,blocker:along<-14?1.7:-4.3}
-            v.command=clamp(predicted+offset[v.role],-8.4,8.4)
-            v.reaction=.19+.048*v.id
+        if (hw && chasing && c.vs > 14 && !v.stun) {
+          v.reaction -= step
+          if (v.reaction <= 0) {
+            const lead = clamp(0.28 + v.speed * 0.009, 0.32, 1.1)
+            const predicted = intel.x + intel.vx * lead
+            const flank = v.id % 2 ? 1 : -1
+            const offset = {
+              pursuer: v.id === 0 ? 0 : -3.4,
+              flanker: flank * 3.6,
+              interceptor: 3.8,
+              blocker: along < -14 ? 1.7 : -4.3,
+            }
+            v.command = clamp(predicted + offset[v.role], -8.4, 8.4)
+            v.reaction = 0.19 + 0.048 * v.id
           }
-          v.target=v.command
-          const spacing=[14,-9,2,-23,29,17][v.id]
-          target=clamp(Math.abs(intel.vs)+(along-spacing)*.42,22,93)
-          if(along>0&&Math.abs(side)<2.1)target=Math.min(target,c.vs+(along-11)*.6)
-          const upcoming=p.events.list.find(e=>e.s-c.s<475&&e.s-c.s>-125)
-          if(upcoming){
-            v.target=-upcoming.side*(3.5+v.id%2*3.4)
-            target=Math.min(target,Math.max(15,c.vs+(along-48-v.id*7)*.5))
+          v.target = v.command
+          const spacing = [14, -9, 2, -23, 29, 17][v.id]
+          target = clamp(Math.abs(intel.vs) + (along - spacing) * 0.42, 22, 93)
+          if (along > 0 && Math.abs(side) < 2.1) target = Math.min(target, c.vs + (along - 11) * 0.6)
+          if (upcoming) {
+            v.target = -upcoming.side * (3.5 + (v.id % 2) * 3.4)
+            target = Math.min(target, Math.max(15, c.vs + (along - 48 - v.id * 7) * 0.5))
           }
         }
         if (c.s > BLOCK - 200 && v.s > BLOCK - 360)
@@ -269,15 +284,15 @@ export class Fleet {
         if (!hw && l.to.lanes.length > 2 && !green(l.to, l.ds, p.time) && left > 14)
           target = Math.min(target, Math.sqrt(Math.max(0, 8 * (left - 15))))
         if (hw) {
-          target=Math.min(32,v.cruise)
-          for(const event of p.events.list)if(event.s-v.s<230 && event.s-v.s>-105)
-            v.target=-event.side*7.8
+          target = Math.min(32, v.cruise)
+          for (const event of p.events.list)
+            if (event.s - v.s < 230 && event.s - v.s > -105) v.target = -event.side * 7.8
         }
         if (along > 0 && along < 32 && Math.abs(side) < 2.4)
           target = Math.min(target, Math.max(0, (along - 6) * 0.75))
-        if (hw && v.s > BLOCK-260 && p.chasing) {
+        if (hw && v.s > BLOCK - 260 && p.chasing) {
           v.target = 8
-          target = Math.max(0, (BLOCK-190 - v.s) * 0.4)
+          target = Math.max(0, (BLOCK - 190 - v.s) * 0.4)
         }
       }
       if (turning) target = Math.min(target, Math.sqrt(8 ** 2 + (v.police ? 22 : 9) * Math.max(0, left - 18)))
@@ -290,9 +305,14 @@ export class Fleet {
             v.target = l.road.width - 1.65
             target *= 0.84
           }
-          if (f > 0 && f < clamp(10+(v.speed**2-o.speed**2)/27,25,68) && Math.abs(lateral) < 2.2 && l.dx * o.lane.dx + l.ds * o.lane.ds > 0) {
+          if (
+            f > 0 &&
+            f < clamp(10 + (v.speed ** 2 - o.speed ** 2) / 27, 25, 68) &&
+            Math.abs(lateral) < 2.2 &&
+            l.dx * o.lane.dx + l.ds * o.lane.ds > 0
+          ) {
             if (v.police && f > 6 && l.road.width > 6 && Math.abs(c.speed) > 5)
-              v.target = hw ? (v.offset>0?7.2:-7.2) : o.offset > 0 ? -3.7 : 3.7
+              v.target = hw ? (v.offset > 0 ? 7.2 : -7.2) : o.offset > 0 ? -3.7 : 3.7
             else target = Math.min(target, Math.max(0, o.speed + (f - 7) * 0.7))
           }
         }
@@ -307,16 +327,16 @@ export class Fleet {
       v.roll = M.damp(v.roll, turning && left < 13 ? 0.065 * Math.sign(angle) : 0, 8, step)
       v.speed += accel * step
       v.spin += (step * v.speed) / 0.34
-      const limit=l.road.width-1.2
-      const desired=clamp((clamp(v.target,-limit,limit)-v.offset)*3,-5.4,5.4)
-      v.lateral=M.damp(v.lateral,desired,7,step)
-      v.steer=Math.atan2(v.lateral,Math.max(8,v.speed))
-      v.offset+=v.lateral*step
-      if(v.ramp){
-        const k=clamp((v.ramp-v.s-v.speed*step)/140,0,1)
-        v.offset=8+31*k*k
-        v.steer=-Math.atan(.44*k)
-        if(!k)v.ramp=0
+      const limit = l.road.width - 1.2
+      const desired = clamp((clamp(v.target, -limit, limit) - v.offset) * 3, -5.4, 5.4)
+      v.lateral = M.damp(v.lateral, desired, 7, step)
+      v.steer = Math.atan2(v.lateral, Math.max(8, v.speed))
+      v.offset += v.lateral * step
+      if (v.ramp) {
+        const k = clamp((v.ramp - v.s - v.speed * step) / 140, 0, 1)
+        v.offset = 8 + 31 * k * k
+        v.steer = -Math.atan(0.44 * k)
+        if (!k) v.ramp = 0
       }
       v.u = clamp(
         v.u + step * v.speed * (v.next && left < 13 ? (turning ? 0.65 : 0.5) : 1),
@@ -333,7 +353,7 @@ export class Fleet {
         }
       }
       sample(v)
-      if(hw)v.yaw+=v.steer
+      if (hw) v.yaw += v.steer
     }
     this.capture =
       chasing && nearby >= 2 && front && rear && Math.abs(c.speed) < 1.45

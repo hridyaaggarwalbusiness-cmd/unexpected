@@ -9,9 +9,17 @@ uniform mat4 fromClip,toPrevious,carSpace,worldSpace;
 uniform vec4 traffic[4];
 uniform vec2 resolution;
 uniform float shutter,strength,cap;
+uniform vec3 heat;
 uniform int taps;
 varying vec2 tex;
-vec3 readAt(vec2 uv){return texture2D(picture,uv).rgb;}
+vec3 readAt(vec2 uv){
+ if(heat.z>0.){
+   vec2 r=(uv-heat.xy)*vec2(1.75,1.);
+   float w=1.-smoothstep(.04,.21,length(r));
+   uv.x+=.0022*w*sin(uv.y*218.+heat.z*41.)*sin(uv.x*132.+heat.z*24.);
+ }
+ return texture2D(picture,uv).rgb;
+}
 vec3 sweep(){
  vec3 base=readAt(tex);
  float depth=texture2D(zBuffer,tex).r;
@@ -79,6 +87,7 @@ export class MotionBlur {
       carSpace: new T.Matrix4(),
       worldSpace: new T.Matrix4(),
       resolution: new T.Vector2(),
+      heat: new T.Vector3(),
       shutter: 0,
       strength: 0,
       cap: 0,
@@ -125,7 +134,7 @@ export class MotionBlur {
     const { gl, scene, camera, size } = renderer
     const speed = Math.abs(c.speed),
       t = d.clock
-    const shot=d.pursuit?.events.camera.cut
+    const shot = d.pursuit?.events.camera.cut
     if (
       this.shot !== shot ||
       this.cut !== d.cinema?.cut ||
@@ -145,6 +154,14 @@ export class MotionBlur {
     if (this.active) {
       const target = this.prepareTarget(renderer, low),
         u = this.u
+      const events = d.pursuit?.events
+      const heat = u.heat.value
+      heat.z = 0
+      if (events?.fire > 0 && events.fire < 0.68 && !d.pursuit.reduced) {
+        const origin = events.list.at(-1).ignition
+        place(heat, origin.x, d.game.road.elevation(origin.s) + 4.2, origin.s).project(camera)
+        heat.set(heat.x * 0.5 + 0.5, heat.y * 0.5 + 0.5, heat.z < 1 ? events.fire : 0)
+      }
       u.resolution.value.copy(size)
       u.fromClip.value.copy(camera.projectionMatrixInverse)
       u.worldSpace.value.copy(camera.matrixWorld)

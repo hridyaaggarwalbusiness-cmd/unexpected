@@ -67,7 +67,7 @@ void main(){
   vec2 chart=city?streetData.xy:space;
   vec2 d=space/5.25;
   float width=city?streetData.z:9.2;
-  float portal=smoothstep(${TUNNEL}.,${TUNNEL+5}.,chart.y)*(1.-smoothstep(${PORTAL-4}.,${PORTAL}.,chart.y));
+  float portal=smoothstep(${TUNNEL}.,${TUNNEL + 5}.,chart.y)*(1.-smoothstep(${PORTAL - 4}.,${PORTAL}.,chart.y));
   float dist=distance(cameraPosition,point);
   vec3 v=normalize(cameraPosition-point);
   float g=texture2D(asphalt,d).r;

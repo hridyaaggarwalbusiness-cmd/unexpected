@@ -273,7 +273,11 @@ export function scenery(scene, road, kit) {
       const coast =
         side < 0 &&
         ds &&
-        ((a.x === 0 && (a.s < 4110 || (a.s >= 4610 && a.s < BORDER + 180) || (a.s >= BORDER + 180 && a.s < BORDER + 340))) || a.x < 0)
+        ((a.x === 0 &&
+          (a.s < 4110 ||
+            (a.s >= 4610 && a.s < BORDER + 180) ||
+            (a.s >= BORDER + 180 && a.s < BORDER + 340))) ||
+          a.x < 0)
       const villa = !second && (a.x >= 257 || (a.x === 172 && side > 0 && ds))
       const angle = Math.atan2(-side * ds, -side * dx)
       const origin = a.s === START ? 0 : a.radius
@@ -364,7 +368,7 @@ export function scenery(scene, road, kit) {
         }
         continue
       }
-      for (let t = origin + 16; t < end - 21;) {
+      for (let t = origin + 16; t < end - 21; ) {
         const widthHouse = Math.min(end - t - 3, 16 + rng() * 15)
         const center = t + widthHouse / 2
         const at = (pool, z, y, w, h, d, c, range, rx = 0, off = 0) => {
@@ -431,13 +435,13 @@ export function scenery(scene, road, kit) {
   const land = landscape(group, road, kit)
   function highway() {
     for (let s = MOTORWAY + 10; s < BORDER - 9; s += 5) {
-      const merge = ramps.some(end => s <= end && s >= end - 145)
+      const merge = ramps.some((end) => s <= end && s >= end - 145)
       const inside = s >= TUNNEL && s < PORTAL
       const pitch = Math.atan((road.elevation(s + 2.5) - road.elevation(s - 2.5)) / 5)
       for (const side of [-1, 1]) {
         put(structure, 10.3 * side, s, -0.52, 2.3, 1.21, 5.32, zinc, 423, 0, pitch)
         put(detail, 9.7 * side, s, 0.135, 0.27, 0.3, 5.12, sand, 220, 0, pitch)
-        if(merge && side===1) continue
+        if (merge && side === 1) continue
         if (inside) {
           put(structure, side * 10.68, s, 3.88, 1.1, 8.4, 5.2, 0x65656a, 418, 0, pitch)
           put(detail, side * 10.04, s, 2.3, 0.24, 4.81, 4.87, 0x9da5a3, 175, 0, pitch)
@@ -466,25 +470,41 @@ export function scenery(scene, road, kit) {
       }
       if (s < 6950) {
         // Freight yards, corrugated containers and loading cranes.
-        put(structure, 32,s,-1,46,1.92,5.6,zinc,460,0,pitch)
-        if(s%15===0 && !merge) for(let j=0;j<3;j++){
-          const x=18+j*4
-          for(let i=0;i<=j%2;i++){
-            put(structure,x,s,1.4+2.8*i,2.6,2.78,12.2,pick([0x973423,0x204864,0xdbc9a4,0x15555d]),400)
-            for(let k=-5;k<=5;k++) put(detail,x-1.32,s+k,1.4+2.8*i,.06,2.7,.14,slate,95)
+        put(structure, 32, s, -1, 46, 1.92, 5.6, zinc, 460, 0, pitch)
+        if (s % 15 === 0 && !merge)
+          for (let j = 0; j < 3; j++) {
+            const x = 18 + j * 4
+            for (let i = 0; i <= j % 2; i++) {
+              put(
+                structure,
+                x,
+                s,
+                1.4 + 2.8 * i,
+                2.6,
+                2.78,
+                12.2,
+                pick([0x973423, 0x204864, 0xdbc9a4, 0x15555d]),
+                400,
+              )
+              for (let k = -5; k <= 5; k++)
+                put(detail, x - 1.32, s + k, 1.4 + 2.8 * i, 0.06, 2.7, 0.14, slate, 95)
+            }
           }
-        }
-        if(s%120===0) {
-          for(const x of [15,46])put(structure,x,s,10,1.2,20,1.4,0xb74727,490)
-          put(structure,32,s,20,46,2,2,0xb74727,490)
-          put(structure,24,s,15,.2,9,.2,slate,300)
+        if (s % 120 === 0) {
+          for (const x of [15, 46]) put(structure, x, s, 10, 1.2, 20, 1.4, 0xb74727, 490)
+          put(structure, 32, s, 20, 46, 2, 2, 0xb74727, 490)
+          put(structure, 24, s, 15, 0.2, 9, 0.2, slate, 300)
         }
         continue
       }
-      if (s>=10475 && s < BORDER-740) {
-        if(s%30===0) lamp(-10.3,s,0)
-        if(s%10===0)put(structure,-9.52,s,.52,.58,1.1,10.2,0xb4b0a5,350,0,pitch)
-        if(!merge && s%20===0)put(blocks,37+rng()*23,s,5,20,12+30*rng(),18,0xa5adaf,420)
+      if (s >= 10475 && s < BORDER - 740) {
+        if (!merge && s % 15 === 0) {
+          tree(14 + rng() * 5, s, 0, 1.46, true)
+          put(structure, 17, s, -1.35, 15, 2.65, 15.41, 0x69684a, 360, 0, pitch)
+        }
+        if (s % 30 === 0) lamp(-10.3, s, 0)
+        if (s % 10 === 0) put(structure, -9.52, s, 0.52, 0.58, 1.1, 10.2, 0xb4b0a5, 350, 0, pitch)
+        if (!merge && s % 20 === 0) put(blocks, 37 + rng() * 23, s, 5, 20, 12 + 30 * rng(), 18, 0xa5adaf, 420)
         continue
       }
       if (s < BORDER - 740 && !merge) {
@@ -577,7 +597,7 @@ export function scenery(scene, road, kit) {
     clock.value = t
     if (group.visible) stream.update(car, low, camera)
     land.visible = car.s > 2700
-    if(land.visible)land.stream(car.s)
+    if (land.visible) land.stream(car.s)
   }
 }
 
@@ -585,7 +605,7 @@ export function scenery(scene, road, kit) {
 // highway. Fog separates the near forest from the pale summit line.
 function landscape(parent, road, kit) {
   const rng = random(3392)
-  const chunks=[]
+  const chunks = []
   const group = new T.Group(),
     v = new T.Vector3()
   parent.add(group)
@@ -617,7 +637,7 @@ function landscape(parent, road, kit) {
     const mesh = new T.Mesh(geo, material)
     mesh.layers.set(1)
     group.add(mesh)
-    chunks.push({geo,stride:(rows-1)*6})
+    chunks.push({ geo, stride: (rows - 1) * 6 })
   }
   // Sample two scales of the same rock scan along the contour of each
   // ridge. The height tint and low bands of mist keep the layers distinct.
@@ -710,12 +730,10 @@ function landscape(parent, road, kit) {
       new T.MeshLambertMaterial({ vertexColors: true }),
     )
   // Cull terrain outside the local fog range in both directions.
-  landRange()
-  function landRange(){
-    group.stream=s=>{
-      const first=Math.max(0,Math.floor((s-3380-1250)/10))
-      for(const {geo,stride} of chunks)geo.setDrawRange(first*stride,252*stride)
-    }
+
+  group.stream = (s) => {
+    const first = Math.max(0, Math.floor((s - 3380 - 1250) / 10))
+    for (const { geo, stride } of chunks) geo.setDrawRange(first * stride, 252 * stride)
   }
   return group
 }

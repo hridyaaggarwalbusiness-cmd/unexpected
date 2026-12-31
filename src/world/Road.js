@@ -38,8 +38,9 @@ export class Road {
         D.rampRise +
         D.landingRise +
         1.15 * (1 - Math.cos(t / 88)) +
-        18 * (MathUtils.smoothstep(s, MOTORWAY + LENGTH*.23, MOTORWAY + LENGTH*.41) -
-              MathUtils.smoothstep(s, MOTORWAY + LENGTH*.58, MOTORWAY + LENGTH*.75)) +
+        18 *
+          (MathUtils.smoothstep(s, MOTORWAY + LENGTH * 0.23, MOTORWAY + LENGTH * 0.41) -
+            MathUtils.smoothstep(s, MOTORWAY + LENGTH * 0.58, MOTORWAY + LENGTH * 0.75)) +
         5.5 * (MathUtils.smoothstep(s, 4830, 5170) - MathUtils.smoothstep(s, 5210, 5540))
       )
     }

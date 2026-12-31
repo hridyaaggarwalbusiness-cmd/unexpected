@@ -78,30 +78,34 @@ export class Patrol {
           this.clips[id] = clip
         })
         .catch(() => {}) // Subtitle remains available offline.
-    const crunch=layer('noise',582),shards=layer('noise',5450),steel=layer('sawtooth',107),
-      spring=layer('sine',88),boom=layer('sine',48),scrape=layer('noise',2020)
-    for(const v of [steel,scrape,crunch,boom])v.node.connect(delay)
-    p.sound=(type,force,x,s)=>{
-      const c=p.d.game.car
-      const distance=Math.hypot(c.x-x,c.s-s)
-      const gain=force/(1+distance/68)
-      const pulse=(v,level,decay,hz)=>{
-        const now=ctx.currentTime
-        v.pan.setTargetAtTime(clamp((x-c.x)/Math.max(7,distance),-1,1),now,.012)
-        v.freq.setTargetAtTime(hz*Math.sqrt(p.d.scale),now,.013)
-        engine.pulse(v.amp,gain*level,decay/Math.max(.5,p.d.scale))
+    const crunch = layer('noise', 582),
+      shards = layer('noise', 5450),
+      steel = layer('sawtooth', 107),
+      spring = layer('sine', 88),
+      boom = layer('sine', 48),
+      scrape = layer('noise', 2020)
+    for (const v of [steel, scrape, crunch, boom]) v.node.connect(delay)
+    p.sound = (type, force, x, s) => {
+      const c = p.d.game.car
+      const distance = Math.hypot(c.x - x, c.s - s)
+      const gain = force / (1 + distance / 68)
+      const pulse = (v, level, decay, hz) => {
+        const now = ctx.currentTime
+        v.pan.setTargetAtTime(clamp((x - c.x) / Math.max(7, distance), -1, 1), now, 0.012)
+        v.freq.setTargetAtTime(hz * Math.sqrt(p.d.scale), now, 0.013)
+        engine.pulse(v.amp, gain * level, decay / Math.max(0.5, p.d.scale))
       }
-      if(type==='scrape'||type==='sparks')pulse(scrape,.43,.21,1700+force*730)
-      if(type==='glass')pulse(shards,.32,.48,5640)
-      if(type==='ground'||type==='panels'||type==='glass'){
-        pulse(crunch,.65,.42,540)
-        pulse(steel,.084,.28,129)
-        pulse(spring,.27,.48,86)
+      if (type === 'scrape' || type === 'sparks') pulse(scrape, 0.43, 0.21, 1700 + force * 730)
+      if (type === 'glass') pulse(shards, 0.32, 0.48, 5640)
+      if (type === 'ground' || type === 'panels' || type === 'glass') {
+        pulse(crunch, 0.65, 0.42, 540)
+        pulse(steel, 0.084, 0.28, 129)
+        pulse(spring, 0.27, 0.48, 86)
       }
-      if(type==='fire'){
-        pulse(boom,.55,1.7,52)
-        pulse(crunch,1.8,1.36,137)
-        pulse(shards,.22,.81,2300)
+      if (type === 'fire') {
+        pulse(boom, 0.55, 1.7, 52)
+        pulse(crunch, 1.8, 1.36, 137)
+        pulse(shards, 0.22, 0.81, 2300)
       }
     }
   }

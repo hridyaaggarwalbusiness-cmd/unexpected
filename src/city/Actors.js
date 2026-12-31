@@ -1,4 +1,4 @@
-import {FleetModels,models} from '../vehicle/FleetModels.js'
+import { FleetModels, models } from '../vehicle/FleetModels.js'
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
 import { place, heading } from '../world/Path.js'
@@ -43,9 +43,9 @@ export function actors(scene, road, p, kit, uniforms) {
     roughness: 0.38,
     metalness: 0.34,
   })
-  const fleet=new FleetModels(group,kit)
+  const fleet = new FleetModels(group, kit)
   const model = {}
-  for (const n of ['wheel','air'])
+  for (const n of ['wheel', 'air'])
     model[n] = batch(kit.model[n], finish, n === 'wheel' ? 200 : 35, n !== 'wheel')
   const plain = new T.MeshLambertMaterial()
   const hard = batch(cube, plain, 670, true),
@@ -53,12 +53,12 @@ export function actors(scene, road, p, kit, uniforms) {
   const stone = batch(
     kit.model.stone,
     new T.MeshStandardMaterial({ map: kit.rock, normalMap: kit.rockNormal }),
-    10,
+    20,
     true,
   )
   const cones = batch(new T.ConeGeometry(0.25, 1, 9), plain, 28)
   const plate = batch(new T.PlaneGeometry(), lettering('AZURE   POLICE', '#16243a'), 55)
-  const freight=batch(new T.PlaneGeometry(),lettering("CAPE FREIGHT","#12445d"),2)
+  const freight = batch(new T.PlaneGeometry(), lettering('CAPE FREIGHT', '#12445d'), 2)
   const sign = batch(new T.PlaneGeometry(), lettering('↓   BREAK THROUGH   ↓', '#c25b07'), 5)
   const circle = gradient()
   const haze = batch(
@@ -88,17 +88,21 @@ export function actors(scene, road, p, kit, uniforms) {
     94,
   )
   // Noise is evaluated only on a handful of small, camera-facing quads.
-  const flameClock={value:0}
-  const plumes=batch(new T.PlaneGeometry(),new T.ShaderMaterial({
-    uniforms:{clock:flameClock},transparent:true,depthWrite:false,
-    vertexShader:`
+  const flameClock = { value: 0 }
+  const plumes = batch(
+    new T.PlaneGeometry(),
+    new T.ShaderMaterial({
+      uniforms: { clock: flameClock },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
       varying vec2 st;
       varying vec3 tint;
       void main(){
         st=uv; tint=instanceColor;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`
+      fragmentShader: `
       varying vec2 st;
       varying vec3 tint;
       uniform float clock;
@@ -124,12 +128,18 @@ export function actors(scene, road, p, kit, uniforms) {
         gl_FragColor=vec4(mix(soot,heat,smoothstep(.04,.48,tint.r+d*.6-.36)),alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`
-  }),64)
-  const chips=batch(new T.TetrahedronGeometry(1),new T.MeshStandardMaterial({metalness:.67,roughness:.2}),140)
-  const flashLight=new T.PointLight(0xff8a31,0,23,1.7)
-  flashLight.layers.enable(1)
-  group.add(flashLight)
+      }`,
+    }),
+    64,
+  )
+  const chips = batch(
+    new T.TetrahedronGeometry(1),
+    new T.MeshStandardMaterial({ metalness: 0.67, roughness: 0.2 }),
+    140,
+  )
+  // Use the existing local light uniform. Adding a PointLight to the
+  // streamed group changes the light count for every shader at city entry.
+  const ignition = new T.Vector3()
   const disc = batch(
     new T.CircleGeometry(1, 32),
     new T.MeshBasicMaterial({ transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false }),
@@ -145,6 +155,7 @@ export function actors(scene, road, p, kit, uniforms) {
     }),
     1,
   )
+  const restore = new T.Matrix4()
   const pose = new T.Object3D(),
     local = new T.Object3D(),
     vec = new T.Vector3(),
@@ -176,32 +187,69 @@ export function actors(scene, road, p, kit, uniforms) {
   }
   function vehicle(v, x, s, yaw, police = false, strength = 1) {
     const name = v.model ?? v.kind
-    const [l,w,h]=models[name]
-    const col=police?white:colors[(v.id??2)%colors.length]
-    const slope=(road.elevation(s+1)-road.elevation(s-1))*.5
-    frame(x,s,.046,yaw,slope*Math.cos(yaw),-slope*Math.sin(yaw))
-    part(shadow,0,0,0,w*3.23,2*l+1.8,1,white,0,-Math.PI/2)
-    const pivot=v.com||.6
-    frame(x,s,(v.lift||0)+pivot-(v.compression||0),yaw,(v.pitch||0)+slope*Math.cos(yaw),(v.roll||0)-slope*Math.sin(yaw))
+    const [l, w, h] = models[name]
+    const col = police ? white : colors[(v.id ?? 2) % colors.length]
+    const slope = (road.elevation(s + 1) - road.elevation(s - 1)) * 0.5
+    frame(x, s, 0.046, yaw, slope * Math.cos(yaw), -slope * Math.sin(yaw))
+    part(shadow, 0, 0, 0, w * 3.23, 2 * l + 1.8, 1, white, 0, -Math.PI / 2)
+    const pivot = v.com || 0.6
+    frame(
+      x,
+      s,
+      (v.lift || 0) + pivot - (v.compression || 0),
+      yaw,
+      (v.pitch || 0) + slope * Math.cos(yaw),
+      (v.roll || 0) - slope * Math.sin(yaw),
+    )
     pose.translateY(-pivot)
     pose.updateMatrix()
-    const close=p.events.camera.shot?.target===v
-    fleet.draw(pose,v,name,col,cam,close)
-    const near=v.lod===2
-    if(!v.lod&&!police)return
+    const close = p.events.camera.shot?.target === v
+    fleet.draw(pose, v, name, col, cam, close)
+    const near = v.lod === 2
+    const front = v.damage > 0.55 && v.crush === 'front' ? l - 0.42 : l
+    const rear = v.damage > 0.55 && v.crush === 'rear' ? l - 0.39 : l
+    if (!v.lod && !police) return
     for (const sign of [-1, 1]) {
       part(
         lamps,
         sign * 0.65,
         0.68,
-        l + .047,
+        rear + 0.047,
         0.45,
         0.11,
         0.06,
         v.indicator === sign && p.time % 1 < 0.45 ? amber : v.braking ? red : 0xb32319,
       )
-      if (police || near)
-        part(lamps, sign * 0.64, 0.61, -l-.052, 0.44, 0.108, 0.06, bulb)
+      if (police || near) part(lamps, sign * 0.64, 0.665, -front - 0.052, 0.44, 0.027, 0.036, bulb)
+    }
+    if (near)
+      for (const side of [-1, 1])
+        for (const lamp of [0.565, 0.731]) {
+          part(lamps, side * lamp, 0.603, -front - 0.049, 0.111, 0.063, 0.037, bulb)
+        }
+    if (v.detached && v.agePhysical < 1.7) {
+      // Separate geometry, inherited velocity and a short ballistic bounce.
+      const a = v.detached,
+        t = v.agePhysical
+      const old = restore.copy(pose.matrix)
+      const f = (1 - Math.exp(-1.6 * t)) * 0.625
+      frame(
+        a.x + a.vx * f - a.side * t * 2,
+        a.s + a.vs * f,
+        0.19 + Math.max(0, t * (3.7 - 4.9 * t)),
+        a.yaw + t * 2.3,
+        t * 4,
+      )
+      fleet.part(name + 'Bumpers', 0, 0, 0, col)
+      frame(
+        a.x + a.vx * f + a.side * t * 3,
+        a.s + a.vs * f,
+        0.08 + Math.max(0, t * (4.2 - 4.9 * t)),
+        a.yaw - t * 4,
+        t * 6,
+      )
+      fleet.part(name + 'Mirrors', 0, 0, 0, col)
+      pose.matrix.copy(old)
     }
     if (!police) return
     const left = strength > 0.05 ? flash(x, s, v.id || 0, strength) : 0
@@ -209,40 +257,65 @@ export function actors(scene, road, p, kit, uniforms) {
       const hot = sign === 1 ? left : !left
       const active = hot && strength > 0.08
       const tint = active ? (sign > 0 ? red : blue) : sign > 0 ? 0x782128 : 0x243879
-      part(lamps, sign * 0.38, h+.125, 0, 0.64, 0.14, 0.31, tint)
-      part(lamps, sign * 0.24, 0.6, -l-.075, 0.22, 0.08, 0.05, tint)
+      part(lamps, sign * 0.38, h + 0.125, 0, 0.64, 0.14, 0.31, tint)
+      part(lamps, sign * 0.24, 0.6, -front - 0.075, 0.22, 0.08, 0.05, tint)
       if (near) {
-
-        if(active){
-          const o=fire.temp
-          o.position.set(sign*.39,h+.13,0).applyMatrix4(pose.matrix)
+        if (active) {
+          const o = fire.temp
+          o.position.set(sign * 0.39, h + 0.13, 0).applyMatrix4(pose.matrix)
           o.quaternion.copy(cam.quaternion)
-          o.scale.set(1.47,.38,1)
+          o.scale.set(1.47, 0.38, 1)
           fire.put(tint)
         }
       }
     }
-    if(v.lod)part(plate, 0, .792, l+.046, 1.01, .169, 1, white)
+    if (v.lod) part(plate, 0, 0.792, rear + 0.046, 1.01, 0.169, 1, white)
   }
-  const rng=random(78),particles=Array.from({length:390},()=>({life:0}))
-  let cursor=0
-  p.effect=(x,s,kind,power,vx=0,vs=0)=>{
-    const flame=kind==='fire',gas=flame||kind==='dust'||kind==='spray'
-    const count=Math.ceil((flame?53:kind==='scrape'?11:gas?14:27)*(.38+.62*power)*(p.low?.7:1))
-    for(let i=0;i<count;i++){
-      const a=particles[cursor++%particles.length]
-      const spark=kind==='sparks'||kind==='scrape'||flame&&i%4===0
-      const speed=(flame?10:gas?4:17)*(.3+.7*power)
-      const t=rng()
-      Object.assign(a,{x,s,kind,time:p.time,spark,gas:gas&&!spark,
-        life:flame?1.5+rng():kind==='spray'?.35:gas?.8+rng():spark?.14+rng()*.36:.55+rng()*.67,
-        vx:(rng()-.5)*speed+vx*.34,
-        vs:(rng()-.5)*speed+vs*(kind==='spray'?-.43:spark?.43:.6),
-        vy:rng()*(flame?12:spark?4:gas?5:9)*(.55+.45*power),
-        h:kind==='scrape'?.17:kind==='spray'?.06:.34+rng()*.77,r:t,
-        size:flame?3.7+rng()*5:gas?1.5+rng()*2.8:kind==='panels'&&i<5?.16+.19*t:.025+t*.078})
+  const rng = random(78),
+    particles = Array.from({ length: 390 }, () => ({ life: 0 }))
+  let cursor = 0
+  p.effect = (x, s, kind, power, vx = 0, vs = 0) => {
+    const flame = kind === 'fire',
+      gas = flame || kind === 'dust' || kind === 'spray'
+    const count = Math.ceil(
+      (flame ? 53 : kind === 'scrape' ? 11 : gas ? 14 : 27) * (0.38 + 0.62 * power) * (p.low ? 0.7 : 1),
+    )
+    for (let i = 0; i < count; i++) {
+      const a = particles[cursor++ % particles.length]
+      const spark = kind === 'sparks' || kind === 'scrape' || (flame && i % 4 === 0)
+      const speed = (flame ? 10 : gas ? 4 : 17) * (0.3 + 0.7 * power)
+      const t = rng()
+      Object.assign(a, {
+        x,
+        s,
+        kind,
+        time: p.time,
+        spark,
+        gas: gas && !spark,
+        life: flame
+          ? 1.5 + rng()
+          : kind === 'spray'
+            ? 0.35
+            : gas
+              ? 0.8 + rng()
+              : spark
+                ? 0.14 + rng() * 0.36
+                : 0.55 + rng() * 0.67,
+        vx: (rng() - 0.5) * speed + vx * 0.34,
+        vs: (rng() - 0.5) * speed + vs * (kind === 'spray' ? -0.43 : spark ? 0.43 : 0.6),
+        vy: rng() * (flame ? 12 : spark ? 4 : gas ? 5 : 9) * (0.55 + 0.45 * power),
+        h: kind === 'scrape' ? 0.17 : kind === 'spray' ? 0.06 : 0.34 + rng() * 0.77,
+        r: t,
+        size: flame
+          ? 3.7 + rng() * 5
+          : gas
+            ? 1.5 + rng() * 2.8
+            : kind === 'panels' && i < 5
+              ? 0.16 + 0.19 * t
+              : 0.025 + t * 0.078,
+      })
     }
-    p.sound?.(kind,power,x,s)
+    p.sound?.(kind, power, x, s)
   }
   p.clear = () => {
     for (const a of particles) a.life = 0
@@ -257,42 +330,46 @@ export function actors(scene, road, p, kit, uniforms) {
       haze.put(0x6c6b66)
     }
   }
-  const plumeColor=new T.Color()
-  function effects(){
-    flameClock.value=p.time
-    for(const a of particles){
-      const t=p.time-a.time
-      if(!a.life||t>a.life||t<0)continue
-      const u=t/a.life
-      const x=a.x+a.vx*t,s=a.s+a.vs*t,h=a.h+t*(a.vy-4.9*t)
-      if(a.gas){
-        const flame=a.kind==='fire', b=flame?plumes:haze
-        if(b.count>=b.instanceMatrix.count)continue
-        const o=b.temp
-        place(o.position,x,road.elevation(s)+a.h+t*(1+a.vy*.57),s)
+  const plumeColor = new T.Color()
+  function effects() {
+    flameClock.value = p.time
+    for (const a of particles) {
+      const t = p.time - a.time
+      if (!a.life || t > a.life || t < 0) continue
+      const u = t / a.life
+      const x = a.x + a.vx * t,
+        s = a.s + a.vs * t,
+        h = a.h + t * (a.vy - 4.9 * t)
+      if (a.gas) {
+        const flame = a.kind === 'fire',
+          b = flame ? plumes : haze
+        if (b.count >= b.instanceMatrix.count) continue
+        const o = b.temp
+        place(o.position, x, road.elevation(s) + a.h + t * (1 + a.vy * 0.57), s)
         o.quaternion.copy(cam.quaternion)
-        o.rotateZ(a.r*6+t*.38)
-        o.scale.setScalar(a.size*Math.min(1,4*t+.25)*(1-.68*u))
-        if(flame)b.put(plumeColor.setRGB(1-smooth(t,.13,.84+a.r*.26),1-u,a.r))
-        else b.put(a.kind==='spray'?0xc0d6dc:0xb9ab95)
-      }else if(a.spark){
-        if(h<0)continue
-        frame(x,s,h,Math.atan2(a.vx,a.vs),Math.atan2(a.vy-9.8*t,Math.hypot(a.vx,a.vs)))
-        part(lamps,0,0,0,.017,.017,(.17+a.r*.58)*(1-u),a.r>.72?bulb:amber)
-      }else{
-        frame(x,s,h>0?h:.04+Math.abs(h)*.16,t*13,t*19)
-        if(a.size>.15)part(hard,0,0,0,a.size*2.6,.043,a.size,slate)
-        else part(chips,0,0,0,a.size,.024,a.size*1.8,a.kind==='glass'?0xcedeeb:0x79716a)
+        o.rotateZ(a.r * 6 + t * 0.38)
+        o.scale.setScalar(a.size * Math.min(1, 4 * t + 0.25) * (1 - 0.68 * u))
+        if (flame) b.put(plumeColor.setRGB(1 - smooth(t, 0.13, 0.84 + a.r * 0.26), 1 - u, a.r))
+        else b.put(a.kind === 'spray' ? 0xc0d6dc : 0xb9ab95)
+      } else if (a.spark) {
+        if (h < 0) continue
+        frame(x, s, h, Math.atan2(a.vx, a.vs), Math.atan2(a.vy - 9.8 * t, Math.hypot(a.vx, a.vs)))
+        part(lamps, 0, 0, 0, 0.017, 0.017, (0.17 + a.r * 0.58) * (1 - u), a.r > 0.72 ? bulb : amber)
+      } else {
+        frame(x, s, h > 0 ? h : 0.04 + Math.abs(h) * 0.16, t * 13, t * 19)
+        if (a.size > 0.15) part(hard, 0, 0, 0, a.size * 2.6, 0.043, a.size, slate)
+        else part(chips, 0, 0, 0, a.size, 0.024, a.size * 1.8, a.kind === 'glass' ? 0xcedeeb : 0x79716a)
       }
     }
   }
   function blockade(e) {
-    const t=Math.max(0,e.breach),k=smooth(t,0,.57)*e.momentum||0
-    if(!k){
-      frame(0,BLOCK,0)
-      part(sign,0,2.52,0,4,.93,1,white)
+    const t = Math.max(0, e.breach),
+      k = smooth(t, 0, 0.57) * e.momentum || 0
+    if (e.breach < 0) {
+      frame(0, BLOCK, 0)
+      part(sign, 0, 2.52, 0, 4, 0.93, 1, white)
     }
-    for(const side of [-1,1]){
+    for (const side of [-1, 1]) {
       for (let i = 0; i < 8; i++) {
         frame(
           e.gap + side * (0.55 + i * 1.14 + 3.4 * k),
@@ -308,19 +385,18 @@ export function actors(scene, road, p, kit, uniforms) {
       for (let i = 0; i < 6; i++)
         part(hard, -1.28 + 0.51 * i, 0.67, 0, 0.5, 0.73, 0.27, i % 2 ? 0xd84521 : ivory)
       for (const b of [-1, 1]) part(hard, b, 0.35, 0, 0.13, 0.68, 0.49, slate)
-
     }
-    if(e.fire>=0&&e.fire<1.15){
-      const pos=e.list.at(-1).ignition
-      const k=Math.min(1,12*e.fire)*(1-e.fire/1.15)
-      uniforms.ignition.value.set(pos.x,pos.s,k)
-      place(flashLight.position,pos.x,road.elevation(pos.s)+2,pos.s)
-      flashLight.intensity=k*185
-      if(e.fire<.24){
-        const o=fire.temp
-        o.position.copy(flashLight.position)
+    if (e.fire >= 0 && e.fire < 1.15) {
+      const pos = e.list.at(-1).ignition
+      const k = Math.min(1, 12 * e.fire) * (1 - e.fire / 1.15)
+      uniforms.ignition.value.set(pos.x, pos.s, k)
+      place(ignition, pos.x, road.elevation(pos.s) + 2, pos.s)
+
+      if (e.fire < 0.24) {
+        const o = fire.temp
+        o.position.copy(ignition)
         o.quaternion.copy(cam.quaternion)
-        o.scale.set(13,6,1).multiplyScalar(1-e.fire/.24)
+        o.scale.set(13, 6, 1).multiplyScalar(1 - e.fire / 0.24)
         fire.put(bulb)
       }
     }
@@ -358,7 +434,7 @@ export function actors(scene, road, p, kit, uniforms) {
     for (const pool of pools) pool.count = 0
     fleet.begin()
     count = 0
-    flashLight.intensity=0
+
     uniforms.spot.value.z = uniforms.ignition.value.z = 0
     for (const v of flashes) v.w = 0
     const e = p.events
@@ -380,22 +456,32 @@ export function actors(scene, road, p, kit, uniforms) {
             part(hard, -sign * 0.56 * bend, -0.22, 0, 0.16, 1.09, 0.14, slate, 0, 0, 0.71 * sign * bend)
           }
         }
+        if (event.kind === 'rockfall' && event.fired) {
+          // Opening seams on the highway cut above the release point.
+          for (let i = 0; i < 8; i++) {
+            frame(11.9, event.s + i * 1.46 - 4, 6 + Math.sin(i) * 1.7)
+            part(stone, 0, 0, 0, 1.43, 5.4, 2.3, 0x847268, 0.34, i * 0.38, 0.18)
+            part(hard, -1.13, 0.16, 0, 0.12, 4.71, 0.14, 0x342b27, 0.08, 0.39 * Math.sin(4 * i))
+          }
+        }
         for (const a of event.parts) {
           if (a.kind === 'rock') {
             frame(a.x, a.s, a.y, a.yaw, 0, a.roll)
             part(stone, 0, 0, 0, a.w, a.w, a.w, white)
           } else if (a.kind === 'trailer') {
             frame(a.x, a.s, 0.04, a.yaw)
-            part(hard,0,.83,0,2.62,.29,12,slate)
-            part(hard,a.shift,2.39,0,2.59,2.78,11.91,0xc9d0cd)
-            for(const side of [-1,1]){
-              for(let j=0;j<32;j++)part(hard,a.shift+side*1.3,2.39,5.68-j*.367,.046,2.67,.093,0x939e9f)
-              part(hard,a.shift+side*.647,2.42,6,1.231,2.65,.08,0xadb4b6)
-              for(const latch of [.36,.89])part(hard,a.shift+side*latch,2.43,6.08,.053,2.54,.062,slate)
-              part(lamps,side*1.09,.75,6.03,.31,.14,.045,red)
-              for(let j=-5;j<=5;j++)part(lamps,side*1.35,.84,j,.045,.052,.16,amber)
+            part(hard, 0, 0.83, 0, 2.62, 0.29, 12, slate)
+            part(hard, a.shift, 2.39, 0, 2.59, 2.78, 11.91, 0xc9d0cd)
+            for (const side of [-1, 1]) {
+              for (let j = 0; j < 32; j++)
+                part(hard, a.shift + side * 1.3, 2.39, 5.68 - j * 0.367, 0.046, 2.67, 0.093, 0x939e9f)
+              part(hard, a.shift + side * 0.647, 2.42, 6, 1.231, 2.65, 0.08, 0xadb4b6)
+              for (const latch of [0.36, 0.89])
+                part(hard, a.shift + side * latch, 2.43, 6.08, 0.053, 2.54, 0.062, slate)
+              part(lamps, side * 1.09, 0.75, 6.03, 0.31, 0.14, 0.045, red)
+              for (let j = -5; j <= 5; j++) part(lamps, side * 1.35, 0.84, j, 0.045, 0.052, 0.16, amber)
             }
-            part(freight,0,1.45,6.09,1.86,.41,1,white)
+            part(freight, 0, 1.45, 6.09, 1.86, 0.41, 1, white)
             part(hard, 0, 1.46, 0, 2.79, 0.51, 12.06, 0x21556b)
             for (const sign of [-1, 1])
               for (const j of [3, 4, 5])
@@ -403,8 +489,7 @@ export function actors(scene, road, p, kit, uniforms) {
           } else {
             a.braking = true
             vehicle(a, a.x, a.s, a.yaw, a.police, p.fade)
-            if (a.damage || a.kind==='truck' && event.fired)
-              smoke(a.x, a.s, 0.67, event.age, 0.75)
+            if (a.damage || (a.kind === 'truck' && event.fired)) smoke(a.x, a.s, 0.67, event.age, 0.75)
           }
         }
       }
@@ -428,7 +513,9 @@ export function actors(scene, road, p, kit, uniforms) {
     effects()
     const lamp = flashes[0]
     place(light, lamp.x, road.elevation(lamp.y) + 1, lamp.y)
-    kit.light.value.set(light.x, light.y, light.z, lamp.w * (lamp.z ? 1 : -1))
+    const intensity = uniforms.ignition.value.z
+    if (intensity > 0) kit.light.value.set(ignition.x, ignition.y, ignition.z, 2 + intensity)
+    else kit.light.value.set(light.x, light.y, light.z, lamp.w * (lamp.z ? 1 : -1))
     fleet.end()
     for (const pool of pools) pool.flush()
   }

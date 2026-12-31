@@ -41,7 +41,7 @@ async function init() {
   let last = 0
   let lastPhysics = 0
   const simulate = (time) => {
-    d.pursuit.reduced=ui.reduced
+    d.pursuit.reduced = ui.reduced
     if (time <= lastPhysics) return
     if (lastPhysics) game.advance((time - lastPhysics) * 0.001)
     lastPhysics = time
@@ -143,7 +143,7 @@ async function init() {
       if (game.phase === 'intro') rig.intro(car)
       else rig.update(car, Math.min(0.1, dt))
       if (game.phase !== 'intro') rig.disaster(car, d, ui.reduced)
-      document.body.classList.toggle("cutaway",!!d.pursuit.events.camera.shot && game.phase==="driving")
+      document.body.classList.toggle('cutaway', !!d.pursuit.events.camera.shot && game.phase === 'driving')
       const scale = renderer.scale
       renderer.measure(dt, game.phase === 'driving')
       renderer.blur.mode = ui.blur
