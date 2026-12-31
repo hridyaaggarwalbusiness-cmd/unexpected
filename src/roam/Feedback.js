@@ -169,13 +169,13 @@ export class Feedback {
       o.lift = Math.max(0, o.lift + dt * o.vy)
       if (o.lift > 0) o.tilt = Math.min(Math.PI / 2, o.tilt + dt * 7)
       else o.vy = 0
-      const floor=w.land.getRoadHeight(o.x,-o.s)
-      const sea=waterHeight(o.x,o.s,t)
-      if(floor+o.lift<sea && !o.wet) {
-        o.wet=true
-        w.kit.water?.disturb(o.x,o.s,t,clamp(Math.abs(o.vy)*.2+.35,.4,2))
-        this.burst({x:o.x,s:o.s,y:sea},0xe0fbff)
-        o.until=Math.min(o.until,t+2.4)
+      const floor = w.land.getRoadHeight(o.x, -o.s)
+      const sea = waterHeight(o.x, o.s, t)
+      if (floor + o.lift < sea && !o.wet) {
+        o.wet = true
+        w.kit.water?.disturb(o.x, o.s, t, clamp(Math.abs(o.vy) * 0.2 + 0.35, 0.4, 2))
+        this.burst({ x: o.x, s: o.s, y: sea }, 0xe0fbff)
+        o.until = Math.min(o.until, t + 2.4)
       }
       place(p, o.x, floor + o.lift, o.s)
       if (o.type === 'cone')
@@ -198,31 +198,40 @@ export class Feedback {
     if (t > this.next && (wet || v > 0.35)) {
       this.next = t + (wet ? 0.105 : w.vehicle ? 0.043 : 0.29)
       if (wet) {
-        const boat=w.boat, ski=boat?.type==='jet-ski', car=w.vehicle
-        const swim=w.mode==='SWIMMING'
-        const power=boat?Math.min(1.6,.18+v*.076):car?Math.min(1.4,.1+v*.069):swim?.41:.24
-        const beam=boat?(ski?.54:1.26):car?.91:swim?.46:.17
-        const moving=v>.45
-        this.next=t+(boat||car?0.092:swim?.18:.24)
-        if(moving||swim)for(const k of [-1,1]){
-          const stroke=swim?Math.cos(t*4+k*Math.PI*.5):0
-          if(swim && stroke<0)continue
-          const pt=offset(c,k*beam,boat?(ski?-1.05:-3.65):car?1.38:stroke*.52)
-          w.kit.water?.disturb(pt.x,pt.s,t,power)
-          if(car||boat){
-            const bow=offset(c,k*beam,car?-1.35:ski?.82:2.77)
-            w.kit.water?.disturb(bow.x,bow.s,t,power*.7)
+        const boat = w.boat,
+          ski = boat?.type === 'jet-ski',
+          car = w.vehicle
+        const swim = w.mode === 'SWIMMING'
+        const power = boat
+          ? Math.min(1.6, 0.18 + v * 0.076)
+          : car
+            ? Math.min(1.4, 0.1 + v * 0.069)
+            : swim
+              ? 0.41
+              : 0.24
+        const beam = boat ? (ski ? 0.54 : 1.26) : car ? 0.91 : swim ? 0.46 : 0.17
+        const moving = v > 0.45
+        this.next = t + (boat || car ? 0.092 : swim ? 0.18 : 0.24)
+        if (moving || swim)
+          for (const k of [-1, 1]) {
+            const stroke = swim ? Math.cos(t * 4 + k * Math.PI * 0.5) : 0
+            if (swim && stroke < 0) continue
+            const pt = offset(c, k * beam, boat ? (ski ? -1.05 : -3.65) : car ? 1.38 : stroke * 0.52)
+            w.kit.water?.disturb(pt.x, pt.s, t, power)
+            if (car || boat) {
+              const bow = offset(c, k * beam, car ? -1.35 : ski ? 0.82 : 2.77)
+              w.kit.water?.disturb(bow.x, bow.s, t, power * 0.7)
+            }
+            const y = waterHeight(pt.x, pt.s, t)
+            for (let i = 0; i < Math.min(7, v * (boat ? 0.38 : 0.22)); i++) {
+              const e = this.emit('debris', pt, y, 0.36, 0xd7fbff)
+              const back = clamp(v * (0.14 + 0.25 * this.rng()), 0, 7)
+              e.vx += k * power * 2 * Math.cos(c.yaw) - back * Math.sin(c.yaw)
+              e.vs -= k * power * 2 * Math.sin(c.yaw) + back * Math.cos(c.yaw)
+              e.vy *= clamp(power + 0.25, 0.35, 1.3)
+            }
+            if (boat && v > 2) this.emit('wake', pt, 0, 1.82, 0xacdede, c.yaw + k * 0.42, k)
           }
-          const y=waterHeight(pt.x,pt.s,t)
-          for(let i=0;i<Math.min(7,v*(boat?.38:.22));i++){
-            const e=this.emit('debris',pt,y,.36,0xd7fbff)
-            const back=clamp(v*(.14+.25*this.rng()),0,7)
-            e.vx+=k*power*2*Math.cos(c.yaw)-back*Math.sin(c.yaw)
-            e.vs-=k*power*2*Math.sin(c.yaw)+back*Math.cos(c.yaw)
-            e.vy*=clamp(power+.25,.35,1.3)
-          }
-          if(boat&&v>2)this.emit('wake',pt,0,1.82,0xacdede,c.yaw+k*.42,k)
-        }
       } else if (w.vehicle && c.contacts && dirt[ground.kind]) {
         for (const k of [-1, 1]) {
           const pt = offset(c, k * 0.8, -1.4),

@@ -1,6 +1,6 @@
 import { quarter } from '../city/Network.js'
 import { interiorContains } from '../city/Places.js'
-import { jobs, listOffers } from './Activities.js'
+import { jobs } from './Activities.js'
 import { distance } from './Terrain.js'
 import { nearestAccess } from './Access.js'
 import { specs } from './Motion.js'
@@ -159,22 +159,65 @@ export class Panel {
     )
   }
   board() {
-    this.show('City jobs', 'Choose an activity to see its objective.')
+    this.show('City jobs', 'Choose a job to review the route and reward.')
     const w = this.w
+    const category = (title, keys = []) => {
+      const label = document.createElement('h4')
+      label.textContent = title
+      this.content.append(label)
+      for (const k of keys) this.button(jobs[k][0] + '   ·   $' + jobs[k][2], () => this.offer(k))
+    }
+    category('Passenger transport', ['fare', 'urgent'])
+    category('Delivery contracts', ['delivery', 'luxury'])
     if ((w.save.data.rep[quarter(w.c.x, w.c.s)] || 0) >= 2)
       this.button('Priority courier   ·   $960', () => this.offer('priority'))
-    for (const k of listOffers) this.button(jobs[k][0] + '   ·   $' + jobs[k][2], () => this.offer(k))
+    category('Street challenges', ['race', 'speed', 'stunt'])
+    category('Police pursuits')
+    this.button(
+      'Highway escape',
+      () => {
+        this.show(
+          'Highway escape',
+          'Replay the pursuit to Bellavista. Your purchases and balance are kept. No cash reward.',
+        )
+        this.button('Accept', () => {
+          this.close()
+          w.remember()
+          w.game.retryPursuit()
+        })
+        this.button('Decline', () => this.close())
+      },
+      !!w.wanted.level,
+    )
+    category('Marina activities', ['rescue'])
+    category('Special missions')
+    for (const [type, k] of [
+      ['bank', 'vault'],
+      ['viewpoint', 'vista'],
+    ]) {
+      const l = w.kit.locations.find((o) => o.type === type)
+      if (l)
+        this.button(jobs[k][0] + '   ·   $' + jobs[k][2], () => {
+          this.show(jobs[k][0], jobs[k][3] + '   Visit ' + l.title + ' to start.')
+          this.button('Set waypoint', () => {
+            w.waypoint = l.entrance
+            this.close()
+          })
+          this.button('Decline', () => this.close())
+        })
+    }
   }
   offer(kind, npc) {
     const w = this.w,
       [name, seconds, pay, text] = jobs[kind]
-    this.show(name, text + '   ' + seconds + ' s  ·  $' + pay + ' base')
+    const plan = w.missions.plan(kind, npc)
+    this.show(name, text + '   ·   ' + plan.name + '   ·   ' + seconds + ' s  ·  $' + pay + ' base')
     this.npc = npc
     this.button(
       'Accept',
       () => {
         this.close()
-        if (!w.missions.start(kind, npc)) w.notify('Finish your current activity first')
+        if (!w.missions.start(kind, npc, plan)) w.notify('Finish your current activity first')
       },
       !!w.missions.active || !!w.wanted.level,
     )
@@ -188,14 +231,24 @@ export class Panel {
       c = w.c
     if (w.transition || w.boat || w.mode === 'SWIMMING') return
     const offer = w.missions.offer
-    if (offer && distance(offer.point, c) < (w.vehicle ? 9 : 3.4) && w.land.grid.clear(c, offer.point))
-      return ['Accept ' + offer.title, () => this.offer(offer.kind, offer.actor)]
-    if (w.vehicle) return
+    const nearby =
+      offer &&
+      !w.wanted.level &&
+      Math.abs(c.speed) < 3 &&
+      distance(offer.point, c) < (w.vehicle ? 8 : 3.4) &&
+      w.land.grid.clear(c, offer.point)
+    const action = nearby
+      ? [
+          offer.actor ? 'Talk' : offer.kind === 'delivery' ? 'Accept delivery' : offer.title,
+          () => this.offer(offer.kind, offer.actor),
+        ]
+      : undefined
+    if (w.vehicle) return action
     let closest = 2.85,
       npc
     for (const a of w.kit.population.pedestrians.values()) {
       const d = distance(c, a)
-      if (d > closest || a.hidden || a === w.missions.active?.actor) continue
+      if (d > closest || a.fall || a.hidden || a === w.missions.active?.actor) continue
       if (
         (a.x - c.x) * Math.sin(w.orbit) + (a.s - c.s) * Math.cos(w.orbit) < -0.23 * d ||
         !w.land.grid.clear(c, a)
@@ -213,6 +266,7 @@ export class Panel {
       if (!inside && !w.land.grid.clear(c, l.entrance)) continue
       return [l.title, () => this.business(l)]
     }
+    if (action) return action
     if (npc) return ['Talk', () => this.talk(npc)]
   }
   interact() {

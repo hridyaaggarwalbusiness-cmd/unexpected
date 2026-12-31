@@ -1029,10 +1029,10 @@ function landscape(parent, road, kit, clock) {
   )
   // Deep ocean beyond the resolved, interactive near coast.
   const sea = new T.ShaderMaterial({
-    uniforms:{clock},
-    vertexShader:`varying vec3 P;
+    uniforms: { clock },
+    vertexShader: `varying vec3 P;
       void main(){P=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 P;uniform float clock;
+    fragmentShader: `varying vec3 P;uniform float clock;
       void main(){
         vec3 v=normalize(cameraPosition-P);
         vec2 q=P.xz;
@@ -1043,10 +1043,13 @@ function landscape(parent, road, kit, clock) {
         gl_FragColor=vec4(mix(c,vec3(.42,.56,.64),smoothstep(115.,405.,distance(P,cameraPosition))),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`
+      }`,
   })
-  ribbon(5,(i,j,s)=>[[-1000,-528,-386,-200,490][j],
-    s<4630||s>BORDER+142?53.9:60.8,0xffffff],sea)
+  ribbon(
+    5,
+    (i, j, s) => [[-1000, -528, -386, -200, 490][j], s < 4630 || s > BORDER + 142 ? 53.9 : 60.8, 0xffffff],
+    sea,
+  )
   for (const side of [-1, 1])
     ribbon(
       2,

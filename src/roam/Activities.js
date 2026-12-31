@@ -64,11 +64,11 @@ export class Activities {
     this.ambient = null
   }
   get target() {
-    return this.active?.goal || this.w.waypoint || this.offer?.point
+    return this.active?.goal || this.w.waypoint
   }
   get title() {
     const a = this.active
-    if (!a) return this.w.waypoint ? 'Waypoint' : this.offer?.title
+    if (!a) return this.w.waypoint ? 'Waypoint' : undefined
     return jobs[a.kind][0] + '  ·  ' + Math.ceil(a.remaining) + ' s'
   }
   locksExit() {
@@ -90,7 +90,10 @@ export class Activities {
   director() {
     const w = this.w,
       c = w.c
-    if (this.offer?.actor && w.kit.population.pedestrians.get(this.offer.actor.id) !== this.offer.actor) {
+    if (
+      this.offer?.actor &&
+      (this.offer.actor.fall || w.kit.population.pedestrians.get(this.offer.actor.id) !== this.offer.actor)
+    ) {
       this.offer = null
       this.next = w.time + 7
     }
@@ -109,7 +112,7 @@ export class Activities {
         ? 'rescue'
         : listOffers[(this.index - 1) % listOffers.length]
     const npc = [...w.kit.population.pedestrians.values()]
-      .filter((a) => !a.activity && !a.edge.cross && distance(a, c) < 47)
+      .filter((a) => !a.fall && !a.hidden && !a.activity && !a.edge.cross && distance(a, c) < 47)
       .sort((a, b) => distance(a, c) - distance(b, c))[0]
     const ride = ['fare', 'urgent'].includes(kind)
     const point =
@@ -126,7 +129,6 @@ export class Activities {
                 : hotel
     this.offer = { kind, actor: ride ? npc : null, point, title: jobs[kind][0] }
     this.next = w.time + 38
-    w.notify(jobs[kind][0] + '   ·   E nearby or Tab for jobs')
     if (!first && !this.ambient) {
       const road = nearest(c.x, c.s),
         u = station(road, c.x, c.s),
@@ -159,7 +161,6 @@ export class Activities {
         placeCar(i === 4 ? 'sport' : 'hatch', lane, along)
         const job = i === 4 ? 'race' : 'stranded'
         this.offer = { kind: job, point: driver, title: jobs[job][0], roadside: true }
-        w.notify(this.offer.title + '   ·   E beside the car')
       }
       if (i === 1) {
         placeCar('sport', dir * 2, 65)
@@ -198,7 +199,52 @@ export class Activities {
       if (this.offer?.roadside) this.offer = null
     }
   }
-  start(kind, npc) {
+  // Freeze the route while its offer is on screen. Accepting the job uses
+  // the exact same drop-off, even for a procedurally selected passenger.
+  plan(kind, npc) {
+    const choose = (arr) => arr[Math.floor(this.rng() * arr.length)]
+    if (kind === 'fare' || kind === 'urgent') {
+      const destination = choose(
+        [port, cafe, marina, pt(4, 12568)].filter((p) => distance(npc || hotel, p) > 100),
+      )
+      return {
+        destination,
+        name:
+          destination === port
+            ? 'Porto Cargo'
+            : destination === cafe
+              ? 'Onda Bar'
+              : destination === marina
+                ? 'Porto Nautica'
+                : 'Veloce GT',
+      }
+    }
+    if (kind === 'delivery' || kind === 'priority') {
+      const destination = choose([marina, cafe])
+      return {
+        destination,
+        name: destination === marina ? 'Porto Cargo → Porto Nautica' : 'Porto Cargo → Onda Bar',
+      }
+    }
+    if (kind === 'race' || kind === 'speed') {
+      const route = choose(routes)
+      return {
+        route,
+        name: quarter(route[0].x, route[0].s) + ' → ' + quarter(route.at(-1).x, route.at(-1).s),
+      }
+    }
+    if (kind === 'stunt') {
+      const ramp = choose(ramps)
+      return { ramp, name: quarter(ramp.x, ramp.s) + ' ramp' }
+    }
+    return {
+      name:
+        { rescue: 'Porto Nautica → Outer bay → Pier', vista: 'Belvedere', vault: 'Banca Ligure → Depot' }[
+          kind
+        ] || 'Officina 08',
+    }
+  }
+  start(kind, npc, plan = this.plan(kind, npc)) {
     const w = this.w
     if (!jobs[kind] || this.active || w.transition || w.wanted?.level) return false
     const variants = w.kit.population.variants
@@ -211,12 +257,14 @@ export class Activities {
     const roadside = this.offer?.roadside ? this.offer.point : null
     this.state = 'ACCEPTED'
     this.retry = this.offer = null
-    const choose = (arr) => arr[Math.floor(this.rng() * arr.length)]
+    w.waypoint = null
+    w.p.exploreNav = null
+    if (w.panel) w.panel.next = 0
     if (kind === 'fare' || kind === 'urgent' || kind === 'stranded') {
       a.pickup = npc ? pt(npc.x, npc.s) : hotel
       a.goal = a.pickup
       a.text = 'Stop beside the passenger'
-      a.destination = choose([port, cafe, marina, pt(4, 12568)].filter((p) => distance(a.pickup, p) > 100))
+      a.destination = plan.destination
       if (kind === 'stranded') {
         a.goal = a.pickup = roadside || pt(4, 12568)
         a.destination = pt(490, 12724)
@@ -228,6 +276,7 @@ export class Activities {
     }
     if (kind === 'delivery' || kind === 'priority') {
       a.goal = port
+      a.destination = plan.destination
       a.text = 'Collect the parcel at Porto Cargo'
     }
     if (kind === 'luxury') {
@@ -242,7 +291,7 @@ export class Activities {
       a.text = 'Enter the silver Veloce · F'
     }
     if (kind === 'race' || kind === 'speed') {
-      a.route = choose(routes)
+      a.route = plan.route
       a.goal = a.route[0]
       a.text = 'Drive to the start gate'
     }
@@ -252,7 +301,7 @@ export class Activities {
       a.swimmer = pt(-314 - this.rng() * 31, 12758 + this.rng() * 82)
     }
     if (kind === 'stunt') {
-      a.goal = choose(ramps)
+      a.goal = plan.ramp
       a.text = 'Approach from the south · launch north'
     }
     if (kind === 'vista') {
@@ -266,7 +315,7 @@ export class Activities {
       w.wanted.report(3)
     }
     this.state = 'ACTIVE'
-    w.notify(a.text)
+    w.until = 0
     return true
   }
   finish(success, reason = 'Time expired') {
@@ -274,6 +323,9 @@ export class Activities {
       w = this.w
     if (!a) return
     this.active = null
+    w.p.exploreNav = null
+    if (w.panel) w.panel.next = 0
+    w.scenic = 0
     this.state = success ? 'COMPLETED' : 'FAILED'
     if (success) {
       const base = jobs[a.kind][2],
@@ -288,8 +340,8 @@ export class Activities {
         w.notify(jobs[a.kind][0] + ' complete   +$' + reward)
       }
     } else {
-      this.retry = a.kind
-      w.notify(reason + '   ·   G  Retry')
+      this.retry = reason === 'Cancelled' || a.kind === 'vault' || a.kind === 'vista' ? null : a.kind
+      w.notify(reason + (this.retry ? '   ·   G  Retry' : ''))
     }
     if (a.actor) {
       a.actor.heldUntil = 0
@@ -322,18 +374,28 @@ export class Activities {
       case 'fare':
       case 'stranded':
       case 'urgent': {
-        if (a.stage === 'accepted' && stop && w.vehicle && !w.transition && w.land.grid.clear(c, a.goal)) {
+        if (
+          a.stage === 'accepted' &&
+          stop &&
+          distance(c, a.goal) < 7.5 &&
+          w.vehicle &&
+          !w.transition &&
+          w.land.grid.clear(c, a.goal)
+        ) {
+          if (!this.passengerDoor(a, false)) break
           a.stage = 'boarding'
+          a.boardTime = clamp(distance(a.pickup, doorPoint(w.vehicle, a.side)) * 0.345 + 0.55, 1.65, 3.55)
           a.since = w.time
           a.carriage = w.vehicle
           a.text = 'Passenger boarding'
           if (a.actor) a.actor.hidden = true
         }
-        if (a.stage === 'boarding' && w.time - a.since > 2) {
+        if (a.stage === 'boarding' && w.time - a.since > a.boardTime) {
           a.stage = 'riding'
           a.goal = a.destination
           a.text = 'Drive smoothly · stop at the marker'
         } else if (a.stage === 'riding' && stop) {
+          if (!this.passengerDoor(a, true)) break
           a.stage = 'leaving'
           a.since = w.time
           a.text = 'Dropping off passenger'
@@ -345,7 +407,7 @@ export class Activities {
         if (stop) {
           if (a.stage === 'carrying') return this.finish(true)
           a.stage = 'carrying'
-          a.goal = this.rng() < 0.5 ? marina : cafe
+          a.goal = a.destination
           a.text = 'Deliver the parcel · stop at the marker'
         }
         break
@@ -422,6 +484,23 @@ export class Activities {
         if (w.scenic <= w.time) return this.finish(true)
     }
   }
+  passengerDoor(a, leaving) {
+    const w = this.w,
+      v = w.vehicle
+    const first =
+      !leaving && distance(a.pickup, doorPoint(v, -1)) < distance(a.pickup, doorPoint(v, 1)) ? -1 : 1
+    for (const side of [first, -first]) {
+      const p = doorPoint(v, side)
+      const approach = leaving ? offset(v, side * 2.65, 0) : a.pickup
+      if (w.blocked(p.x, p.s, 0.27, v, false, undefined, a.actor) || !w.land.grid.clear(approach, p, 0.23))
+        continue
+      if (leaving && w.blocked(approach.x, approach.s, 0.27, v)) continue
+      a.side = side
+      return true
+    }
+    a.text = 'Move to a clear kerb'
+    return false
+  }
   draw() {
     const a = this.active,
       w = this.w,
@@ -456,10 +535,10 @@ export class Activities {
           w.time,
         )
       const leaving = a.stage === 'leaving',
-        u = leaving ? 1 - (w.time - a.since) / 1.65 : clamp((w.time - a.since) / 2, 0, 1)
-      const p = doorPoint(v, 1),
+        u = leaving ? 1 - (w.time - a.since) / 1.65 : clamp((w.time - a.since) / a.boardTime, 0, 1)
+      const p = doorPoint(v, a.side),
         seat = seatPoint(v, 1),
-        outside = leaving ? offset(v, 3, 0) : a.pickup
+        outside = leaving ? offset(v, a.side * 2.65, 0) : a.pickup
       const t = M.smoothstep(u, 0.65, 1),
         f = clamp(u / 0.65, 0, 1)
       const x = M.lerp(M.lerp(outside.x, p.x, f), seat.x, t),

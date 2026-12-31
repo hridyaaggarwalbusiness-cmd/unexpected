@@ -260,7 +260,6 @@ export class CrashRig {
         this.resolve(a, b, p, c, this.contact)
       }
     for (const v of list) if (v !== c) v.touchingPlayer = v.overlapsPlayer
-
   }
   resolve(a, b, p, c, n) {
     const player = a === c

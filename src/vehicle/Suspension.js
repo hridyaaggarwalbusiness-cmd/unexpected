@@ -48,7 +48,9 @@ export class Suspension {
         // Damping acts across the spring. Damping absolute vertical velocity
         // would bottom out the suspension on a long climb at high speed.
         const roadVy = dt && w.contact ? Math.max(-4, Math.min(4, (ground - w.ground) / dt)) : 0
-        const force = spring * (compression + load) - (car.settle ? 1.19 : car.city ? 1.18 : 1) * damping * (w.vy - roadVy)
+        const force =
+          spring * (compression + load) -
+          (car.settle ? 1.19 : car.city ? 1.18 : 1) * damping * (w.vy - roadVy)
         w.vy += Math.max(-C.gravity, Math.min(75, force)) * dt
         contacts++
       } else w.vy -= C.gravity * dt

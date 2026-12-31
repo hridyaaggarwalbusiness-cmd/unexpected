@@ -436,82 +436,127 @@ test('walk, jog, sprint and reverse converge without orbit feedback', () => {
   w.run(160)
   const held = w.input.held
   held.add('KeyW')
-  for (const [key,speed] of [['KeyC',1.82],['',4.05],['ShiftLeft',6.85]]) {
-    if(key)held.add(key)
+  for (const [key, speed] of [
+    ['KeyC', 1.82],
+    ['', 4.05],
+    ['ShiftLeft', 6.85],
+  ]) {
+    if (key) held.add(key)
     w.run(145)
-    assert.ok(Math.abs(w.walker.pace-speed)<.04)
+    assert.ok(Math.abs(w.walker.pace - speed) < 0.04)
     held.delete(key)
   }
   held.clear()
   held.add('KeyS')
-  for(let i=0;i<225;i++){
-    const a=w.orbit
+  for (let i = 0; i < 225; i++) {
+    const a = w.orbit
     w.run(1)
-    assert.ok(Math.abs(w.orbit-a)<.036)
+    assert.ok(Math.abs(w.orbit - a) < 0.036)
   }
-  assert.ok(Math.cos(w.orbit)<-.99)
+  assert.ok(Math.cos(w.orbit) < -0.99)
   held.clear()
   held.add('KeyD')
   w.run(210)
-  const a=w.orbit
+  const a = w.orbit
   w.run(210)
-  assert.ok(Math.abs(a-w.orbit)<.01)
-  w.orbit+=.9
-  w.mouse=1
-  w.manual=w.time+1
-  const manual=w.orbit
+  assert.ok(Math.abs(a - w.orbit) < 0.01)
+  w.orbit += 0.9
+  w.mouse = 1
+  w.manual = w.time + 1
+  const manual = w.orbit
   w.run(80)
-  assert.equal(w.orbit,manual)
+  assert.equal(w.orbit, manual)
   w.run(255)
-  assert.ok(Math.cos(w.orbit-w.c.yaw)>.995)
+  assert.ok(Math.cos(w.orbit - w.c.yaw) > 0.995)
 })
 
-test('thin wall stops the swept nose once and permits immediate reverse or local recovery',()=>{
-  const w=world()
-  w.at(2,12559)
-  w.land.grid.add(0,12578,25,.08)
-  let hits=0
-  w.addEventListener('impact',()=>hits++)
-  w.c.speed=80
+test('thin wall stops the swept nose once and permits immediate reverse or local recovery', () => {
+  const w = world()
+  w.at(2, 12559)
+  w.land.grid.add(0, 12578, 25, 0.08)
+  let hits = 0
+  w.addEventListener('impact', () => hits++)
+  w.c.speed = 80
   w.input.held.add('KeyW')
   w.run(270)
-  assert.ok(w.c.s>12575 && w.c.s<12575.7,String(w.c.s))
-  assert.equal(hits,1)
+  assert.ok(w.c.s > 12575 && w.c.s < 12575.7, String(w.c.s))
+  assert.equal(hits, 1)
   assert.ok(w.stuck)
   w.input.held.clear()
   w.input.held.add('KeyS')
   w.run(60)
-  assert.ok(w.c.speed<-.5 && w.c.s<12575.5,[w.c.speed,w.c.s].join(' '))
+  assert.ok(w.c.speed < -0.5 && w.c.s < 12575.5, [w.c.speed, w.c.s].join(' '))
   w.input.held.clear()
   w.input.held.add('KeyW')
   w.run(650)
   assert.ok(w.stuck)
-  const start={x:w.c.x,s:w.c.s}
+  const start = { x: w.c.x, s: w.c.s }
   w.key('KeyB')
-  assert.ok(distance(start,w.c)>2 && distance(start,w.c)<19 && !w.stuck)
-  assert.ok(!w.drive.contacts.find(w,w.c,0,0).body)
+  assert.ok(distance(start, w.c) > 2 && distance(start, w.c) < 19 && !w.stuck)
+  assert.ok(!w.drive.contacts.find(w, w.c, 0, 0).body)
 })
-test('oblique impacts preserve tangential velocity and separate normally',()=>{
-  const w=world()
-  w.at(2,12559,.56)
-  w.land.grid.add(2,12562,30,.1)
-  Object.assign(w.c,{vx:42,vs:68,speed:80})
-  w.drive.contacts.advance(w,w.c,1/120)
-  assert.ok(w.c.vx>41 && Math.abs(w.c.vs)<.01 && w.c.speed>41)
+test('oblique impacts preserve tangential velocity and separate normally', () => {
+  const w = world()
+  w.at(2, 12559, 0.56)
+  w.land.grid.add(2, 12562, 30, 0.1)
+  Object.assign(w.c, { vx: 42, vs: 68, speed: 80 })
+  w.drive.contacts.advance(w, w.c, 1 / 120)
+  assert.ok(w.c.vx > 41 && Math.abs(w.c.vs) < 0.01 && w.c.speed > 41)
 })
-test('pedestrian contacts transfer limited momentum, report once and recover',async()=>{
-  const { fallStep }=await import('../src/city/Impacts.js')
-  for(const speed of [2,9,25]){
-    const w=world()
+test('pedestrian contacts transfer limited momentum, report once and recover', async () => {
+  const { fallStep } = await import('../src/city/Impacts.js')
+  for (const speed of [2, 9, 25]) {
+    const w = world()
     w.run(6)
-    const a=w.kit.population.pedestrians.values().next().value
-    Object.assign(a,{x:w.c.x,s:w.c.s+2.43,yaw:0})
-    w.c.speed=speed
+    const a = w.kit.population.pedestrians.values().next().value
+    Object.assign(a, { x: w.c.x, s: w.c.s + 2.43, yaw: 0 })
+    w.c.speed = speed
     w.run(2)
-    assert.ok(a.fall && w.c.speed>speed*.87)
-    assert.equal(w.wanted.level,speed>12?2:speed>5?1:0)
-    assert.equal(!!a.fall.joints,speed>12)
-    for(let n=0;n<150&&a.fall;n++)fallStep(w,a,1/30,n/30)
+    assert.ok(a.fall && w.c.speed > speed * 0.87)
+    assert.equal(w.wanted.level, speed > 12 ? 2 : speed > 5 ? 1 : 0)
+    assert.equal(!!a.fall.joints, speed > 12)
+    for (let n = 0; n < 150 && a.fall; n++) fallStep(w, a, 1 / 30, n / 30)
     assert.ok(!a.fall && Number.isFinite(a.yaw))
   }
+})
+test('unaccepted jobs stay off the map and a cancelled route cannot reactivate', () => {
+  const w = world(),
+    m = w.missions
+  w.run(1100)
+  assert.ok(m.offer)
+  assert.ok(!m.target && !m.active && !m.title && !w.until)
+  const plan = m.plan('delivery')
+  assert.ok(m.start('delivery', null, plan))
+  w.at(m.target.x, m.target.s)
+  w.run(2)
+  assert.equal(m.target, plan.destination)
+  w.key('KeyX')
+  w.key('KeyG')
+  assert.ok(!m.target && !m.active && !m.retry && !w.p.exploreNav)
+  m.start('speed')
+  m.finish(false)
+  w.key('KeyG')
+  assert.equal(m.active.kind, 'speed')
+  assert.equal(m.active.index, 0)
+})
+test('continuous mouse turn through a full circle, then automatic corner follow', () => {
+  const w = world()
+  w.key('KeyF')
+  w.run(160)
+  Object.assign(w.c, { x: 0, s: 12910 })
+  w.input.held.add('KeyW')
+  w.input.held.add('ShiftLeft')
+  const start = w.orbit
+  for (let j = 0; j < 360; j++) {
+    w.mouse = j + 1
+    w.orbit += Math.PI / 180
+    w.manual = w.time + 0.25
+    w.run(1)
+    assert.ok(Math.cos(w.orbit - w.c.yaw) > 0.96)
+  }
+  assert.ok(Math.abs(w.orbit - start - 2 * Math.PI) < 0.001)
+  w.input.held.clear()
+  w.input.held.add('KeyA')
+  w.run(230)
+  assert.ok(Math.cos(w.c.yaw - w.orbit) > 0.99 && Math.sin(w.orbit - start) < -0.96)
 })

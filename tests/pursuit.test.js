@@ -186,13 +186,7 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
       }
     }
     if (i === 0)
-      for (const name of [
-        'jackknife',
-        'rockfall',
-        'tunnel',
-        'pileup',
-        'blockade',
-      ])
+      for (const name of ['jackknife', 'rockfall', 'tunnel', 'pileup', 'blockade'])
         assert.ok(shots.has(name), name)
     assert.equal(shots.size, 5)
     assert.equal(fx.length, 1)
@@ -441,13 +435,17 @@ test('pursuit framing holds a steady horizon alongside police and contains the w
   const g = city(1)
   g.retryPursuit()
   g.input.gas = true
-  const p = g.director.pursuit, cam = new PerspectiveCamera(56, 16/9, 0.12, 5000)
-  const rig = new Rig(cam, g.road, p.fleet), point = new Vector3(), dir = new Vector3()
-  let last, count = 0
+  const p = g.director.pursuit,
+    cam = new PerspectiveCamera(56, 16 / 9, 0.12, 5000)
+  const rig = new Rig(cam, g.road, p.fleet),
+    point = new Vector3(),
+    dir = new Vector3()
+  let last,
+    count = 0
   const framed = new Set()
   for (let i = 0; i < 9000 && !p.finished; i++) {
-    g.advance(1/60)
-    rig.update(g.view, 1/60)
+    g.advance(1 / 60)
+    rig.update(g.view, 1 / 60)
     rig.disaster(g.view, g.director, false)
     cam.updateMatrixWorld()
     const shot = p.events.camera.shot

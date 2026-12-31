@@ -15,13 +15,22 @@ export function seatPoint(v, side = -1) {
 export function nearestAccess(w) {
   const { c, mode, vehicle, boat, land } = w
   if (mode === 'WATERCRAFT') {
-    if (distance(c, boat.boarding) < 7 && pier(boat.boarding.x, boat.boarding.s) &&
-        !w.blocked(boat.boarding.x,boat.boarding.s,.32) && land.grid.clear(c,boat.boarding))
+    if (
+      distance(c, boat.boarding) < 7 &&
+      pier(boat.boarding.x, boat.boarding.s) &&
+      !w.blocked(boat.boarding.x, boat.boarding.s, 0.32) &&
+      land.grid.clear(c, boat.boarding)
+    )
       return { boat, point: boat.boarding }
     // A different pier may be closer than the original berth.
-    for(const s of [12723,12774,12825,12876]){
-      const point={x:Math.max(-276,Math.min(-241,c.x)),s}
-      if(distance(c,point)<(boat.type==='jet-ski'?4.7:4.8+2.4*Math.abs(Math.sin(c.yaw)))&&!w.blocked(point.x,s,.32)&&land.grid.clear(c,point))return {boat,point}
+    for (const s of [12723, 12774, 12825, 12876]) {
+      const point = { x: Math.max(-276, Math.min(-241, c.x)), s }
+      if (
+        distance(c, point) < (boat.type === 'jet-ski' ? 4.7 : 4.8 + 2.4 * Math.abs(Math.sin(c.yaw))) &&
+        !w.blocked(point.x, s, 0.32) &&
+        land.grid.clear(c, point)
+      )
+        return { boat, point }
     }
     for (const side of [1, -1]) {
       const point = offset(c, side * (boat.type === 'jet-ski' ? 1.1 : 2.1), 0)
@@ -33,7 +42,7 @@ export function nearestAccess(w) {
   let best = Infinity,
     result
   for (const v of driving ? [vehicle] : w.cars) {
-    if ((!driving && v.flood > .36) || v.display || v.locked || distance(v, c) > 4.5) continue
+    if ((!driving && v.flood > 0.36) || v.display || v.locked || distance(v, c) > 4.5) continue
     for (const side of [-1, 1]) {
       const point = doorPoint(v, side)
       const d = driving ? (side === -1 ? 0 : 1) : distance(point, c)
@@ -103,7 +112,14 @@ export function finishAccess(w, a) {
       const h = w.land.getRoadHeight(point.x, -point.s)
       const swim = sea - h > 1.25
       Object.assign(w.c, { x: point.x, s: point.s, y: swim ? sea - 1.32 : h, roll: 0, pitch: 0, rpm: 0 })
-      Object.assign(w.walker, { vy: 0, pace: 0, blend: 0, grounded: !swim, frame: undefined, direction: w.c.yaw })
+      Object.assign(w.walker, {
+        vy: 0,
+        pace: 0,
+        blend: 0,
+        grounded: !swim,
+        frame: undefined,
+        direction: w.c.yaw,
+      })
       if (v?.temporary) w.missions.remove(v)
       w.mode = swim ? 'SWIMMING' : 'ON_FOOT'
       if (swim) w.splash()
@@ -120,7 +136,7 @@ export function finishAccess(w, a) {
       roll: 0,
       pitch: 0,
     })
-    Object.assign(w.c, { x: boat.x, s: boat.s, y: boat.y, yaw: boat.yaw,roll:0,pitch:0 })
+    Object.assign(w.c, { x: boat.x, s: boat.s, y: boat.y, yaw: boat.yaw, roll: 0, pitch: 0 })
     w.mode = 'WATERCRAFT'
   } else w.take(v)
   w.transition = null

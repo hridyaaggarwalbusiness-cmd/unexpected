@@ -422,8 +422,8 @@ export function actors(scene, road, p, kit, uniforms) {
         const o = fire.temp
         o.position.copy(ignition)
         o.quaternion.copy(cam.quaternion)
-        o.scale.set(13, 6, 1).multiplyScalar(1 - e.fire / 0.24)
-        fire.put(bulb)
+        o.scale.set(6.2, 3.6, 1).multiplyScalar((1 - e.fire / 0.24) ** 2)
+        fire.put(0xff852d)
       }
     }
   }

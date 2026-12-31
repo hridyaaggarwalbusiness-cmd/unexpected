@@ -496,7 +496,7 @@ export function pose(
   const height =
     0.927 - 0.038 * weight - 0.043 * weight * Math.cos(phase * tau * 2) - 0.38 * seat - 0.049 * panic
   b[0].position.set(0.012 * sway * (1 - weight), height + 0.48 * jump, -0.12 * seat)
-  b[0].rotation.x=0
+  b[0].rotation.x = 0
   b[0].rotation.y = swing * 0.089 + entry * 1.52
   b[1].rotation.set(
     0.031 * sway + 0.18 * Number(run) + 0.31 * jump + 0.14 * seat,

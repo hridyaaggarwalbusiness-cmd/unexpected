@@ -42,8 +42,8 @@ export async function createWorld(renderer, road, d) {
   const city = new Group()
   const district = scenery(city, road, kit)
   const ocean = kit.water.uniforms
-  ocean.mirror.value=deck.reflection.texture
-  ocean.projector=deck.uniforms.reflection
+  ocean.mirror.value = deck.reflection.texture
+  ocean.projector = deck.uniforms.reflection
   const people = crowd(city, road, kit, d.pursuit)
   const traffic = actors(city, road, d.pursuit, kit, deck.uniforms)
   return {
@@ -75,11 +75,11 @@ export async function createWorld(renderer, road, d) {
         key.position.addScaledVector(axis, snap)
         key.target.position.addScaledVector(axis, snap)
       }
-      const coastal = (car.s>12520 && car.s<13310 && car.x < -192) ||
-        (car.s>3504 && car.s<4620 && car.x < -5)
-      deck.coastal=coastal
-      renderer.blur.coastal=coastal && !renderer.low
-      ocean.reflection.value=coastal ? 1 : 0
+      const coastal =
+        (car.s > 12520 && car.s < 13310 && car.x < -192) || (car.s > 3504 && car.s < 4620 && car.x < -5)
+      deck.coastal = coastal
+      renderer.blur.coastal = coastal && !renderer.low
+      ocean.reflection.value = coastal ? 1 : 0
       district(car, renderer.low, d.clock, renderer.camera, d.rear || !!p.events.camera.shot)
       traffic(car, renderer.camera)
       people(car, renderer.low)

@@ -163,7 +163,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
         place(p, x, y, s)
         pos.push(...p.toArray())
         chart.push(x, s)
-        uv.push(x * 0.093+s*.045, s * 0.096-x*.044)
+        uv.push(x * 0.093 + s * 0.045, s * 0.096 - x * 0.044)
         tint.push(...new T.Color(c).toArray())
         const k = pos.length / 3 - 1
         if (i && j) idx.push(k - nx - 2, k - nx - 1, k, k, k - 1, k - nx - 2)
@@ -190,67 +190,77 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     (i, j) => {
       const s = BORDER + 550 + i * 393,
         x = -221 - j * 94
-      const y = beachHeight(road, x, s) - Math.max(0, -x-277)*.18
+      const y = beachHeight(road, x, s) - Math.max(0, -x - 277) * 0.18
       const c = new T.Color(0xe8c994).lerp(new T.Color(0x977653), 1 - T.MathUtils.smoothstep(y, 60.85, 61.48))
       return [x, s, y, c]
     },
     sand,
   )
-  const water = ocean(kit,clock)
+  const water = ocean(kit, clock)
   // Near-field tiles share edge vertices. The outer strips use progressively
   // longer cells and the distant coast uses the streamed ribbon.
-  const tiles=[]
+  const tiles = []
   // Keep the boundary vertices on the full-resolution lattice to avoid cracks.
   // A single shared index buffer per level covers all the tiles in both ports.
   const indices = []
   const levels = []
-  for(const step of [1,2,4]){
-    const offset=indices.length
-    for(let i=0;i<80;i+=step)for(let j=0;j<144;j+=step){
-      const a=i*145+j, b=a+145*step
-      if(i===0&&step>1){
-        for(let k=0;k<step;k++) indices.push(a+k,a+k+1,b+step)
-        indices.push(a,b+step,b)
-      } else if(i+step===80&&step>1){
-        indices.push(a,a+step,b+step)
-        for(let k=0;k<step;k++) indices.push(a,b+k+1,b+k)
-      }else indices.push(a,a+step,b+step,a,b+step,b)
-    }
-    levels.push([offset,indices.length-offset])
-  }
-  const indexBuffer=new T.Uint16BufferAttribute(indices,1)
-  for(const [left,right,from,to] of [[-219,-530,12518,13318],[-10,-384,3504,4624]]){
-    const nx=144, nz=80
-    for(let start=from;start<to;start+=80){
-      const bed = new Float32Array((nx+1)*(nz+1))
-      const positions=new Float32Array(bed.length*3), chart=new Float32Array(bed.length*2)
-      for(let i=0,k=0;i<=nz;i++)for(let j=0;j<=nx;j++,k++){
-        const x=left-j+(right-left+144)*(j/nx)**4, s=start+i
-        const beach=s>=12900&&s<=13293
-        bed[k]=beach?beachHeight(road,x,s)-Math.max(0,-x-277)*.18:54
-        place(p,x,seaLevel,s)
-        p.toArray(positions,k*3)
-        chart[k*2]=x
-        chart[k*2+1]=s
+  for (const step of [1, 2, 4]) {
+    const offset = indices.length
+    for (let i = 0; i < 80; i += step)
+      for (let j = 0; j < 144; j += step) {
+        const a = i * 145 + j,
+          b = a + 145 * step
+        if (i === 0 && step > 1) {
+          for (let k = 0; k < step; k++) indices.push(a + k, a + k + 1, b + step)
+          indices.push(a, b + step, b)
+        } else if (i + step === 80 && step > 1) {
+          indices.push(a, a + step, b + step)
+          for (let k = 0; k < step; k++) indices.push(a, b + k + 1, b + k)
+        } else indices.push(a, a + step, b + step, a, b + step, b)
       }
-      const tile=new T.Mesh(new T.BufferGeometry(),water)
-      tile.geometry.setAttribute('position',new T.BufferAttribute(positions,3))
-      tile.geometry.setAttribute('chart',new T.BufferAttribute(chart,2))
+    levels.push([offset, indices.length - offset])
+  }
+  const indexBuffer = new T.Uint16BufferAttribute(indices, 1)
+  for (const [left, right, from, to] of [
+    [-219, -530, 12518, 13318],
+    [-10, -384, 3504, 4624],
+  ]) {
+    const nx = 144,
+      nz = 80
+    for (let start = from; start < to; start += 80) {
+      const bed = new Float32Array((nx + 1) * (nz + 1))
+      const positions = new Float32Array(bed.length * 3),
+        chart = new Float32Array(bed.length * 2)
+      for (let i = 0, k = 0; i <= nz; i++)
+        for (let j = 0; j <= nx; j++, k++) {
+          const x = left - j + (right - left + 144) * (j / nx) ** 4,
+            s = start + i
+          const beach = s >= 12900 && s <= 13293
+          bed[k] = beach ? beachHeight(road, x, s) - Math.max(0, -x - 277) * 0.18 : 54
+          place(p, x, seaLevel, s)
+          p.toArray(positions, k * 3)
+          chart[k * 2] = x
+          chart[k * 2 + 1] = s
+        }
+      const tile = new T.Mesh(new T.BufferGeometry(), water)
+      tile.geometry.setAttribute('position', new T.BufferAttribute(positions, 3))
+      tile.geometry.setAttribute('chart', new T.BufferAttribute(chart, 2))
       tile.layers.set(1)
       group.add(tile)
       tile.geometry.setIndex(indexBuffer)
-      tile.geometry.setAttribute('bottom',new T.BufferAttribute(bed,1))
-      tile.renderOrder=-1
-      tiles.push({tile,start,left})
+      tile.geometry.setAttribute('bottom', new T.BufferAttribute(bed, 1))
+      tile.renderOrder = -1
+      tiles.push({ tile, start, left })
     }
   }
-  const capture=kit.water.capture
-  let captured=null
-  for(const {tile} of tiles)tile.onBeforeRender=(renderer,scene,camera)=>{
-    if(captured===camera)return
-    captured=camera
-    capture(renderer,scene,camera)
-  }
+  const capture = kit.water.capture
+  let captured = null
+  for (const { tile } of tiles)
+    tile.onBeforeRender = (renderer, scene, camera) => {
+      if (captured === camera) return
+      captured = camera
+      capture(renderer, scene, camera)
+    }
   const boats = [],
     mat = new T.MeshStandardMaterial({
       vertexColors: true,
@@ -347,30 +357,33 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
   kit.boats = boats
   return (c) => {
     strand.visible = c.s > BORDER + 246 && c.x < 103
-    captured=null
-    for(const {tile,start,left} of tiles){
-      const dist=Math.hypot(Math.max(0,c.x-left),Math.max(0,Math.abs(c.s-start-40)-40))
-      tile.visible=dist<270
-      if(tile.visible)tile.geometry.setDrawRange(...levels[dist<53?0:dist<137?1:2])
+    captured = null
+    for (const { tile, start, left } of tiles) {
+      const dist = Math.hypot(Math.max(0, c.x - left), Math.max(0, Math.abs(c.s - start - 40) - 40))
+      tile.visible = dist < 270
+      if (tile.visible) tile.geometry.setDrawRange(...levels[dist < 53 ? 0 : dist < 137 ? 1 : 2])
     }
-    const hulls=water.uniforms.hulls.value
-    for(const h of hulls)h.set(0,0,0,0)
-    let index=0
+    const hulls = water.uniforms.hulls.value
+    for (const h of hulls) h.set(0, 0, 0, 0)
+    let index = 0
     for (const b of boats) {
       const { mesh, x, s } = b
       mesh.visible = (x - c.x) ** 2 + (s - c.s) ** 2 < 325 ** 2
       if (!mesh.visible) continue
-      if (Math.abs(s-c.s)<33 && Math.abs(x-c.x)<44) {
+      if (Math.abs(s - c.s) < 33 && Math.abs(x - c.x) < 44) {
         // Retain the nearest six silhouettes, including a craft out of berth.
-        let slot=index++
-        if(slot>=hulls.length){
-          let far=(x-c.x)**2+(s-c.s)**2
-          for(let i=0;i<hulls.length;i++){
-            const d=(hulls[i].x-c.x)**2+(hulls[i].y-c.s)**2
-            if(d>far){slot=i;far=d}
+        let slot = index++
+        if (slot >= hulls.length) {
+          let far = (x - c.x) ** 2 + (s - c.s) ** 2
+          for (let i = 0; i < hulls.length; i++) {
+            const d = (hulls[i].x - c.x) ** 2 + (hulls[i].y - c.s) ** 2
+            if (d > far) {
+              slot = i
+              far = d
+            }
           }
         }
-        hulls[slot]?.set(x,s,mesh.scale.x,b.yaw||0)
+        hulls[slot]?.set(x, s, mesh.scale.x, b.yaw || 0)
       }
       if (b.controlled) {
         place(mesh.position, c.x, c.y, c.s)

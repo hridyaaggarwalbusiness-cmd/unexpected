@@ -4,119 +4,169 @@ import { random } from './Network.js'
 export const seaLevel = 60.8
 // Amplitude, chart-space wave vector (rad/m), angular frequency (rad/s).
 const waves = [
-  [0.225, 0.094, 0.043, 0.94], [0.13, 0.216, -0.137, 1.55],
-  [0.088, 0.39, 0.26, 2.11], [0.052, -0.29, 0.68, 2.69],
-  [0.038, 0.86, -0.39, 3.04], [0.022, 1.27, 0.73, 3.79],
-].map(([a,k,l,w]) => [a,k,l,w,0.54*a/Math.hypot(k,l)])
+  [0.225, 0.094, 0.043, 0.94],
+  [0.13, 0.216, -0.137, 1.55],
+  [0.088, 0.39, 0.26, 2.11],
+  [0.052, -0.29, 0.68, 2.69],
+  [0.038, 0.86, -0.39, 3.04],
+  [0.022, 1.27, 0.73, 3.79],
+].map(([a, k, l, w]) => [a, k, l, w, (0.54 * a) / Math.hypot(k, l)])
 
 const { smoothstep } = T.MathUtils
-function attenuation(x,s) {
+function attenuation(x, s) {
   const open = smoothstep(-x, s < 5000 ? 32 : 256, s < 5000 ? 92 : 318)
-  const surf = smoothstep(s,12891,12920)*(1-smoothstep(s,13274,13299))
-  return 0.24 + 0.76*open + 0.16*surf*(1-open)
+  const surf = smoothstep(s, 12891, 12920) * (1 - smoothstep(s, 13274, 13299))
+  return 0.24 + 0.76 * open + 0.16 * surf * (1 - open)
 }
 // Invert horizontal Gerstner drift at the sampling point. The second
 // iteration corrects the first-order phase offset on steep crests.
-function sample(x,s,t,out) {
-  const damping = attenuation(x,s)
-  let u=x, v=s, y=0, dx=0, ds=0
-  for (let pass=0;pass<3;pass++) {
-    dx=ds=y=0
-    for (let i=0;i<waves.length;i++) {
-      const [a,k,l,w,q]=waves[i], phase=u*k+v*l-t*w
-      if(pass<2) {
-        const shift=q*Math.cos(phase)
-        dx+=k*shift
-        ds+=l*shift
+function sample(x, s, t, out) {
+  const damping = attenuation(x, s)
+  let u = x,
+    v = s,
+    y = 0,
+    dx = 0,
+    ds = 0
+  for (let pass = 0; pass < 3; pass++) {
+    dx = ds = y = 0
+    for (let i = 0; i < waves.length; i++) {
+      const [a, k, l, w, q] = waves[i],
+        phase = u * k + v * l - t * w
+      if (pass < 2) {
+        const shift = q * Math.cos(phase)
+        dx += k * shift
+        ds += l * shift
       } else {
-        const h=Math.sin(phase)
-        y+=a*h
-        if(out) {
-          dx+=q*k*w*h
-          ds+=q*l*w*h
+        const h = Math.sin(phase)
+        y += a * h
+        if (out) {
+          dx += q * k * w * h
+          ds += q * l * w * h
         }
       }
     }
-    u=x-damping*dx
-    v=s-damping*ds
+    u = x - damping * dx
+    v = s - damping * ds
   }
-  if(out)out.set(dx*damping,0,ds*damping)
-  return seaLevel+damping*y
+  if (out) out.set(dx * damping, 0, ds * damping)
+  return seaLevel + damping * y
 }
-export const waterHeight = (x,s,t) => sample(x,s,t)
-export function getWaterVelocity(x,s,t,out=new T.Vector3()){
-  sample(x,s,t,out)
-  out.y=(sample(x,s,t+.001)-sample(x,s,t-.001))*500
+export const waterHeight = (x, s, t) => sample(x, s, t)
+export function getWaterVelocity(x, s, t, out = new T.Vector3()) {
+  sample(x, s, t, out)
+  out.y = (sample(x, s, t + 0.001) - sample(x, s, t - 0.001)) * 500
   return out
 }
-export function getWaterNormal(x,s,t,out=new T.Vector3()){
-  return out.set(sample(x-.05,s,t)-sample(x+.05,s,t),.1,sample(x,s-.05,t)-sample(x,s+.05,t)).normalize()
+export function getWaterNormal(x, s, t, out = new T.Vector3()) {
+  return out
+    .set(
+      sample(x - 0.05, s, t) - sample(x + 0.05, s, t),
+      0.1,
+      sample(x, s - 0.05, t) - sample(x, s + 0.05, t),
+    )
+    .normalize()
 }
 
 // Periodic directional capillary ripples with mipmaps for the horizon.
-function windMap(){
-  const size=128, field=new Float32Array(size*size), pixels=new Uint8Array(size*size*4)
-  const rng=random(417)
-  for(let i=0;i<32;i++){
-    const k=2+Math.floor(26*rng()), l=Math.floor((rng()-.5)*k*1.5), phase=rng()*6.28
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++)
-      field[y*size+x]+=Math.sin(phase+2*Math.PI*(k*x+l*y)/size)/k
+function windMap() {
+  const size = 128,
+    field = new Float32Array(size * size),
+    pixels = new Uint8Array(size * size * 4)
+  const rng = random(417)
+  for (let i = 0; i < 32; i++) {
+    const k = 2 + Math.floor(26 * rng()),
+      l = Math.floor((rng() - 0.5) * k * 1.5),
+      phase = rng() * 6.28
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++)
+        field[y * size + x] += Math.sin(phase + (2 * Math.PI * (k * x + l * y)) / size) / k
   }
-  const at=(x,y)=>field[(x&127)+(y&127)*size]
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const i=4*(x+y*size)
-    pixels[i]=T.MathUtils.clamp(128+250*(at(x-1,y)-at(x+1,y)),0,255)
-    pixels[i+1]=T.MathUtils.clamp(128+310*(at(x,y-1)-at(x,y+1)),0,255)
-    pixels[i+2]=T.MathUtils.clamp(128+90*at(x,y),0,255)
-    pixels[i+3]=255
-  }
-  const map=new T.DataTexture(pixels,size,size)
-  map.wrapS=map.wrapT=T.RepeatWrapping
-  map.generateMipmaps=true
-  map.minFilter=T.LinearMipMapLinearFilter
-  map.magFilter=T.LinearFilter
-  map.needsUpdate=true
+  const at = (x, y) => field[(x & 127) + (y & 127) * size]
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = 4 * (x + y * size)
+      pixels[i] = T.MathUtils.clamp(128 + 250 * (at(x - 1, y) - at(x + 1, y)), 0, 255)
+      pixels[i + 1] = T.MathUtils.clamp(128 + 310 * (at(x, y - 1) - at(x, y + 1)), 0, 255)
+      pixels[i + 2] = T.MathUtils.clamp(128 + 90 * at(x, y), 0, 255)
+      pixels[i + 3] = 255
+    }
+  const map = new T.DataTexture(pixels, size, size)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipMapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
   return map
 }
 
-export function ocean(kit,clock){
-  const wind=windMap()
-  const snapshot=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
-  const rings=Array.from({length:12},()=>new T.Vector4(0,0,-100,0))
-  const hulls=Array.from({length:6},()=>new T.Vector4())
-  let cursor=0
-  const u={
-    clock,wind:{value:wind},sky:{value:kit.sky},rings:{value:rings},hulls:{value:hulls},
-    sun:{value:new T.Vector3(-.96,.44,-.07).normalize()},mirror:{value:null},projector:{value:new T.Matrix4()},
-    reflection:{value:0},sceneDepth:{value:null},sceneColor:{value:null},size:{value:new T.Vector2()},
-    useDepth:{value:0},viewRange:{value:new T.Vector2(.12,5000)}
+export function ocean(kit, clock) {
+  const wind = windMap()
+  const snapshot = new T.WebGLRenderTarget(1, 1, {
+    type: T.HalfFloatType,
+    depthTexture: new T.DepthTexture(1, 1),
+  })
+  const rings = Array.from({ length: 12 }, () => new T.Vector4(0, 0, -100, 0))
+  const hulls = Array.from({ length: 6 }, () => new T.Vector4())
+  let cursor = 0
+  const u = {
+    clock,
+    wind: { value: wind },
+    sky: { value: kit.sky },
+    rings: { value: rings },
+    hulls: { value: hulls },
+    sun: { value: new T.Vector3(-0.96, 0.44, -0.07).normalize() },
+    mirror: { value: null },
+    projector: { value: new T.Matrix4() },
+    reflection: { value: 0 },
+    sceneDepth: { value: null },
+    sceneColor: { value: null },
+    size: { value: new T.Vector2() },
+    useDepth: { value: 0 },
+    viewRange: { value: new T.Vector2(0.12, 5000) },
   }
-  kit.water={
-    uniforms:u,
-    disturb(x,s,t,strength){rings[cursor++%rings.length].set(x,s,t,strength)},
-    reset(){for(const ring of rings)ring.z=-100},
-    dispose(){wind.dispose();snapshot.dispose()},
+  kit.water = {
+    uniforms: u,
+    disturb(x, s, t, strength) {
+      rings[cursor++ % rings.length].set(x, s, t, strength)
+    },
+    reset() {
+      for (const ring of rings) ring.z = -100
+    },
+    dispose() {
+      wind.dispose()
+      snapshot.dispose()
+    },
     // Only sample a separate, resolved copy of an existing HDR target.
     // The canvas and MSAA paths use bathymetry and alpha transmission.
-    capture(renderer,scene,camera){
-      const target=renderer.getRenderTarget()
-      u.useDepth.value=0
-      if(!u.reflection.value || !target?.depthTexture || target.samples || target.texture.type!==T.HalfFloatType)return
-      snapshot.setSize(target.width,target.height)
+    capture(renderer, scene, camera) {
+      const target = renderer.getRenderTarget()
+      u.useDepth.value = 0
+      if (
+        !u.reflection.value ||
+        !target?.depthTexture ||
+        target.samples ||
+        target.texture.type !== T.HalfFloatType
+      )
+        return
+      snapshot.setSize(target.width, target.height)
       renderer.initRenderTarget(snapshot)
-      renderer.copyTextureToTexture(target.texture,snapshot.texture)
-      renderer.copyTextureToTexture(target.depthTexture,snapshot.depthTexture)
+      renderer.copyTextureToTexture(target.texture, snapshot.texture)
+      renderer.copyTextureToTexture(target.depthTexture, snapshot.depthTexture)
       renderer.setRenderTarget(target)
-      u.sceneDepth.value=snapshot.depthTexture
-      u.sceneColor.value=snapshot.texture
-      u.size.value.set(target.width,target.height)
-      u.viewRange.value.set(camera.near,camera.far)
-      u.useDepth.value=1
-    }
+      u.sceneDepth.value = snapshot.depthTexture
+      u.sceneColor.value = snapshot.texture
+      u.size.value.set(target.width, target.height)
+      u.viewRange.value.set(camera.near, camera.far)
+      u.useDepth.value = 1
+    },
   }
   return new T.ShaderMaterial({
-    uniforms:u,transparent:true,depthWrite:false,forceSinglePass:true,side:T.DoubleSide,
-    vertexShader:`
+    uniforms: u,
+    transparent: true,
+    depthWrite: false,
+    forceSinglePass: true,
+    side: T.DoubleSide,
+    vertexShader: `
       attribute vec2 chart;
       attribute float bottom;
       varying vec3 P,N;
@@ -132,7 +182,7 @@ export function ocean(kit,clock){
       void main(){
         vec3 d=vec3(0.);
         vec2 slope=vec2(0.);
-        ${waves.map(([a,k,l,w,q])=>'wave(d,slope,'+a+',vec2('+k+','+l+'),'+w+','+q+');').join('\n')}
+        ${waves.map(([a, k, l, w, q]) => 'wave(d,slope,' + a + ',vec2(' + k + ',' + l + '),' + w + ',' + q + ');').join('\n')}
         float offshore=chart.y<5000.?smoothstep(32.,92.,-chart.x):smoothstep(256.,318.,-chart.x);
         float surf=smoothstep(12891.,12920.,chart.y)*(1.-smoothstep(13274.,13299.,chart.y));
         float damping=.24+.76*offshore+.16*surf*(1.-offshore);
@@ -143,7 +193,7 @@ export function ocean(kit,clock){
         N=normalize(vec3(world*(-slope*damping),1.).xzy);
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
-    fragmentShader:`
+    fragmentShader: `
       uniform sampler2D wind,sky,mirror,sceneColor,sceneDepth;
       uniform float clock,reflection,useDepth;
       uniform mat4 projector;
@@ -225,6 +275,6 @@ export function ocean(kit,clock){
         gl_FragColor=vec4(mix(color,vec3(.42,.56,.64),smoothstep(115.,405.,range)),max(useDepth,min(1.,alpha+foam+fresnel)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`
+      }`,
   })
 }

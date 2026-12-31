@@ -153,7 +153,12 @@ export class Driver {
     const afloat = w.mode === 'SWIMMING'
     const inCar = seated === 1 && !w.boat && !w.transition?.boat
     place(this.root.position, pos.x, pos.y, pos.s)
-    this.root.rotation.set(0, heading(pos.s) + PI - pos.yaw, -(w.boat?.roll || 0) * (w.boat?.type === "jet-ski" ? 1.48 : 1.05), 'YXZ')
+    this.root.rotation.set(
+      0,
+      heading(pos.s) + PI - pos.yaw,
+      -(w.boat?.roll || 0) * (w.boat?.type === 'jet-ski' ? 1.48 : 1.05),
+      'YXZ',
+    )
     const data = w.save.data
     this.jacket.color
       .set([0xffffff, 0x72acff, 0xffae56][data.outfit])
