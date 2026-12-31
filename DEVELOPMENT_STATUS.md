@@ -10,7 +10,15 @@ The recovery point is `a574c4d` on the original main history. The local branch `
 - In `src/city`, Fleet coordinates police roles and delayed steering. CrashRig takes control of impacted vehicles so navigation cannot overwrite crash motion. It resolves swept compound contacts at 120 Hz. Incidents reserves actors and advances all five encounters by progress and contact. Earlier layouts omitted events by seed. The final gap between props now contains a movable police vehicle. Pursuit waits for the crash sequence before releasing the player into Bellavista.
 - Direction controls pursuit shots, interruption, reduced motion and playback speed. Camera and MotionBlur handle cuts. Actors, Materials and `src/audio/Patrol.js` handle debris, sparks, fire, reflections and impact sounds.
 
-## Verification
+## Targeted refinement after 318008d
+
+- Crossing now passes a recovery heading to Dynamics. Landing suppresses duplicate wheel impulses and overlapping camera vibration, with progressive grip and extra damping. Tests at 210, 250 and 310 km/h across 30, 60 and 144 Hz check contact, settling and reset.
+- Rebuilt the passenger fleet with spline-shaped sections, swept ends and crowned roof profiles. Reviewed 24 angles in the active renderer. Commercial vehicles retain their previous designs.
+- Fleet cycles through rear, side, rear-quarter, box and rolling interceptions. Committed aim lets the driver dodge. Eight full-throttle runs reached the city in 102.31–104.51 seconds with 2–6 tactical contacts each. A full three-unit box formed in one layout. Traffic and evasion can break the formation.
+- Direction now runs five beats over 4.72 seconds with an interruptible preview and peak 0.22× playback. Run `node tests/realtime.mjs` for a monotonic clock check. The five sequences measured 4.712–4.725 seconds in paced simulation. Browser frames were captured separately. The tunnel sequence emphasizes scraping along the divider.
+- 42 tests and production build passed. Chromium completed the route, capture and restart. Eight retries retained the same GPU resource counts as the earlier run. SwiftShader synchronized means were 325.7 ms for city chase, 265.9 ms for highway entry, 370.2 ms for rockfall and 308.4 ms for impact. The first two were slower than previously measured. The CPU-only machine had concurrent test activity. Hardware FPS remains unverified.
+
+## Original verification at 318008d
 
 `npm test` passed 40 tests. `npm run build` passed with a Vite size warning for the 834 kB main chunk (244 kB gzip). Eight full-throttle fixed-clock runs finished all five encounters in 92.72–94.10 seconds of highway playback. Cutaways occupied 10.57–11.18 seconds. These times include slow motion and exclude rendering delays.
 

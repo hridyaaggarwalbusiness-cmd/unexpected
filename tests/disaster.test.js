@@ -431,3 +431,34 @@ test('recovery corridor clears the rails from each lane and from both shoulders'
     }
   }
 })
+
+test('landing settles once without a second launch or a lingering camera impulse', () => {
+  for (const speed of [210, 250, 310]) {
+    for (const hz of [30, 60, 144]) {
+      const g = approach(speed, hz),
+        c = g.car
+      let escapes = 0
+      g.addEventListener('escape', () => escapes++)
+      until(g, () => g.director.won)
+      let min = 1,
+        max = -1
+      for (let j = 0; j < hz; j++) {
+        g.advance(1 / hz)
+        const offset = c.y - g.road.elevation(c.s)
+        min = Math.min(min, offset)
+        if (j / hz > 0.18) max = Math.max(max, offset)
+        if (j / hz > 0.48) {
+          assert.equal(c.contacts, 4)
+          assert.ok(Math.abs(offset) < 0.012, [speed, hz, offset].join(' '))
+          assert.ok(c.impact < 0.02)
+        }
+      }
+      assert.ok(min < -0.008 && min >= -0.106 && max < 0.025, [speed, hz, min, max].join(' '))
+      assert.equal(escapes, 1)
+      assert.equal(c.settle, 0)
+      g.restart(true)
+      assert.equal(c.settle, 0)
+      assert.equal(g.director.scale, 1)
+    }
+  }
+})

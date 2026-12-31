@@ -151,13 +151,13 @@ def vehicle(name, spec):
     belt = 1.24 if van else 1.01 if h > 1.6 else 0.925
     rear = -l + 0.27 if wagon else -1.85
     base = l - 0.13 if van else 1.34
-    top = base - (0.32 if van else 0.94)
-    aft = rear + (0.33 if wagon else 0.96)
+    top = base - (0.32 if van else 1.04)
+    aft = rear + (0.33 if van else 0.56 if wagon else 1.12)
     # A short sleeper on a ladder frame leaves the kingpin exposed.
     if name == "truck":
         rear, aft = -0.12, 0.08
     lip = 0.946 if van else 0.9
-    roof = 0.898 if van else 0.749
+    roof = 0.898 if van else 0.703
 
     def ring(y):
         end = (abs(y) / l) ** 6
@@ -203,13 +203,11 @@ def vehicle(name, spec):
     def edge(y, bottom):
         return pane(y, belt - 0.042 if bottom else h - 0.048, lip if bottom else roof)
 
+    # Crown the roof between the two headers with a quadratic bow.
     profile(
         [
-            edge(aft, False),
-            pane(aft + 0.14, h - 0.018, roof + 0.024),
-            pane((aft + top) / 2, h, roof + 0.033),
-            pane(top - 0.12, h - 0.02, roof + 0.022),
-            edge(top, False),
+            pane(aft + (top - aft) * t, h - 0.048 + 0.235 * t * (1 - t), roof + 0.135 * t * (1 - t))
+            for t in [i / 10 for i in range(11)]
         ],
         paint,
     )
@@ -403,6 +401,64 @@ def vehicle(name, spec):
         block(0, sign * l, 0.291, w * 1.83, 0.173, 0.112, paint, 0.069)
         block(0, sign * l, 0.234, w * 1.85, 0.141, 0.035, black, 0.054)
     finish(name + "Bumpers")
+    if not van:
+        # Cubic Hermite station data: waist rise, taper and crown loss.
+        # Apply the same deformation field to every panel and lamp housing.
+        knots = [
+            (-1, -0.098, 0.145, 0.11),
+            (-0.94, -0.019, 0.066, 0.09),
+            (-0.82, 0.046, 0.018, 0.065),
+            (-0.65, 0.065, 0, 0.035),
+            (-0.47, 0.044, 0, 0.024),
+            (-0.3, 0.021, 0, 0.008),
+            (-0.12, 0.002, 0, 0),
+            (0, 0, 0, 0),
+            (0.18, -0.018, 0, 0.012),
+            (0.36, -0.035, 0, 0.056),
+            (0.55, -0.044, 0, 0.083),
+            (0.68, -0.047, 0, 0.11),
+            (0.8, -0.073, 0.008, 0.12),
+            (0.92, -0.128, 0.048, 0.14),
+            (0.975, -0.198, 0.103, 0.16),
+            (1, -0.239, 0.161, 0.18),
+        ]
+
+        def field(t):
+            i = next(j for j in range(1, len(knots)) if knots[j][0] >= t)
+            a, b, c, d = knots[max(0, i - 2)], knots[i - 1], knots[i], knots[min(i + 1, len(knots) - 1)]
+            u = (t - b[0]) / (c[0] - b[0])
+            return [
+                b[k]
+                + 0.5
+                * u
+                * (
+                    c[k]
+                    - a[k]
+                    + u * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + u * (3 * (b[k] - c[k]) + d[k] - a[k]))
+                )
+                for k in (1, 2, 3)
+            ]
+
+        for suffix in ["", "Glass", "Trim", "Detail", "Mirrors", "Bumpers"]:
+            mesh = bpy.data.objects[name + suffix].data
+            for vertex in mesh.vertices:
+                x, y, z = vertex.co
+                t = max(-1, min(1, y / l))
+                rise, taper, drop = field(t)
+                upper = max(0, min(1, (z - belt + 0.04) / (h - belt)))
+                weight = max(0, min(1, (z - 0.36) / 0.54))
+                fender = math.exp(-(((abs(y) - ax) / 0.42) ** 2))
+                arch = math.exp(-(((abs(y) - ax) / 0.48) ** 4)) * min(1, abs(x / w) ** 4)
+                crease = 0.047 * fender * math.exp(-(((abs(x / w) - 0.785) / 0.16) ** 2))
+                dz = -0.116 * upper * min(1, (abs(y + 0.22) / 1.7) ** 2) + (
+                    rise * (1 - upper) + crease * (1 - upper) - drop * upper
+                ) * weight * (1 - 0.84 * arch)
+                vertex.co = (
+                    x * (1 - taper * 0.68 - 0.046 * upper**2),
+                    y - 0.09 * t**7 * (x / w) ** 4,
+                    z + dz,
+                )
+            mesh.update()
     # Distant silhouette with tyres baked into the same draw.
     shell(
         [(-l, 0.24, 0.72, 0.92 * w), (-ax, 0.19, belt, w), (ax, 0.19, belt, w), (l, 0.26, 0.69, 0.92 * w)],

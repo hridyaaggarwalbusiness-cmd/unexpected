@@ -39,18 +39,18 @@ export class Suspension {
       const compression = ground - w.body
       const supported = compression >= -C.travel && compression < 0.68
       if (supported) {
-        if (!w.contact) landing = Math.max(landing, -w.vy)
+        if (!w.contact && !car.settle) landing = Math.max(landing, -w.vy)
         // Damping acts across the spring. Damping absolute vertical velocity
         // would bottom out the suspension on a long climb at high speed.
         const roadVy = dt && w.contact ? Math.max(-4, Math.min(4, (ground - w.ground) / dt)) : 0
-        const force = spring * (compression + load) - damping * (w.vy - roadVy)
+        const force = spring * (compression + load) - (car.settle ? 1.19 : 1) * damping * (w.vy - roadVy)
         w.vy += Math.max(-C.gravity, Math.min(75, force)) * dt
         contacts++
       } else w.vy -= C.gravity * dt
       w.body += w.vy * dt
       if (supported && w.body < ground - 0.105) {
         w.body = ground - 0.105
-        w.vy = Math.max(w.vy, -w.vy * 0.1)
+        w.vy = Math.max(w.vy, car.settle ? 0 : -w.vy * 0.1)
       }
       w.ground = ground
       w.contact = supported

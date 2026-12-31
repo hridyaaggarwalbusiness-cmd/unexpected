@@ -67,7 +67,7 @@ export class Rig {
     const road = this.road.elevation(c.s)
     this.lift = damp(this.lift, c.y - road, 11, dt)
     this.fov = damp(this.fov, lerp(K.baseFOV, K.maximumFOV, speed ** 1.32), 3.9, dt)
-    const vibration = c.impact * Math.sin(c.s * 1.14)
+    const vibration = c.settle ? 0 : c.impact * Math.sin(c.s * 1.14)
     const feedback = speed ** 3 * (0.005 * Math.sin(c.s * 1.19) + 0.003 * Math.sin(c.s * 2.39))
     const low = this.mode === 1,
       hood = this.mode === 2
@@ -193,7 +193,7 @@ export class Rig {
       this.orientation.copy(cam.quaternion)
       cam.position.set(x, ground + y, -s)
       cam.lookAt(subject.x + bias, height + raise, -subject.s - lead)
-      const blend = T.MathUtils.smoothstep(age, shot.seconds - 0.09, shot.seconds)
+      const blend = T.MathUtils.smoothstep(age, shot.seconds - (shot.seconds > 1 ? 0.24 : 0.09), shot.seconds)
       if (blend > 0) {
         cam.position.lerp(this.focus.set(c.x, c.y + 2.7, -c.s + 6), blend)
         cam.position.y += Math.sin(Math.PI * blend) * 3.4
@@ -211,11 +211,35 @@ export class Rig {
     if (kind === 'lateral') return compose(c.x - toward * 7.9, c.s + 1.5 - 4 * age, 0.94, c, 0.69, 39)
     if (kind === 'aerial') return compose(c.x + toward * 12, c.s - 34, 28, c, 0.4, 25, 0, -12)
     if (kind === 'reveal') return compose(v.x + side * 4.55, v.s + 5.35 + age, 0.79, v, 0.8, 38)
-    if (kind === 'blockade' && beat === 0)
+    if (beat === 0) {
+      const lead = clamp((v.vs || 0) * 0.085, 0, 6)
+      return compose(v.x + side * 8.5, v.s + 9 + lead, 1.16, v, 1, 26, 0, lead * 0.62)
+    }
+    if (kind === 'blockade' && beat === 1)
       return compose(v.x + side * 8.8, v.s + 5.8, 0.73, v, 0.92, 28, 0, -0.24)
-    if ((kind === 'blockade' && beat === 3) || (kind === 'jackknife' && beat === 1)) {
+    if (beat === 4) {
       return compose(c.x + toward * 2.38, c.s + 10.08, 1.42, c, 1.16, 43, toward * 0.82, -2.8)
     }
+    if (beat === 3)
+      return compose(
+        kind === 'jackknife' ? -side * 7.1 : v.x + side * 7.3,
+        v.s - 6 + 2 * T.MathUtils.smoothstep(age, 3.1, 4),
+        0.48,
+        v,
+        0.82,
+        30,
+      )
+    if (beat === 2 && kind === 'jackknife')
+      return compose(-side * 7.8, v.s - 9 + T.MathUtils.smoothstep(age, 1.65, 3.12), 0.35, v, 0.95, 29)
+    if (beat === 2 && kind !== 'rockfall' && kind !== 'tunnel')
+      return compose(
+        v.x + side * 6.7,
+        v.s + 7.7 - 3 * T.MathUtils.smoothstep(age, 1.65, 3.12),
+        0.38,
+        v,
+        0.86,
+        kind === 'pileup' ? 25 : 30,
+      )
     if (kind === 'jackknife') return compose(-side * 8.15, v.s - 8.5, 0.71, v, 1.22, 30, side * 0.59, 1)
     if (kind === 'tunnel') return compose(v.x + side * 4.3, v.s - 7.4, 0.68, v, 0.79, 34)
     if (kind === 'pileup') return compose(v.x + side * 6, v.s - 8, 0.53, v, 1.16, 29)
@@ -309,8 +333,8 @@ export class Rig {
     }
     if (d.won) {
       const t = d.coast
-      const bounce = d.crossing.landingForce * Math.sin(t * 31) * Math.exp(-7 * t)
-      cam.position.y -= bounce * (reduced ? 0.035 : 0.17)
+      const bounce = d.crossing.landingForce * Math.sin(Math.min(Math.PI, t * 12)) * Math.exp(-6 * t)
+      cam.position.y -= bounce * (reduced ? 0.012 : 0.078)
       if (film.shot === 'DRIFT_TRACKING') {
         const f = film.progress
         const angle = 2.82 - 0.47 * smoothstep(f, 0, 1)

@@ -85,20 +85,19 @@ with sync_playwright() as pw:
     }""")
     for label, kind, age in [
         ("wheel", "wheel", 0.28),
-        ("truck", "jackknife", 0.18),
-        ("truckRoll", "jackknife", 0.91),
-        ("escape", "jackknife", 1.28),
+        ("truck", "jackknife", 1.03),
+        ("truckRoll", "jackknife", 2.67),
+        ("escape", "jackknife", 4.2),
         ("close", "reveal", 0.24),
-        ("stone", "rockfall", 0.14),
-        ("roll", "rockfall", 1.02),
-        ("tunnel", "tunnel", 0.38),
-        ("track", "lateral", 0.23),
-        ("sky", "aerial", 0.33),
-        ("pile", "pileup", 0.95),
-        ("impact", "blockade", 0.09),
-        ("air", "blockade", 1.15),
-        ("ground", "blockade", 1.96),
-        ("fire", "blockade", 2.45),
+        ("stone", "rockfall", 0.43),
+        ("roll", "rockfall", 2.5),
+        ("tunnel", "tunnel", 1.03),
+        ("pile", "pileup", 2.26),
+        ("approach", "blockade", 0.37),
+        ("impact", "blockade", 0.86),
+        ("air", "blockade", 2.19),
+        ("ground", "blockade", 3.75),
+        ("fire", "blockade", 4.23),
     ]:
         status = js(f"at('{kind}',{age})")
         print(label, status, js("drawFrame()"), flush=True)
@@ -146,4 +145,14 @@ with sync_playwright() as pw:
         js(f"inspectModel('{model}',{x},{y},{z})")
         page.screenshot(path=args.screens / (name + ".png"))
         assert not errors
+    for model in ["police", "interceptor", "patrolSUV", "sedan", "hatch", "suv"]:
+        for name, x, y, z in [
+            ("front", 0, 1.2, 7),
+            ("side", 7, 1, 0),
+            ("rear", 0, 1.2, -7),
+            ("corner", 5, 1.4, 5),
+        ]:
+            js(f"inspectModel('{model}',{x},{y},{z})")
+            page.screenshot(path=args.screens / (model + name + ".png"))
+            assert not errors
     browser.close()

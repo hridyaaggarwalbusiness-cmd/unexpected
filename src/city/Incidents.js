@@ -247,21 +247,8 @@ export class Incidents {
     phase(e, 'POLICE_IMPACT')
     this.burst(p, v.x, v.s, 'panels', clamp(speed / 35, 0.25, 1), v.vx, v.vs)
     if (e.kind !== 'blockade' || this.momentum > 0.66) {
-      this.camera.play(
-        p,
-        c,
-        e.kind,
-        v,
-        e.kind === 'blockade'
-          ? 2.93
-          : e.kind === 'tunnel'
-            ? 1.3
-            : e.kind === 'pileup'
-              ? 1.3
-              : e.kind === 'jackknife'
-                ? 1.53
-                : 1.66,
-      )
+      if (this.camera.shot?.kind === e.kind) this.camera.shot.target = v
+      else if (!e.preview) this.camera.play(p, c, e.kind, v, 4.72)
     }
     phase(e, 'CINEMATIC')
   }
@@ -285,6 +272,20 @@ export class Incidents {
     this.blocked = e?.kind === 'blockade' && this.breach < 0
     if (e) {
       this.animate(e, c, p, dt)
+      // Establish the hazard just before predicted contact. Keep the physical
+      // contact callback authoritative for the actual wreck and damage.
+      if (!e.preview && !e.struck && c.vs > 36) {
+        const block = e.kind === 'blockade'
+        const v = block ? e.parts.find((a) => Math.abs(a.x - c.x) < 2.55) : e.police[0]
+        const gap = e.s - (block ? c.s : v?.s)
+        if (
+          v &&
+          gap > 0 &&
+          gap < c.vs * 0.19 + (block ? 3 : e.kind === 'jackknife' ? 8 : 0) &&
+          (block || e.s - c.s < 5)
+        )
+          e.preview = this.camera.play(p, c, e.kind, v, 4.72)
+      }
       if (e.struck) {
         e.impactAge += dt
         if (e.kind === 'blockade') {

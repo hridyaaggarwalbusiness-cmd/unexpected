@@ -102,6 +102,9 @@ test('a sustained box leads to capture and clean retry, restarting restores the 
   assert.ok(!g.car.city && !p.active && !g.director.won)
 })
 test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire after clearance', () => {
+  const hits = new Set()
+  let boxed = false,
+    roadblock = false
   const seen = new Set(),
     layouts = new Set()
   for (let i = 0; i < 8; i++) {
@@ -115,18 +118,37 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
     }
     layouts.add(p.events.list.map((e) => e.s).join(' '))
     const shots = new Set()
+    const durations = new Map()
     let elapsed = 0,
       cutaway = 0,
       lift = 0
     let covered = false,
       back = false
     for (let j = 0; j < 19000 && !p.finished; j++) {
+      const attack = p.fleet.attack,
+        contacts = p.fleet.contacts
       step(g, 1)
+      if (attack) {
+        const { mode, units } = attack
+        if (p.fleet.contacts > contacts) hits.add(mode)
+        if (mode === 'BOX_IN' && units.length === 3) {
+          const [leader, left, right] = units
+          boxed ||=
+            leader.s > g.car.s &&
+            Math.abs(left.s - g.car.s) < 8 &&
+            Math.abs(right.s - g.car.s) < 8 &&
+            (left.x - g.car.x) * (right.x - g.car.x) < 0
+        }
+        if (mode === 'ROLLING')
+          roadblock ||= units.filter((v) => v.s - g.car.s > 4 && v.s - g.car.s < 40).length >= 2
+      }
       if (g.car.s > MOTORWAY) {
         elapsed++
         if (p.events.camera.shot) {
           cutaway++
           shots.add(p.events.camera.shot.kind)
+          const kind = p.events.camera.shot.kind
+          durations.set(kind, (durations.get(kind) ?? 0) + 1 / 120)
         }
         lift = Math.max(lift, p.events.list.at(-1).wreck?.lift || 0)
       }
@@ -141,8 +163,10 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
     }
     assert.ok(covered && back && p.finished)
     assert.ok(elapsed / 120 >= 80 && elapsed / 120 <= 105)
-    assert.ok(cutaway / elapsed > 0.08 && cutaway / elapsed < 0.125)
+    assert.ok(cutaway / elapsed > 0.21 && cutaway / elapsed < 0.27)
     assert.ok(lift > 0.6 && lift < 1.52)
+    assert.ok(p.fleet.contacts > 0)
+    for (const e of p.events.list) assert.ok(durations.get(e.kind) >= 4 && durations.get(e.kind) <= 5, e.kind)
     for (const e of p.events.list) {
       assert.deepEqual(e.history, [
         'PRELOAD',
@@ -185,6 +209,8 @@ test('all seeded pursuits reach Bellavista, with tunnel occlusion and one fire a
     assert.ok(p.fleet.cars.filter((v) => v.police && v.active).every((v) => v.speed < 2))
   }
   assert.equal(seen.size, 5)
+  for (const mode of ['REAR', 'SIDE', 'QUARTER']) assert.ok(hits.has(mode), mode)
+  assert.ok(boxed && roadblock)
   assert.ok(layouts.size >= 4)
 })
 test('blockade contact depends on speed and approach lane, swept checks catch skipped boxes', () => {
@@ -385,4 +411,26 @@ test('highway steering, countersteer, handbrake and grip recovery at 310 km/h', 
   g.input.turn = 0
   step(g, 200)
   assert.ok(c.x < 8 && Math.abs(c.slip) < 0.01 && c.contacts === 4)
+})
+
+test('the same telegraphed rear attack connects or misses after a lane change', () => {
+  for (const turn of [0, 1, -1]) {
+    const g = city(),
+      p = g.director.pursuit
+    p.seed = 0
+    g.retryPursuit()
+    g.input.gas = true
+    for (let i = 0; i < 5000 && p.fleet.attack?.mode !== 'REAR'; i++) step(g, 1)
+    assert.equal(p.fleet.attack.mode, 'REAR')
+    step(g, 124)
+    g.input.turn = turn
+    step(g, 91)
+    g.input.turn = 0
+    step(g, 205)
+    assert.equal(p.fleet.contacts, turn ? 0 : 1)
+    assert.ok(g.car.speed > 75)
+    g.retryPursuit()
+    assert.equal(p.fleet.attack, null)
+    assert.equal(p.fleet.contacts, 0)
+  }
 })

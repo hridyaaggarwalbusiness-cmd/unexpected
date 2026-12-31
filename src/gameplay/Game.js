@@ -20,6 +20,7 @@ const keys = [
   'steer',
   'slip',
   'impact',
+  'settle',
 ]
 function pose() {
   return { wheels: new Float64Array(4) }
@@ -110,6 +111,7 @@ export class Game extends EventTarget {
   advance(dt) {
     if (this.phase !== 'driving') return
     const f = this.clock.advance(dt, this.tick, this.director)
+    this.view.city = this.car.city
     for (const k of keys) this.view[k] = MathUtils.lerp(this.previous[k], this.car[k], f)
     for (let i = 0; i < 4; i++)
       this.view.wheels[i] = MathUtils.lerp(this.previous.wheels[i], this.car.suspension.wheels[i].y, f)

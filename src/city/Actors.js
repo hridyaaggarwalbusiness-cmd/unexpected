@@ -206,26 +206,46 @@ export function actors(scene, road, p, kit, uniforms) {
     const close = p.events.camera.shot?.target === v
     fleet.draw(pose, v, name, col, cam, close)
     const near = v.lod === 2
+    const shaped = h < 2
     const front = v.damage > 0.55 && v.crush === 'front' ? l - 0.42 : l
     const rear = v.damage > 0.55 && v.crush === 'rear' ? l - 0.39 : l
     if (!v.lod && !police) return
     for (const sign of [-1, 1]) {
       part(
         lamps,
-        sign * 0.65,
-        0.68,
-        rear + 0.047,
+        sign * (shaped ? 0.58 : 0.65),
+        shaped ? 0.627 : 0.68,
+        rear + (shaped ? 0.023 : 0.047),
         0.45,
         0.11,
         0.06,
         v.indicator === sign && p.time % 1 < 0.45 ? amber : v.braking ? red : 0xb32319,
       )
-      if (police || near) part(lamps, sign * 0.64, 0.665, -front - 0.052, 0.44, 0.027, 0.036, bulb)
+      if (police || near)
+        part(
+          lamps,
+          sign * (shaped ? 0.58 : 0.64),
+          shaped ? 0.555 : 0.665,
+          -front - (shaped ? 0.033 : 0.052),
+          shaped ? 0.38 : 0.44,
+          0.027,
+          0.036,
+          bulb,
+        )
     }
     if (near)
       for (const side of [-1, 1])
         for (const lamp of [0.565, 0.731]) {
-          part(lamps, side * lamp, 0.603, -front - 0.049, 0.111, 0.063, 0.037, bulb)
+          part(
+            lamps,
+            side * lamp * (shaped ? 0.89 : 1),
+            shaped ? 0.49 : 0.603,
+            -front - (shaped ? 0.024 : 0.049),
+            0.111,
+            0.063,
+            0.037,
+            bulb,
+          )
         }
     if (v.detached && v.agePhysical < 1.7) {
       // Separate geometry, inherited velocity and a short ballistic bounce.
@@ -293,7 +313,7 @@ export function actors(scene, road, p, kit, uniforms) {
         spark,
         gas: gas && !spark,
         life: flame
-          ? 1.5 + rng()
+          ? 2.6 + rng()
           : kind === 'spray'
             ? 0.35
             : gas
@@ -348,7 +368,12 @@ export function actors(scene, road, p, kit, uniforms) {
         place(o.position, x, road.elevation(s) + a.h + t * (1 + a.vy * 0.57), s)
         o.quaternion.copy(cam.quaternion)
         o.rotateZ(a.r * 6 + t * 0.38)
-        o.scale.setScalar(a.size * Math.min(1, 4 * t + 0.25) * (1 - 0.68 * u))
+        o.scale.setScalar(
+          a.size *
+            (flame ? 1 + 0.32 * Math.sin(3.4 * t + a.r) : 1) *
+            Math.min(1, 4 * t + 0.25) *
+            (1 - 0.68 * u),
+        )
         if (flame) b.put(plumeColor.setRGB(1 - smooth(t, 0.13, 0.84 + a.r * 0.26), 1 - u, a.r))
         else b.put(a.kind === 'spray' ? 0xc0d6dc : 0xb9ab95)
       } else if (a.spark) {

@@ -143,6 +143,10 @@ export class Crossing {
     c.speed = Math.hypot(c.vs, c.vx)
     c.impact = clamp(-this.vy / 6, 0.25, 1)
     this.landingForce = c.impact
+    c.settle = 0.55
+    c.yawRate = 0
+    c.travelYaw = Math.atan2(c.vx, c.vs)
+    c.slip = c.yaw - c.travelYaw
     d.cinema.land()
     this.entrySpeed = c.speed
     this.drift = (entry.slip * Math.PI) / 180
@@ -168,9 +172,9 @@ export class Crossing {
       assist.gas = assist.brake === 0 && c.speed < entry.target - 0.5
       const offset = -1.55 + 2.1 * slide
       const lateral = clamp((offset - c.x) * 1.75, -3, 3)
-      c.travelYaw = damp(c.travelYaw, Math.asin(lateral / Math.max(10, c.speed)), 15, dt)
+      const headingTarget = Math.asin(lateral / Math.max(10, c.speed))
       const gripLoss = slide * clamp((B.edge - Math.abs(c.x) - 1.3) / 2, 0, 1)
-      c.step(dt, assist, -this.drift * gripLoss)
+      c.step(dt, assist, -this.drift * gripLoss, headingTarget)
       // Entry lock transitions to opposite lock as the tail steps out.
       c.wheelAngle = -0.085 * smoothstep(u, -0.11, 0.035) * (1 - smoothstep(u, 0.035, 0.2)) - c.slip * 0.94
       c.rpm = Math.min(C.redline, c.rpm + 115 * gripLoss)

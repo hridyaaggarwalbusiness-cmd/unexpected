@@ -1,3 +1,5 @@
+import { MathUtils } from 'three'
+const { smoothstep } = MathUtils
 import { MOTORWAY, BLOCK } from './Network.js'
 
 // Presentation time advances independently of the dilated simulation.
@@ -40,27 +42,30 @@ export class Direction {
         this.shot = null
         this.cut++
       } else {
+        shot.progress = shot.age / shot.seconds
         const beat =
-          shot.kind === 'blockade'
-            ? shot.age < 0.35
+          shot.seconds < 1
+            ? 0
+            : shot.age < 0.68
               ? 0
-              : shot.age < 1.52
+              : shot.age < 1.66
                 ? 1
-                : shot.age < 2.22
+                : shot.age < 3.12
                   ? 2
-                  : 3
-            : shot.kind === 'jackknife'
-              ? shot.age < 0.97
-                ? 0
-                : 1
-              : 0
+                  : shot.age < 4
+                    ? 3
+                    : 4
         if (beat !== shot.beat) {
           shot.beat = beat
           this.cut++
         }
       }
     }
-    p.d.scale = this.shot?.seconds > 1 ? (this.shot.age > 1.38 ? 0.59 : 0.38) : 1
+    const t = this.shot?.age || 0
+    p.d.scale =
+      this.shot?.seconds > 1
+        ? 0.22 + 0.13 * (1 - smoothstep(t, 0, 0.86)) + 0.78 * smoothstep(t, 2.94, 4.68)
+        : 1
     const next = accents[this.index]
     if (!next || c.s < MOTORWAY + next[0] || !p.chasing || this.shot || p.events.active || c.s > BLOCK - 450)
       return

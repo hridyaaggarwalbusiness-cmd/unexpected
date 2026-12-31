@@ -81,6 +81,12 @@ export class Fleet {
     this.capture = 0
     this.frame = 0
     this.memory = null
+    this.attack = null
+    this.nextAttack = 0
+    this.sequence = 0
+    this.evasion = -10
+    this.contacts = 0
+    for (const v of this.cars) v.tactic = null
     const city = roads.filter((e) => !e.highway && e.a.s >= 3650 && e.a.s < BORDER)
     const far = roads.filter((e) => e.a.s >= BORDER + 180)
     for (let i = 6; i < 49 + seed; i++) {
@@ -183,6 +189,40 @@ export class Fleet {
         this.memory = { x: c.x, s: c.s, vx: c.vx, vs: c.vs, frame: this.frame }
     }
     const intel = this.memory
+    if (p.d.game.input.turn || p.d.game.input.handbrake) this.evasion = this.age
+    const clear =
+      fast &&
+      chasing &&
+      !upcoming &&
+      c.vs > 26 &&
+      !p.events.camera.shot &&
+      !p.events.active &&
+      c.s < BLOCK - 520
+    if (!fast || !chasing || upcoming || this.attack?.end < this.age) this.attack = null
+    if (clear && !this.attack && this.age >= this.nextAttack) {
+      this.nextAttack = this.age + 1
+      const mode = ['REAR', 'SIDE', 'QUARTER', 'BOX_IN', 'ROLLING'][this.sequence % 5]
+      const units = this.cars.filter(
+        (v) =>
+          v.active &&
+          v.police &&
+          driving(v) &&
+          !v.stun &&
+          !v.ramp &&
+          v.speed > c.vs - 10 &&
+          v.lane.ds > 0 &&
+          Math.abs(v.s - c.s) < 40,
+      )
+      const rear = mode === 'REAR',
+        group = mode === 'BOX_IN' || mode === 'ROLLING'
+      const goal = rear ? -10 : group ? 13 : 0
+      units.sort((a, b) => Math.abs(a.s - c.s - goal) - Math.abs(b.s - c.s - goal))
+      if (units.length >= (group ? 2 : 1)) {
+        this.attack = { mode, units: units.slice(0, group ? 3 : 1), end: this.age + 6.3, start: this.age }
+        this.nextAttack = this.age + 7.2
+        this.sequence++
+      }
+    }
     for (const v of this.cars) {
       if (!v.active) {
         if (!chasing || v.id >= count) continue
@@ -214,6 +254,7 @@ export class Fleet {
         dist2 = dx * dx + ds * ds
       if (!v.police && dist2 > 370 ** 2 && this.frame % 6) continue
       const step = !v.police && dist2 > 370 ** 2 ? dt * 6 : dt
+      v.tactic = null
       v.stun = Math.max(0, v.stun - step)
       if (!v.stun) v.authority = AI
       v.hit = Math.max(0, v.hit - step)
@@ -262,11 +303,39 @@ export class Fleet {
           }
           v.target = v.command
           const spacing = [14, -9, 2, -23, 29, 17][v.id]
-          target = clamp(Math.abs(intel.vs) + (along - spacing) * 0.42, 22, 93)
+          target = clamp(Math.abs(intel.vs) + (along - spacing) * 0.42, 22, 96)
           if (along > 0 && Math.abs(side) < 2.1) target = Math.min(target, c.vs + (along - 11) * 0.6)
-          if (upcoming) {
+          const plan = this.attack
+          const rank = plan?.units.indexOf(v) ?? -1
+          v.state = 'PURSUE'
+          if (rank >= 0) {
+            const mode = plan.mode
+            const rear = mode === 'REAR',
+              quarter = mode === 'QUARTER'
+            const box = mode === 'BOX_IN',
+              rolling = mode === 'ROLLING'
+            const leader = rolling || (box && rank === 0)
+            const offset = leader ? -18 : box ? 0 : rear ? 2 : quarter ? 1.9 : 0
+            const commit = this.age - plan.start > 0.54 && Math.abs(along - offset) < (rear ? 19 : 6.2)
+            const flank = box || rolling ? (rank % 2 ? 1 : -1) : Math.sign(v.offset - intel.x) || 1
+            if (commit && !box && !rolling && plan.aim === undefined) plan.aim = intel.x + intel.vx * 0.16
+            v.tactic = mode
+            v.state = leader ? 'INTERCEPT' : box ? 'BOX_IN' : commit ? 'RAM_ATTEMPT' : 'POSITION_FOR_ATTACK'
+            v.target = rolling
+              ? [-6, -2.6, 5.6][rank]
+              : leader
+                ? 5
+                : clamp(
+                    (plan.aim ?? intel.x + intel.vx * 0.16) + flank * (box ? 3.25 : commit ? 0 : 3.1),
+                    -8,
+                    8,
+                  )
+            target = clamp(intel.vs + (along - offset) * 1.18 + (rear ? 5 : 0), 18, 99)
+            if (leader && along < -10 && this.age - plan.start > 3.5) target = Math.max(22, intel.vs - 7)
+          }
+          if (upcoming && upcoming.s > c.s) {
             v.target = -upcoming.side * (3.5 + (v.id % 2) * 3.4)
-            target = Math.min(target, Math.max(15, c.vs + (along - 48 - v.id * 7) * 0.5))
+            target = Math.min(target, Math.max(15, c.vs + (along - 30 - v.id * 4) * 0.5))
           }
         }
         if (c.s > BLOCK - 200 && v.s > BLOCK - 360)

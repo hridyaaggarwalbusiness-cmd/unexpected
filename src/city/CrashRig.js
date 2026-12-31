@@ -323,6 +323,15 @@ export class CrashRig {
             c.speed *= 1 - clamp((j * invA) / Math.max(1, Math.abs(c.speed)), 0.008, b.weak ? 0.19 : 0.28)
           c.travelYaw += clamp((fx * Math.cos(yaw) - fs * Math.sin(yaw)) * invA * 0.003, -0.054, 0.054)
         }
+        if (b.tactic && !repeat) {
+          p.fleet.contacts++
+          p.fleet.attack = null
+          b.state = 'RECOVER'
+          c.slip += clamp(fx * invA * 0.023, -0.065, 0.065)
+          if (b.tactic === 'QUARTER') c.yawRate += Math.sign(fx) * clamp(14 / c.speed, 0.13, 0.36)
+          if (fs > 0) c.speed = Math.min(86.1, c.speed + Math.min(1.6, fs * invA))
+          p.events.burst(p, c.x - n.x, c.s - n.s * 1.8, 'scrape', 0.72, c.vx, c.vs)
+        }
         c.impact = c.crash = force
         return
       }
@@ -362,6 +371,23 @@ export class CrashRig {
     impact(b, -1, n.b, a)
     impact(a, 1, n.a, b)
     if (fresh || a.event || b.event) p.events.contact(a, b, closing, p)
+    if (
+      p.fleet.age - p.fleet.evasion < 1.8 &&
+      fresh &&
+      closing > 24 &&
+      !player &&
+      !a.event &&
+      !b.event &&
+      !p.events.active &&
+      !p.events.camera.shot &&
+      p.events.camera.elapsed - p.events.camera.last > 10 &&
+      p.events.list.some((e) => e.s - c.s > 550) &&
+      !p.events.list.some((e) => Math.abs(e.s - c.s) < 520)
+    ) {
+      const wreck = a.police ? a : b.police ? b : null
+      if (wreck && !driving(wreck) && Math.abs(wreck.s - c.s) < 45 && c.s > MOTORWAY)
+        p.events.camera.play(p, c, 'collision', wreck, 4.72)
+    }
     if (fresh && closing > 3)
       p.events.burst(p, a.x, a.s, closing > 15 ? 'glass' : 'sparks', force, a.vx, a.vs)
   }

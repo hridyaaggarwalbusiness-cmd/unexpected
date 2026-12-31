@@ -23,6 +23,7 @@ export class Dynamics {
     const start = this.road.getLanePosition(simulation.spawn, simulation.lane)
     Object.assign(this, {
       city: false,
+      settle: 0,
       x: start.x,
       s: -start.z,
       yaw: 0,
@@ -69,7 +70,9 @@ export class Dynamics {
     const rev = Math.max(C.idle + this.throttle * 1950, (kmh / limit) * C.redline)
     this.rpm = damp(this.rpm, Math.min(C.redline, rev) - 210 * Math.sin(this.shift * 20), 20, dt)
   }
-  step(dt, input, recoverySlip = 0) {
+  step(dt, input, recoverySlip = 0, headingTarget = null) {
+    this.settle = Math.max(0, this.settle - dt)
+    const gripBlend = 1 - 0.62 * MathUtils.smoothstep(this.settle, 0.22, 0.55)
     this.impact *= Math.exp(-9 * dt)
     this.crash = 0
     const forward = input.gas,
@@ -168,11 +171,14 @@ export class Dynamics {
     this.yawRate = damp(this.yawRate, turn, (counter ? 19 : 14) * contact, dt)
     const assist = (1.3 + Math.min(2.55, v * 0.055)) * (1 - 0.5 * this.eBrake)
     const recovery = (1 - Math.abs(this.steer) * 0.68) * Math.min(1, v / 3)
-    this.travelYaw = clamp(
-      this.travelYaw + (this.yawRate - assist * recovery * this.travelYaw) * dt * contact,
-      -0.69,
-      0.69,
-    )
+    this.travelYaw =
+      headingTarget !== null
+        ? damp(this.travelYaw, headingTarget, 12, dt)
+        : clamp(
+            this.travelYaw + (this.yawRate - assist * recovery * this.travelYaw) * dt * contact,
+            -0.69,
+            0.69,
+          )
     const drift = Math.max(this.eBrake * C.handbrakeStrength, Math.abs(recoverySlip) * 1.45)
     const slipTarget = recoverySlip + this.steer * (0.009 + 0.48 * drift) * clamp(this.speed / 13, -1, 1)
     this.slip = damp(this.slip, slipTarget, (counter ? 10 : 5.4) * contact, dt)
@@ -180,7 +186,7 @@ export class Dynamics {
     const oldVx = this.vx
     if (contact) {
       const lateral = this.speed * Math.sin(this.travelYaw)
-      const maxDelta = dt * grip * (1 - drift * 0.55) * (counter ? 1.2 : 1)
+      const maxDelta = dt * grip * gripBlend * (1 - drift * 0.55) * (counter ? 1.2 : 1)
       this.vx = clamp(this.vx + clamp(lateral - this.vx, -maxDelta, maxDelta), -v, v)
       this.vs = Math.sign(this.speed) * Math.sqrt(Math.max(0, this.speed ** 2 - this.vx ** 2))
     }
