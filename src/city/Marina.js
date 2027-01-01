@@ -220,7 +220,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
   water.uniforms.roadBase.value = road.elevation(3504) + 0.145
   // The two harbours share one surface. Vertex positions are offsets in
   // chart space. Limiting the chart in the shader collapses outer cells.
-  const patches = [96, 164].map((n) => {
+  const patches = [36, 96, 164].map((n) => {
     const geo = new T.PlaneGeometry(2, 2, n, n)
     const a = geo.attributes.position
     const stretch = (v) => v * (31 + 610 * v ** 6)
@@ -332,8 +332,9 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     strand.visible = c.s > BORDER + 246 && c.x < 103
     const bella = c.s > 5000
     const near = bella ? c.s > 12248 && c.s < 13588 && c.x < 51 : c.s > 3234 && c.s < 4894 && c.x < 260
-    patches[0].visible = near && !!low
-    patches[1].visible = near && !low
+    // An inland camera only sees the water through distant street openings.
+    const tier = c.x > (bella ? -126 : 80) ? 0 : low ? 1 : 2
+    for (let i = 0; i < patches.length; i++) patches[i].visible = near && tier === i
     if (near) {
       place(p, c.x, seaLevel, c.s)
       if (camera) p.sub(camera.position)
@@ -347,7 +348,7 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
       place(p, x, seaLevel, base)
       p.x -= (s - base) * 0.5877852523
       p.z -= (s - base) * 0.8090169944
-      patches[low ? 0 : 1].position.copy(p)
+      patches[tier].position.copy(p)
     }
     const hulls = water.uniforms.hulls.value
     for (const h of hulls) h.set(0, 0, 0, 0)

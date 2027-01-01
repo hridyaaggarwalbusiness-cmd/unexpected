@@ -4,7 +4,11 @@ Drive the AUREX V12 across a 3.2 km suspension bridge at sunset, explore Port Az
 
 ## Bellavista free roam
 
-Choose **Explore Bellavista** for direct access, or escape the police in the story. Stop the car and press **F** to get out. Jog with **WASD**, hold **C** to walk or **Shift** to sprint, and press **Space** to jump. Drag the mouse to look around. The camera recentres behind the moving character. Use **E** for conversations and shops, **Tab** for activities, inventory and recovery, and **M** to mark a destination. The controls table below describes story mode. Accept a job to track it, press **X** to cancel or **G** to retry a failed job. Use **B** when the recovery prompt appears. See [Milestone 4](DEVELOPMENT_STATUS.md) for the full control list, driver asset sources, verification and known issues.
+Choose **Explore Bellavista** for direct access, or escape the police in the story. Stop the car and press **F** to get out. Jog with **WASD**, hold **C** to walk or **Shift** to sprint, and press **Space** to jump. Drag the mouse to look around. The camera recentres behind the moving character. Use **E** for conversations and shops, **Tab** for activities, inventory and recovery, and **M** to mark a destination. The controls table below describes story mode. Accept a job to track it, press **X** to cancel or **G** to retry a failed job. Use **B** when the recovery prompt appears. Walk onto a pier and press **F** near a speedboat or jet ski. You can board from the water too. Press **E** at a shop, choose an item and confirm the purchase. Press **Esc** to close a menu.
+
+On foot, press **Q** to draw or holster the pistol, hold the **right mouse button** to aim, click the **left mouse button** to fire and press **R** to reload. Stop and hold **Z** to surrender when officers approach. To escape, break sight and move away from the last place police saw you.
+
+See [Refinement and validation](REFINEMENT.md) for the current test results and limitations. [Milestone 4](DEVELOPMENT_STATUS.md) records the earlier build and driver asset sources.
 
 ## Run
 
@@ -52,6 +56,10 @@ python tests/benchmark.py --frames 6
 python tests/stages.py --frames 6
 python tests/pursuit.py --frames 5 --screens ../pursuit
 python tests/shots.py --screens ../shots
+python tests/roam.py --screens ../roam
+python tests/response.py --screens ../response
+python tests/activities.py
+python tests/coastal_performance.py --screens ../coast
 ```
 
 Use `--swiftshader` for a CPU-only WebGL check. The integration suite runs actual key events and advances the fixed simulation between stills. Exterior shots and the bridge overview use a separate inspection camera. For real frame timing, use F3 in an ordinary tab or run `python tests/performance.py --url http://127.0.0.1:4173` against a production preview. The performance script uses regular browser timing and no game debug API.

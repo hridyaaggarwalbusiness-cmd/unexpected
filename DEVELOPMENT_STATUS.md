@@ -1,5 +1,7 @@
 # Coastline GT · Milestone 4
 
+This is the historical Milestone 4 report. See [Refinement and validation](REFINEMENT.md) for the current changes and measurements.
+
 The starting point was GitHub main at `f0510e80e39c187753815dd14dc9c18cbfa1989f`. The local branch `checkpoint/pre-m4-f0510e8` preserves it. Working checkpoints include `2481411` for the chase and incidents, `fa636a0` for water and movement, `da16385` for collision and crowd response, `bd50afb` for missions and `024e899` for entry and wheel refinements. Earlier notes below describe previous builds.
 
 ## Controls and saves

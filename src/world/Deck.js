@@ -41,7 +41,7 @@ uniform sampler2D asphalt;
 uniform sampler2D reflected, relief, grain;
 uniform vec4 emergency[3];
 uniform vec3 spot, ignition, sunlight;
-uniform float coast;
+uniform float coast, mirrorStrength;
 
 uniform float laneWidth;
 uniform float jointLength;
@@ -134,7 +134,7 @@ void main(){
   vec3 reflectedColor=texture2D(reflected,coord).rgb;
   float amount=(.025+.70*pow(1.-clamp(v.y,0.,1.),3.))*(.032+wet*.12+pool*.68)*(1.-paint*.75)*(1.-smoothstep(83.,225.,dist)*.74);
   vec2 border=smoothstep(vec2(0.),vec2(.075),min(coord,1.-coord));
-  amount*=border.x*border.y*step(.01,mirror.w);
+  amount*=mirrorStrength*border.x*border.y*step(.01,mirror.w);
   col=mix(col,min(reflectedColor,vec3(4.5,2.9,1.7)),amount);
   if(s>3370. && s<3510.){
     float wetTrack=0.;
@@ -185,6 +185,7 @@ export class Deck {
       T.UniformsLib.lights,
       {
         coast: { value: 0 },
+        mirrorStrength: { value: 1 },
         sunlight: { value: new T.Vector3() },
         spot: { value: new T.Vector3() },
         ignition: { value: new T.Vector3() },
@@ -213,7 +214,7 @@ export class Deck {
     this.mesh.receiveShadow = true
     scene.add(this.mesh)
   }
-  update(car, { gl, scene, camera, size, economy, low }, d) {
+  update(car, { gl, scene, camera, size, economy, low, constrained }, d) {
     economy ||= low
     this.streets.visible = car.s > 2750
     this.uniforms.coast.value = T.MathUtils.smoothstep(car.s, 3130, 3660)
@@ -245,6 +246,13 @@ export class Deck {
       }
     }
     this.uniforms.grounded.value = 1 - T.MathUtils.smoothstep(body.y - this.road.elevation(body.s), 0.1, 2.5)
+    // Keep the road and water on the same fallback. A skipped mirror must
+    // never project the last capture onto a new view or leave a stale lamp.
+    this.uniforms.mirrorStrength.value = constrained ? 0 : 1
+    if (constrained) {
+      this.wasCoastal = undefined
+      return
+    }
     const cadence = this.coastal
       ? economy
         ? 1 / 10

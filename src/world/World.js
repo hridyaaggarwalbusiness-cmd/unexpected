@@ -57,7 +57,9 @@ export async function createWorld(renderer, road, d) {
     update(car, renderer) {
       place(key.target.position, car.x, car.y, car.s)
       const p = d.pursuit
-      reflection.amount.value = Math.min(1, Math.max(0, (car.s - 3400) / 180)) * (1 - p.tunnel)
+      reflection.amount.value = renderer.constrained
+        ? 0
+        : Math.min(1, Math.max(0, (car.s - 3400) / 180)) * (1 - p.tunnel)
       p.low = renderer.low
       const incident = p.events.active
       const dip =
@@ -91,7 +93,7 @@ export async function createWorld(renderer, road, d) {
       ship(d)
       effects.update(renderer)
       vehicles(d, renderer.camera)
-      const size = renderer.low ? 1024 : graphics.shadowMapSize
+      const size = renderer.constrained && renderer.low ? 512 : renderer.low ? 1024 : graphics.shadowMapSize
       if (key.shadow.mapSize.x !== size) {
         key.shadow.mapSize.setScalar(size)
         key.shadow.map?.dispose()
