@@ -167,6 +167,37 @@ export class Fleet {
     const best = path(n, target).lanes[0] ?? n.lanes.find((l) => l.road === goal)
     return best ?? choices[0]
   }
+  dispatch(v, w) {
+    const law = w.wanted
+    if (v.dispatchAt > w.time || law.search) return
+    v.dispatchAt = w.time + 2.6
+    const c = law.level ? law.last : w.c
+    this.spawn(v, c, c.s >= MOTORWAY && c.s < BORDER)
+    if (law.canSpawn(v)) return
+    v.active = false
+    let best = Infinity,
+      pick
+    for (const road of roads) {
+      if (Math.abs(road.a.s - c.s) > 550) continue
+      for (const dir of [true, false]) {
+        const l = lane(road, dir)
+        for (const u of [road.length * 0.24, road.length * 0.59, road.length * 0.83]) {
+          v.target = 1.8
+          place(v, l, u, 14)
+          const dx = c.x - v.x,
+            ds = c.s - v.s,
+            d = Math.hypot(dx, ds)
+          const score = d + Math.max(0, -dx * l.dx - ds * l.ds)
+          if (score < best && law.canSpawn(v)) {
+            best = score
+            pick = { l, u }
+          }
+        }
+      }
+    }
+    if (pick) place(v, pick.l, pick.u, 14)
+    else v.active = false
+  }
   update(dt, c, p) {
     const response = p.roam?.wanted
     if (response?.level) c = response.last
@@ -240,8 +271,18 @@ export class Fleet {
     }
     for (const v of this.cars) {
       if (!v.active) {
-        if (!chasing || v.id >= count) continue
-        this.spawn(v, c, fast)
+        if (response && v.police) {
+          if (!response.level ? v.id !== 0 || p.roam.time < response.patrolAt : v.id >= count) continue
+          this.dispatch(v, p.roam)
+          if (!v.active) continue
+        } else {
+          if (!chasing || v.id >= count) continue
+          this.spawn(v, c, fast)
+        }
+      }
+      if (response && v.police && v.parkedUnit) {
+        v.speed = v.lateral = 0
+        continue
       }
       if (!driving(v)) {
         if (!chasing && v.police && c.s - v.s > 300) v.active = false
@@ -251,6 +292,7 @@ export class Fleet {
       // Retire lost patrols out of sight. Replacement units join behind
       // the camera as the next access road comes into range.
       if (
+        !response &&
         v.police &&
         fast &&
         chasing &&
@@ -362,7 +404,16 @@ export class Fleet {
           v.target = clamp(v.offset + (v.offset > c.x ? 2.4 : -2.4), -8, 8)
           if (along > -2) target = Math.min(target, Math.max(0, c.vs - 5))
         }
-        if (response?.level === 1) target = Math.min(16, target)
+        if (response) {
+          if (!response.level) {
+            target = 10
+            v.target = 1.8
+          } else if (Math.abs(c.speed) < 5 && Math.abs(along) < 28 && Math.abs(side) < 42) {
+            target = Math.min(target, Math.sqrt(17 * Math.max(0, along - 6 - v.id * 2.5)))
+            if (along < 9 + v.id * 2.5) target = 0
+          }
+          if (response.level === 1) target = Math.min(16, target)
+        }
         if (chasing && dist2 < 8.3 ** 2) {
           const ahead = dx * Math.sin(c.yaw) + ds * Math.cos(c.yaw)
           if (ahead > 2) rear = true

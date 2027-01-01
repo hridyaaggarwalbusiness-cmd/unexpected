@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { coachwork } from './Coachwork.js'
 import { Pool } from '../disaster/Pool.js'
 function markings() {
   const canvas = document.createElement('canvas')
@@ -130,6 +131,20 @@ export class FleetModels {
     matte.clearcoat = 0
     matte.roughness = 0.83
     const rubber = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.91 })
+    // Fade clipped foreground surfaces without making every instance
+    // transparent or changing sorting and depth for distant traffic.
+    for (const m of [coat, matte, trim, rubber, glass]) {
+      const base = m.onBeforeCompile
+      m.onBeforeCompile = (shader, r) => {
+        base.call(m, shader, r)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `#include <clipping_planes_fragment>
+          if(vViewPosition.z<.85 && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))>
+            smoothstep(.21,.85,length(vViewPosition)))discard;`,
+        )
+      }
+    }
     const add = (key, g, m, n = 24) => {
       const b = (this.pools[key] = new Pool(parent, g, m, n))
       b.castShadow = m === coat || m === rubber || m === matte
@@ -138,6 +153,7 @@ export class FleetModels {
     for (const name of names) {
       const base = kit.model[name]
       add(name, base, coat)
+      add(name + 'Finish', coachwork(name, models[name]), trim, 12)
       if (['hatch', 'sedan', 'suv', 'sport'].includes(name)) add(name + 'Matte', base, matte, 5)
       for (const part of ['Glass', 'Trim', 'Detail', 'Mirrors', 'Bumpers', 'Far'])
         add(name + part, kit.model[name + part], part === 'Glass' ? glass : trim)
@@ -191,6 +207,7 @@ export class FleetModels {
     this.part(name + 'Glass', 0, 0, 0, v.mods?.tint ? 0x323849 : white)
     this.part((damaged ? name + v.crush : name) + 'Trim')
     if (level === 2) {
+      if (!damaged && distance < 31) this.part(name + 'Finish')
       this.part(name + 'Detail')
       if (!damaged) this.part(name + 'Mirrors', 0, 0, 0, col)
     }

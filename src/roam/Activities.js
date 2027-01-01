@@ -20,20 +20,20 @@ export const jobs = {
     960,
     'Your name came up at the docks. Collect the priority shipment before the ferry leaves.',
   ],
-  urgent: ['Last train', 84, 500, 'I missed my bus. Can you get me there quickly?'],
+  urgent: ['Urgent ride', 84, 500, 'I missed my bus. Can you get me there quickly?'],
   delivery: ['Express parcel', 104, 650, 'This parcel has to reach the waterfront.'],
   race: ['Street sprint', 95, 1450, 'First through the marked gates wins.'],
-  luxury: ['Showroom transfer', 128, 1300, 'Bring our silver Veloce to the garage without a scratch.'],
+  luxury: ['Deliver a sports car', 128, 1300, 'Bring our silver Veloce to the garage without a scratch.'],
   rescue: [
     'Harbour rescue',
     165,
     950,
     'A swimmer is stranded offshore. Take a rescue craft and bring them back.',
   ],
-  stunt: ['Clean landing', 115, 680, 'Launch from a striped ramp and land on four wheels.'],
-  speed: ['Flying mile', 100, 880, 'Pass each gate above 72 km/h.'],
-  vista: ['Belvedere', 8, 100, 'Take a moment above the city.'],
-  vault: ['Midnight ledger', 155, 1750, 'Match the light sequence, leave the bank and lose your tail.'],
+  stunt: ['Ramp jump', 115, 680, 'Launch from a striped ramp and land on four wheels.'],
+  speed: ['Speed test', 100, 880, 'Pass each gate above 72 km/h.'],
+  vista: ['Scenic lookout', 8, 100, 'Take a moment above the city.'],
+  vault: ['Bank robbery', 155, 1750, 'Use the terminal by the vault. Escape the police and reach the depot.'],
 }
 const routes = [
   [pt(0, 12690), pt(0, 12910), pt(0, 13080), pt(128, 13080)],
@@ -311,7 +311,20 @@ export class Activities {
     }
     if (kind === 'vault') {
       a.goal = pt(495, 13080)
-      a.text = 'Lose the patrols and reach the depot'
+      a.text = 'Escape the police and reach the depot'
+      const bank = w.kit.locations.find((l) => l.type === 'bank')
+      if (bank && distance(w.c, bank.terminal) < 1.8) {
+        w.collectUntil = w.time + 1.7
+        w.alarm = { ...bank.terminal, end: w.time + 28 }
+        w.stop()
+        for (const person of w.kit.population.pedestrians.values())
+          if (distance(person, w.c) < 26) {
+            person.heldUntil = 0
+            person.delay = w.p.time + 0.15 + person.rng() * 0.42
+            person.stimulus = 'alarm'
+            person.source = { x: w.c.x, s: w.c.s }
+          }
+      }
       w.wanted.report(3)
     }
     this.state = 'ACTIVE'
@@ -325,7 +338,7 @@ export class Activities {
     this.active = null
     w.p.exploreNav = null
     if (w.panel) w.panel.next = 0
-    w.scenic = 0
+    w.scenic = w.collectUntil = 0
     this.state = success ? 'COMPLETED' : 'FAILED'
     if (success) {
       const base = jobs[a.kind][2],
@@ -478,6 +491,12 @@ export class Activities {
         }
         break
       case 'vault':
+        a.text =
+          w.collectUntil > w.time
+            ? 'Collect the cash'
+            : w.wanted.level
+              ? 'Escape the police'
+              : 'Go to the depot'
         if (near && !w.wanted.level) return this.finish(true)
         break
       case 'vista':

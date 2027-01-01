@@ -159,6 +159,21 @@ export class Population {
       add({ x: -230 - rng() * 17, s, activity: rng() < 0.5 ? 'photo' : 'look', yaw: -1.57, beach: true })
     for (const p of kit.benches) add({ ...p, activity: 'sit' })
     for (const p of kit.locations) {
+      if (p.interior) {
+        const side = Math.sign(p.entrance.x - p.vehicleSpawns[0].x)
+        for (const k of [-1, 1]) {
+          const guard = p.type === 'bank' && k < 0
+          add({
+            x: p.entrance.x + side * (guard ? 1.21 : 3.3),
+            s: p.entrance.s + side * k * (guard ? 2.15 : 1.07),
+            yaw: guard ? -side * Math.PI * 0.5 : side * Math.PI * 0.5,
+            activity: guard ? 'idle' : 'shop',
+            visitor: p,
+            floor: p.interior.floor,
+            guard,
+          })
+        }
+      }
       if (p.shopkeeper)
         add({
           ...p.shopkeeper,
@@ -262,6 +277,31 @@ export class Population {
             }
           }
         }
+        if (a.visitor && !a.guard && !a.stimulus && !(t < a.reactUntil) && !(a.heldUntil > t)) {
+          const door = a.visitor.entrance,
+            side = Math.sign(door.x - a.visitor.vehicleSpawns[0].x)
+          const flee = t < a.escapeUntil || a.fleeShop > t
+          if (t < a.escapeUntil) a.fleeShop = t + 4
+          const f = (t + a.seed) % 24
+          const x = door.x + side * (flee ? -5 : f < 9 ? 4.83 : f < 15 ? -2 : 2.39)
+          const s = door.s + side * (a.id % 2 ? 0.69 : -0.69)
+          const d = Math.hypot(x - a.x, s - a.s)
+          if (d > 0.14) {
+            const step = Math.min(d, dt * (flee ? 3.73 : 1.12))
+            const nx = a.x + ((x - a.x) * step) / d,
+              ns = a.s + ((s - a.s) * step) / d
+            if (!world.blocked(nx, ns, 0.235, null, false, undefined, a)) {
+              a.yaw += delta(Math.atan2(x - a.x, s - a.s) - a.yaw) * Math.min(1, dt * 9)
+              a.x = nx
+              a.s = ns
+              a.distance += step
+              a.state = flee ? 'flee' : 'walk'
+              a.blend = T.MathUtils.damp(a.blend, 1, 9, dt)
+              continue
+            }
+          }
+          a.activity = f < 12 ? 'shop' : 'phone'
+        }
         if (a.heldUntil > t || a === world.panel?.npc) {
           a.yaw += delta(Math.atan2(c.x - a.x, c.s - a.s) - a.yaw) * Math.min(1, dt * 8)
           a.state = a.scared ? 'react' : 'talk'
@@ -312,6 +352,14 @@ export class Population {
         a.reactUntil = t + 0.21 + rng() * 0.56 + (a.stimulus === 'alarm' && rng() < 0.25 ? 1.1 : 0)
         a.escapeUntil = a.reactUntil + (a.stimulus === 'siren' ? 0.52 : 1.31 + rng())
         a.cooldown = t + 4 + rng() * 5
+        if (
+          a.stimulus === 'threat' &&
+          world?.wanted &&
+          !world.wanted.level &&
+          world.equipped &&
+          !world.panel?.open
+        )
+          world.wanted.report(1)
         a.stimulus = null
         if (a.edge && !a.edge.cross) {
           const { a: start, b: end } = a.edge
@@ -328,7 +376,10 @@ export class Population {
         a.look = Math.sin(a.seed + t * 0.91) * 0.21 + (a.activity === 'look' ? 0.53 * Math.sin(t * 0.58) : 0)
       if (world && !flee && d2 < 16) a.look = clamp(delta(a.yaw - Math.atan2(c.x - a.x, c.s - a.s)), -1, 1)
       if (startled || a.activity || t < a.wait) {
-        a.state = startled && a.activity !== 'sit' ? 'react' : a.activity || a.goal || 'look'
+        a.state =
+          startled && a.activity !== 'sit'
+            ? 'react'
+            : a.activity || (a.id % 5 === 1 ? 'phone' : a.goal) || 'look'
         a.blend = T.MathUtils.damp(a.blend, 0, 12, dt)
         continue
       }
@@ -430,11 +481,19 @@ export function crowd(parent, road, kit, pursuit) {
   const population = new Population(kit)
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.79 })
   const variants = Array.from({ length: 12 }, (_, i) => [body(i, false), body(i, true)])
+  const security = body(0, true, true)
   population.variants = variants
   const group = new T.Group()
   parent.add(group)
+  const handset = new T.BoxGeometry(0.077, 0.154, 0.012)
+  const screen = new T.MeshStandardMaterial({ color: 0x213441, metalness: 0.58, roughness: 0.21 })
   const pool = Array.from({ length: 32 }, () => {
     const mesh = character(variants[0][0], material)
+    const phone = new T.Mesh(handset, screen)
+    phone.layers.set(1)
+    phone.visible = false
+    mesh.skeleton.bones[10].add(phone)
+    mesh.userData.phone = phone
     mesh.frustumCulled = true
     mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.96, 0), 1.68)
     group.add(mesh)
@@ -455,6 +514,7 @@ export function crowd(parent, road, kit, pursuit) {
   )
   kit.population = pursuit.population = population
   kit.disposeCrowd = () => {
+    security.dispose()
     for (const pair of variants) for (const g of pair) g.dispose()
   }
   let last = -1
@@ -487,7 +547,7 @@ export function crowd(parent, road, kit, pursuit) {
       mesh.castShadow = near
       const changed = mesh.userData.id !== a.id
       mesh.userData.id = a.id
-      mesh.geometry = variants[a.id % variants.length][Number(near)]
+      mesh.geometry = a.guard ? security : variants[a.id % variants.length][Number(near)]
       mesh.scale.fromArray(mesh.geometry.userData.scale)
       const crossing = a.edge?.cross && a.entered
       const curb = crossing
@@ -511,6 +571,12 @@ export function crowd(parent, road, kit, pursuit) {
         })
         if (a.fall) fallPose(mesh, a.fall)
         mesh.userData.next = t + (dist > 50 ** 2 ? 0.16 : 0.069)
+      }
+      const phone = mesh.userData.phone
+      phone.visible = near && !a.fall && (a.state === 'photo' || a.state === 'phone')
+      if (phone.visible) {
+        phone.position.set(0.025, -0.046, 0.018)
+        phone.rotation.set(2.74, 0, a.state === 'photo' ? Math.PI * 0.5 : 0)
       }
       if (dist < 47 ** 2)
         shadows.box(

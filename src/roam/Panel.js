@@ -7,6 +7,15 @@ import { specs } from './Motion.js'
 import { chart, navigation } from './Map.js'
 import { paints, fresh } from './Save.js'
 
+const snacks = {
+  Espresso: [8, 22],
+  Focaccia: [16, 60],
+  'Iced tea': [7, 28],
+  'Fruit cup': [13, 47],
+  Water: [4, 19],
+  'Trail mix': [11, 43],
+  'First aid kit': [35, 40, 'hp'],
+}
 const el = (id) => document.getElementById(id)
 function label(id, value) {
   const node = el(id)
@@ -20,7 +29,7 @@ export class Panel {
     const root = document.createElement('div')
     root.id = 'roam'
     root.innerHTML =
-      '<div id="account"></div><div id="task"></div><div id="prompt"></div><div id="toast"></div><div id="reticle" hidden></div><section hidden><small></small><h3></h3><p></p><div id="contents"></div><button class="back">Close  ·  Esc</button></section>'
+      '<div id="damage"></div><div id="defeat"></div><div id="account"></div><div id="task"></div><div id="prompt"></div><div id="toast"></div><div id="reticle" hidden></div><section hidden><small></small><h3></h3><p></p><div id="contents"></div><button class="back">Close  ·  Esc</button></section>'
     document.querySelector('main').append(root)
     this.sheet = root.querySelector('section')
     this.content = el('contents')
@@ -61,7 +70,7 @@ export class Panel {
   close() {
     this.restore?.()
     this.restore = null
-    this.preview = null
+    this.preview = this.fitting = null
     this.sheet.hidden = true
     this.open = false
     document.body.classList.remove('menu')
@@ -133,13 +142,29 @@ export class Panel {
         })
     })
     if (w.mode === 'ON_FOOT')
-      this.button((w.equipped ? 'Stow' : 'Equip') + ' signal launcher  ·  Q', () => {
+      this.button((w.equipped ? 'Stow' : 'Equip') + ' pistol  ·  Q', () => {
         w.equipped = !w.equipped
         this.close()
       })
+    for (const [item, count] of Object.entries(d.supplies)) {
+      if (!count || !Object.hasOwn(snacks, item)) continue
+      const [, energy, hp] = snacks[item]
+      this.button(
+        'Use ' + item + '  ×' + count + '  ·  +' + energy + (hp ? ' HP' : ' stamina'),
+        () => {
+          if (hp) w.wanted.hp = Math.min(100, w.wanted.hp + energy)
+          else w.walker.stamina = Math.min(100, w.walker.stamina + energy)
+          d.supplies[item]--
+          w.save.write()
+          this.close()
+          w.notify(item + ' used')
+        },
+        (hp ? w.wanted.hp : w.walker.stamina) >= 100,
+      )
+    }
     if (d.items.length)
-      this.button('Wardrobe & passes', () => {
-        this.show('Personal kit', d.items.join('  /  '))
+      this.button('Wardrobe', () => {
+        this.show('Wardrobe', 'Select an item to wear it.')
         this.clothes(true)
       })
     this.button('City map  ·  M', () => this.map())
@@ -154,7 +179,7 @@ export class Panel {
     this.button('Controls', () =>
       this.show(
         'Free roam',
-        'WASD jog or drive · Hold C to walk · Mouse drag or click to capture · Shift sprint · Space jump or handbrake · F board / exit · E interact · H horn · Q equip · Right mouse aim · Left mouse fire · R reload · X cancel · G retry · Escape pause or close.',
+        'WASD jog or drive · Hold C to walk · Mouse drag or click to capture · Shift sprint · Space jump or handbrake · F board / exit · E interact · H horn · Q equip · Right mouse aim · Left mouse fire · R reload · Hold Z to surrender · X cancel · G retry · Escape pause or close.',
       ),
     )
   }
@@ -229,7 +254,15 @@ export class Panel {
   context() {
     const w = this.w,
       c = w.c
-    if (w.transition || w.boat || w.mode === 'SWIMMING') return
+    if (
+      w.transition ||
+      w.boat ||
+      w.mode === 'SWIMMING' ||
+      w.wanted.defeat ||
+      w.wanted.level ||
+      w.collectUntil > w.time
+    )
+      return
     const offer = w.missions.offer
     const nearby =
       offer &&
@@ -257,14 +290,18 @@ export class Panel {
       closest = d
       npc = a
     }
-    if (npc && w.equipped) return ['Demand cash', () => w.wanted.demand(npc)]
+    if (w.equipped)
+      return npc && w.time >= w.wanted.robbable ? ['Demand cash', () => w.wanted.demand(npc)] : null
     for (const l of w.kit.locations) {
-      if (distance(l.entrance, c) > 19) continue
+      if (distance(l.entrance, c) > 32) continue
       const inside = l.interior && interiorContains(l, c.x, c.s, 0.08)
       if (!inside && distance(l.entrance, c) > 2.8) continue
       if (l.type === 'viewpoint') return ['Take in the view', () => this.offer('vista')]
       if (!inside && !w.land.grid.clear(c, l.entrance)) continue
-      return [l.title, () => this.business(l)]
+      if (l.terminal && w.waypoint === l.terminal && distance(c, l.terminal) >= 1.8) return
+      if (l.terminal && inside && distance(c, l.terminal) < 1.8 && !w.missions.active)
+        return ['Rob bank at terminal', () => this.puzzle(l)]
+      return [l.label || l.title, () => this.business(l)]
     }
     if (action) return action
     if (npc) return ['Talk', () => this.talk(npc)]
@@ -306,7 +343,8 @@ export class Panel {
   business(l) {
     const w = this.w,
       d = w.save.data
-    this.show(l.title, 'Welcome in. How can I help?')
+    if (w.wanted.level || w.equipped) return
+    this.show(l.title, l.label + '   ·   Choose an option')
     this.npc = [...w.kit.population.pedestrians.values()].find((a) => a.shop === l)
     switch (l.type) {
       case 'dealership':
@@ -343,34 +381,27 @@ export class Panel {
           d.bank < 100,
         )
         this.button(
-          'Midnight ledger  ·  Special job',
-          () => this.puzzle(),
-          !!w.missions.active || !!w.wanted.level || !interiorContains(l, w.c.x, w.c.s),
+          'Find the bank terminal',
+          () => {
+            w.waypoint = l.terminal
+            this.close()
+            w.notify('Walk to the lit terminal by the vault')
+          },
+          !!w.missions.active,
         )
         break
       case 'marina-rental':
-        for (const [k, price] of [
-          ['jet-ski', 850],
-          ['speedboat', 1900],
-        ]) {
-          this.button(
-            'Rent ' + k + '  ·  $60',
-            () => {
-              if (this.purchase(60, () => w.rentals.add(k)))
-                w.waypoint = { x: k === 'jet-ski' ? -268 : -257, s: 12723 }
-            },
-            w.permit(k),
-          )
-          this.button(
-            'Buy ' + k + '  ·  $' + price,
-            () => {
-              if (!d.items.includes(k) && this.purchase(price, (d) => d.items.push(k)))
-                w.waypoint = { x: k === 'jet-ski' ? -268 : -257, s: 12723 }
-            },
-            d.items.includes(k),
-          )
+        this.sheet.querySelector('p').textContent = 'Boats are free. Walk to a pier and press F.'
+        for (const type of ['jet-ski', 'speedboat']) {
+          this.button('Find a ' + type, () => {
+            const b = w.kit.boats.find((b) => b.type === type && b.s > 12000 && distance(b, b.boarding) < 6)
+            if (b) w.waypoint = b.boarding
+            this.close()
+            w.notify(b ? 'Press F at the pier' : 'All craft are out')
+          })
         }
-        this.button('Rescue call', () => this.offer('rescue'))
+        this.button('Rescue a swimmer', () => this.offer('rescue'), !!w.missions.active)
+        this.food(['Water', 'First aid kit'])
         break
       case 'passenger-pickup':
         this.button('Passenger desk', () => this.offer('fare'))
@@ -383,57 +414,114 @@ export class Panel {
         this.clothes()
         break
       default:
-        for (const [name, cost, energy] of [
-          ['Espresso', 8, 22],
-          ['Focaccia', 16, 60],
-        ])
-          this.button(
-            name + '  ·  $' + cost,
-            () =>
+        this.food(
+          l.type === 'convenience'
+            ? ['Water', 'Trail mix', 'First aid kit']
+            : l.type === 'beach-cafe'
+              ? ['Iced tea', 'Fruit cup']
+              : ['Espresso', 'Focaccia'],
+        )
+    }
+  }
+  food(items) {
+    const w = this.w
+    for (const name of items) {
+      const [cost, value, hp] = snacks[name]
+      this.button(name + '   ·   $' + cost, () => {
+        const stat = hp ? 'HP' : 'stamina'
+        this.show(name, 'Restores ' + value + ' ' + stat + '. Use now or save for later in Tab.')
+        this.button(
+          'Buy and use   ·   $' + cost,
+          () => {
+            if (
               this.purchase(cost, () => {
-                w.walker.stamina = Math.min(100, w.walker.stamina + energy)
-              }),
-            w.walker.stamina >= 100,
-          )
+                if (hp) w.wanted.hp = Math.min(100, w.wanted.hp + value)
+                else w.walker.stamina = Math.min(100, w.walker.stamina + value)
+              })
+            )
+              w.notify(name + '   ·   ' + Math.ceil(hp ? w.wanted.hp : w.walker.stamina) + ' ' + stat)
+          },
+          (hp ? w.wanted.hp : w.walker.stamina) >= 100,
+        )
+        this.button('Buy for later   ·   $' + cost, () =>
+          this.purchase(cost, (d) => {
+            d.supplies[name] = (d.supplies[name] || 0) + 1
+          }),
+        )
+      })
     }
   }
   clothes(ownedOnly = false) {
     const w = this.w,
       d = w.save.data
-    for (const [i, name] of ['Original', 'Marina blue', 'Sunset ochre'].entries()) {
-      const owned = !i || d.items.includes(name)
-      if (ownedOnly && !owned) continue
-      this.button(
-        name + (owned ? '' : '  ·  $110'),
-        () =>
-          this.purchase(owned ? 0 : 110, (d) => {
-            d.outfit = i
-            if (!owned) d.items.push(name)
-          }),
-        d.outfit === i,
+    const show = (name, price, change, owned = d.items.includes(name)) => {
+      if (ownedOnly && !owned) return
+      this.button(name + (owned ? '   ·   Owned' : '   ·   $' + price), () => {
+        const draft = { ...d }
+        change(draft)
+        this.show(name, owned ? 'Try on your selection.' : 'Try it on before you buy.')
+        this.fitting = draft
+        this.button(owned ? 'Apply' : 'Buy and wear   ·   $' + price, () => {
+          if (
+            this.purchase(owned ? 0 : price, (data) => {
+              change(data)
+              if (!owned) data.items.push(name)
+            })
+          )
+            w.notify('Wearing ' + name)
+        })
+        this.button('Back to wardrobe', () => {
+          this.show('Wardrobe')
+          this.clothes(ownedOnly)
+        })
+      })
+    }
+    for (const [i, name] of ['Original', 'Marina blue', 'Sunset ochre'].entries())
+      show(
+        name,
+        110,
+        (data) => {
+          data.outfit = data.trousers = i
+        },
+        !i || d.items.includes(name),
       )
-    }
-    for (const item of ['Leather trainers', 'Aviator shades']) {
-      const owned = d.items.includes(item)
-      if (!ownedOnly || owned)
-        this.button(item + (owned ? ' · Toggle' : ' · $70'), () =>
-          this.purchase(owned ? 0 : 70, (d) => {
-            if (!owned) d.items.push(item)
-            d[item] = !d[item]
-          }),
+    for (const [i, color] of ['Classic', 'Navy', 'Tan', 'Sage', 'Burgundy'].entries()) {
+      for (const [key, type, price] of [
+        ['outfit', 'jacket', 65],
+        ['trousers', 'trousers', 45],
+      ]) {
+        const name = color + ' ' + type
+        show(
+          name,
+          price,
+          (data) => {
+            data[key] = i
+          },
+          !i || d.items.includes(name),
         )
+      }
     }
+    for (const item of ['Leather trainers', 'Aviator shades'])
+      show(item, 70, (data) => {
+        data[item] = !data[item]
+      })
   }
-  puzzle() {
+  puzzle(l) {
+    if (this.w.wanted.level || this.w.missions.active || distance(this.w.c, l.terminal) > 1.8) return
     const seq = Array.from({ length: 4 }, () => Math.floor(Math.random() * 3))
     const keys = ['◆', '●', '▲']
-    this.show('Midnight ledger', 'Repeat the pattern  ' + seq.map((i) => keys[i]).join('   '))
+    this.show(
+      'Bank robbery',
+      'Copy these four symbols in order to open the vault. The alarm will alert police.  ' +
+        seq.map((i) => keys[i]).join('   '),
+    )
     let n = 0
     for (const [i, k] of keys.entries())
       this.button(k, () => {
         if (seq[n++] !== i) {
           this.close()
           this.w.wanted.report(1)
+          this.w.notify('Wrong code · Escape the police before trying again')
           return
         }
         this.sheet.querySelector('small').textContent = n + ' / 4'
@@ -554,7 +642,7 @@ export class Panel {
       d = w.save.data
     w.inside = null
     for (const l of w.kit.locations) {
-      if (distance(w.c, l.entrance) > 17) continue
+      if (distance(w.c, l.entrance) > 32) continue
       if (l.interior && interiorContains(l, w.c.x, w.c.s, 0.01)) w.inside = l
       if (!d.found.includes(l.id)) {
         d.found.push(l.id)
@@ -565,16 +653,33 @@ export class Panel {
     label(
       'account',
       cash +
+        '   ' +
+        Math.ceil(t.hp) +
+        ' HP' +
         (t.level
           ? '  ' +
             '★'.repeat(t.level) +
             '\n' +
-            (t.arrest ? 'Detained in ' + Math.ceil(4 - t.arrest) + ' s' : t.search ? 'Searching' : 'Pursuit')
+            (t.contact && t.arrest
+              ? 'Arrest ' + Math.min(100, Math.floor((100 * t.arrest) / 2.6)) + '%'
+              : t.search
+                ? 'Searching'
+                : t.near
+                  ? 'Police nearby'
+                  : 'Pursuit')
           : '') +
         (w.equipped ? '\n' + (t.reload ? 'Reloading' : t.ammo + ' / 8') : ''),
     )
     label('toast', w.p.evaded >= 5 && w.time < w.until ? w.message : '')
-    el('reticle').hidden = !w.aim
+    const cross = el('reticle')
+    cross.hidden = !w.equipped
+    const spread = 1 + t.kick * 18 + (w.aim ? 0 : 0.42) + Math.abs(w.c.speed) * 0.032
+    cross.style.transform = 'translate(-50%,-50%) scale(' + spread + ')'
+    cross.style.borderColor = t.reload ? '#ffbe65' : 'white'
+    const damage = el('damage')
+    damage.style.opacity = Math.max(0, 1 - (w.time - t.damageAt) * 2)
+    damage.style.transform = 'rotate(' + (t.direction || 0) + 'rad)'
+    el('defeat').style.opacity = t.defeat ? Math.min(0.97, (w.time + 2.8 - t.defeat) * 0.49) : 0
     const task = m.target
     label(
       'task',
@@ -596,17 +701,26 @@ export class Panel {
       Math.abs(w.c.speed) < (w.vehicle || w.boat ? 2.6 : 4.5) &&
       (w.mode !== 'ON_FOOT' || w.walker.grounded) &&
       nearestAccess(w)
-    label(
-      'prompt',
-      w.transition
+    const prompt =
+      w.transition || t.defeat
         ? ''
-        : [
-            w.stuck ? 'B   Recover' : '',
-            context ? 'E   ' + context[0] : '',
-            access ? 'F   ' + (w.boat || w.vehicle ? 'Exit' : access.boat?.type || 'Enter vehicle') : '',
-          ]
-            .filter(Boolean)
-            .join('    /    '),
-    )
+        : w.collectUntil > w.time
+          ? 'Collecting cash…'
+          : w.stuck
+            ? 'B   Recover'
+            : t.level && t.near && Math.abs(w.c.speed) < 0.86 && !t.surrender
+              ? 'Hold Z   Surrender'
+              : w.equipped && !t.ammo && !t.reload
+                ? 'R   Reload'
+                : w.aim
+                  ? ''
+                  : access && !w.vehicle
+                    ? 'F   ' + (access.boat?.type || 'Enter vehicle')
+                    : context
+                      ? 'E   ' + context[0]
+                      : access
+                        ? 'F   Exit'
+                        : ''
+    label('prompt', prompt)
   }
 }

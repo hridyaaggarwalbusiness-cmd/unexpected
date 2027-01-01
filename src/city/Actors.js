@@ -234,6 +234,25 @@ export function actors(scene, road, p, kit, uniforms) {
           bulb,
         )
     }
+    if (near && !v.parked && fire.count + 2 < fire.instanceMatrix.count) {
+      const facing =
+        (cam.position.x - pose.position.x) * pose.matrix.elements[8] +
+        (cam.position.z - pose.position.z) * pose.matrix.elements[10]
+      if (facing < 0 || v.braking)
+        for (const side of [-1, 1]) {
+          const o = fire.temp
+          o.position
+            .set(
+              side * (shaped ? 0.585 : 0.67),
+              facing < 0 ? 0.561 : 0.645,
+              facing < 0 ? -front - 0.105 : rear + 0.098,
+            )
+            .applyMatrix4(pose.matrix)
+          o.quaternion.copy(cam.quaternion)
+          o.scale.set(0.64, 0.18, 1)
+          fire.put(facing < 0 ? 0x76684b : 0xb4140c)
+        }
+    }
     if (near)
       for (const side of [-1, 1])
         for (const lamp of [0.565, 0.731]) {
@@ -281,7 +300,7 @@ export function actors(scene, road, p, kit, uniforms) {
       part(lamps, sign * 0.38, h + 0.125, 0, 0.64, 0.14, 0.31, tint)
       part(lamps, sign * 0.24, 0.6, -front - 0.075, 0.22, 0.08, 0.05, tint)
       if (near) {
-        if (active) {
+        if (active && fire.count < fire.instanceMatrix.count) {
           const o = fire.temp
           o.position.set(sign * 0.39, h + 0.13, 0).applyMatrix4(pose.matrix)
           o.quaternion.copy(cam.quaternion)

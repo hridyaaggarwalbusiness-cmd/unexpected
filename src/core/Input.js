@@ -20,6 +20,7 @@ const keys = new Set([
   'KeyX',
   'KeyG',
   'KeyQ',
+  'KeyZ',
   'KeyB',
   'Tab',
   'ShiftLeft',

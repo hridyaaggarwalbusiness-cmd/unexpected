@@ -48,6 +48,14 @@ export function nearestAccess(w) {
       const d = driving ? (side === -1 ? 0 : 1) : distance(point, c)
       if (d >= best || d > 2.05 || w.blocked(point.x, point.s, 0.35, v) || !land.grid.clear(c, point))
         continue
+      // Check the whole path from the approach to the sill. A clear
+      // landing point alone misses narrow bollards and passing cars.
+      if (
+        [0.28, 0.55, 0.8].some((t) =>
+          w.blocked(c.x + (point.x - c.x) * t, c.s + (point.s - c.s) * t, 0.245, v),
+        )
+      )
+        continue
       if (!driving && overlaps(v, (c.x + point.x) * 0.5, (c.s + point.s) * 0.5, 0.01)) continue
       if (
         w.p.fleet.cars.some(
@@ -68,7 +76,7 @@ export function nearestAccess(w) {
   }
   if (!driving)
     for (const b of w.kit.boats) {
-      if (b.type === 'yacht' || b.s < 12000) continue
+      if (b.type === 'yacht') continue
       const d = distance(b, c)
       const berth = distance(c, b.boarding) < 2.45 && distance(b, b.boarding) < 6
       if ((berth || d < (b.type === 'jet-ski' ? 2.4 : 4.8)) && d < best) {
@@ -83,8 +91,6 @@ export function useAccess(w) {
   if (Math.abs(w.c.speed) > (w.vehicle || w.boat ? 2.6 : 4.5)) return w.notify('Slow down to board or leave')
   const a = nearestAccess(w)
   if (!a) return w.notify('Move closer to a clear door or berth')
-  if (a.boat && w.mode !== 'WATERCRAFT' && !w.permit(a.boat.type))
-    return w.notify('Get a pass at Porto Nautica · M for map')
   if (w.missions?.locksExit()) return w.notify('Finish the trip or cancel with X')
   if (a.v && a.v.y === undefined) a.v.y = w.land.getRoadHeight(a.v.x, -a.v.s)
   const exit = ['DRIVING', 'WATERCRAFT'].includes(w.mode)

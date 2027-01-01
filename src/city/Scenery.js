@@ -4,6 +4,7 @@ import { marina } from './Marina.js'
 import * as T from 'three'
 import { Pool } from '../disaster/Pool.js'
 import { place, heading } from '../world/Path.js'
+import { interiors } from './Interiors.js'
 import { architecture } from './Architecture.js'
 import { reservation, transform } from './Places.js'
 import { roads, quarter, nodes, random, ramps, START, BORDER, MOTORWAY, PORTAL, TUNNEL } from './Network.js'
@@ -178,7 +179,7 @@ export function scenery(scene, road, kit) {
       roughness: 0.16,
       metalness: 0.41,
       transparent: true,
-      opacity: 0.43,
+      opacity: 0.28,
       depthWrite: false,
     }),
     770,
@@ -223,7 +224,22 @@ export function scenery(scene, road, kit) {
     115,
     true,
   )
+  // Low-cost contact shade under street trees and planted beds.
+  const shade = batch(
+    panel,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `varying vec2 coord;
+      void main(){coord=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 coord;
+      void main(){gl_FragColor=vec4(.042,.026,.017,.32*(1.-smoothstep(.02,.51,length(coord))));}`,
+    }),
+    350,
+    false,
+  )
   const house = architecture({
+    fit: interiors(batch, kit),
     arch,
     windowBay,
     road,
@@ -289,6 +305,7 @@ export function scenery(scene, road, kit) {
       put(leaf, x, s, h + y * 0.38, w, y, y * 0.7, tint, range, a + (pi / 2) * j, 0.05 + rng() * 0.17)
   }
   function tree(x, s, h, scale, palm = false) {
+    put(shade, x, s, h + 0.026, 3.65 * scale, 3 * scale, 1, 0xffffff, 65, 0, -pi / 2)
     kit.obstacles.push([x, s, 0.34 * scale, 0.34 * scale])
     if (palm) {
       put(pick(palms), x, s, h, scale, scale, scale, pick([0xdfdeb0, 0xffffff, 0xfff7cb]), 275, 6 * rng())
@@ -597,7 +614,7 @@ export function scenery(scene, road, kit) {
       }
       if (zone === 'Industrial' && side > 0 && ds && !reserved) continue
       // Keep perpendicular parcels out of the same corner.
-      for (let t = origin + (ds ? 16 : 31); t < end - (ds ? 21 : 47);) {
+      for (let t = origin + (ds ? 16 : 31); t < end - (ds ? 21 : 47); ) {
         const widthHouse = Math.min(end - t - (ds ? 6 : 30), 16 + rng() * 12)
         const center = t + widthHouse / 2
         if (ds && a.x === 0 && a.s === BORDER + 340 && side === 1 && center > 62 && center < 144) {
@@ -616,6 +633,40 @@ export function scenery(scene, road, kit) {
     }
   }
   for (const e of roads) if (!e.highway) town(e)
+  // Service grates and oxidised utility covers are parallel to the road grade.
+  // Street-side kick scooters outside cafés, kept clear of the doorways.
+  const tyre = batch(new T.TorusGeometry(0.104, 0.022, 6, 18).rotateY(pi / 2), metal.material, 24, false)
+  for (const l of kit.locations) {
+    if (!['cafe', 'beach-cafe', 'clothing', 'passenger-pickup', 'marina-rental'].includes(l.type)) continue
+    const k = Math.sign(l.entrance.x - l.vehicleSpawns[0].x)
+    const x = l.entrance.x - k * 1.48,
+      s = l.entrance.s + k * 5.97
+    put(shade, x, s, 0.177, 0.93, 1.67, 1, 0xffffff, 49, 0, -pi / 2)
+    for (const a of [-1, 1]) {
+      put(tyre, x, s + a * 0.455, 0.287, 1, 1, 1, 0x141b21, 49)
+      put(metal, x, s + a * 0.455, 0.287, 0.096, 0.041, 0.041, 0xbabebd, 49)
+    }
+    put(metal, x, s, 0.283, 0.154, 0.058, 0.88, slate, 49)
+    put(metal, x, s + 0.39, 0.816, 0.047, 1.08, 0.055, 0x33a298, 49, -0, -0.117)
+    put(metal, x, s + 0.326, 1.35, 0.45, 0.037, 0.036, slate, 49)
+    put(metal, x + 0.081, s, 0.205, 0.037, 0.19, 0.031, slate, 49, 0, 0, 0.6)
+    kit.obstacles.push([x, s, 0.22, 1.1, 'low'])
+  }
+  const covers = batch(
+    new T.CylinderGeometry(0.51, 0.51, 1, 18),
+    new T.MeshStandardMaterial({ roughness: 0.73, metalness: 0.64 }),
+    180,
+    false,
+  )
+  for (const e of roads)
+    if (!e.highway && e.ds && e.length > 85) {
+      const x = e.a.x + e.width - 1.14,
+        s = e.a.s + e.length * 0.67
+      const grade = Math.atan((road.elevation(s + 1) - road.elevation(s - 1)) * 0.5)
+      put(covers, x, s, 0.016, 0.73, 0.013, 0.73, 0x4a4746, 62, 0, grade)
+      for (let j = -3; j <= 3; j++)
+        put(detail, x, s + j * 0.077, 0.029, 0.52 - 0.042 * Math.abs(j), 0.014, 0.024, 0x262a2c, 42, 0, grade)
+    }
   piazza({ batch, put, structure, metal, detail, trunk, tree, kit, road })
   // Belvedere terrace over the escarpment.
   for (const s of [BORDER + 1114, BORDER + 1386]) {
@@ -899,7 +950,7 @@ export function scenery(scene, road, kit) {
     clock.value = t
     if (group.visible) {
       stream.update(car, low, camera, rear)
-      shore(car)
+      shore(car, low, camera)
     }
     land.visible = car.s > 2700
     if (land.visible) land.stream(car.s, low)
@@ -941,6 +992,7 @@ function landscape(parent, road, kit, clock) {
     material.side = T.DoubleSide
     const mesh = new T.Mesh(geo, material)
     mesh.layers.set(1)
+    if (material === mountain) mesh.layers.enable(3)
     mesh.renderOrder = 5
     group.add(mesh)
     chunks.push({ geo, stride: (rows - 1) * 6 })

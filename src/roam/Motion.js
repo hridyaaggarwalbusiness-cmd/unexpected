@@ -118,7 +118,7 @@ export class Walker {
       Math.min(1 - Math.exp(-4.9 * dt), (4.1 * dt) / Math.max(0.001, Math.abs(error))),
     )
     w.orbit += delta(2 * Math.atan2(this.orbit.y, this.orbit.w) - w.orbit)
-    w.tilt = M.damp(w.tilt, 0.17, 3, dt)
+    w.tilt = M.damp(w.tilt ?? 0.17, 0.17, 3, dt)
   }
   stamina = 100
   distance = 0
@@ -203,6 +203,7 @@ export class Walker {
     this.wading = depth > (this.wading ? 0.075 : 0.17) && depth < (swimming ? 0.87 : 1.28)
     if (depth > (swimming ? 0.87 : 1.28) && c.y < sea + 0.32) {
       if (!swimming) w.splash(clamp(-this.vy * 0.25, 0.7, 2.6))
+      w.aim = w.equipped = false
       w.mode = 'SWIMMING'
       this.vy = 0
       this.grounded = false

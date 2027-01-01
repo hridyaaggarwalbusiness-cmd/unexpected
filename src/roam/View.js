@@ -1,3 +1,4 @@
+import { ResponseView } from './ResponseView.js'
 import * as T from 'three'
 import { place, heading } from '../world/Path.js'
 import { pose } from '../city/Humanoid.js'
@@ -39,14 +40,14 @@ export class View {
     this.panel = box(this.door, 0, 0.04, 0.67, 0.065, 0.58, 1.34, 0xde1929)
     box(this.door, 0, 0.275, 1.04, 0.088, 0.05, 0.22, 0x363638)
     box(this.door, 0, 0.36, 0.67, 0.064, 0.035, 1.34, 0x20282e)
-    this.tool = box(driver.b.RightHand, 0, -0.115, 0.045, 0.086, 0.33, 0.095, 0x284354)
-    box(this.tool, 0, -0.12, 0, 0.096, 0.045, 0.106, 0x42efee)
+    this.response = new ResponseView(this)
     const canvas = renderer.gl.domElement
-    const enabled = () => w.active && w.game.phase === 'driving' && !w.panel?.open && !w.transition
+    const enabled = () =>
+      w.active && w.game.phase === 'driving' && !w.panel?.open && !w.transition && !w.wanted?.defeat
     canvas.addEventListener('mousemove', (e) => {
       if (!enabled() || (!document.pointerLockElement && !e.buttons)) return
       w.orbit += e.movementX * 0.004
-      w.tilt = clamp(w.tilt + e.movementY * 0.003, -0.11, 0.83)
+      w.tilt = clamp(w.tilt + e.movementY * 0.003, w.aim ? -0.47 : -0.33, 0.89)
       w.manual = w.time + (w.vehicle || w.boat ? 2.1 : 1.25)
       w.mouse = (w.mouse || 0) + 1
     })
@@ -105,7 +106,7 @@ export class View {
     this.door.visible = false
     let sit = 0,
       angle = 0
-    this.tool.visible = !!w.equipped
+
     let pos = c
     if (a) {
       const { point, exit, v, boat, start } = a
@@ -149,6 +150,7 @@ export class View {
     }
     this.model.door(angle)
     this.driver.pose(w, pos, sit, dt || 1 / 60)
+    this.response.render(this)
     // Blend to the chassis as the driver takes their seat. Keep the same
     // focus through the last frame of a door or boarding animation.
     const mount = a?.v || a?.boat

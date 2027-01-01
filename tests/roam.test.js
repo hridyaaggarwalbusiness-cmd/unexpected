@@ -7,6 +7,9 @@ import { Input } from '../src/core/Input.js'
 import { Roam } from '../src/roam/Roam.js'
 import { Profile, decode } from '../src/roam/Save.js'
 import { Activities } from '../src/roam/Activities.js'
+import { advanceOfficer } from '../src/roam/Officers.js'
+import { trace, playerShot, boxEntry } from '../src/roam/Trace.js'
+import { Wake } from '../src/city/Wake.js'
 import { Wanted } from '../src/roam/Wanted.js'
 import { Population } from '../src/city/Crowd.js'
 import { waterHeight, getWaterNormal, getWaterVelocity } from '../src/city/Marina.js'
@@ -351,7 +354,7 @@ test('challenge routes, speed gates and clean luxury drop-off settle exactly onc
   w.run(180)
   assert.ok(!w.cars.includes(v))
 })
-test('a signal pulse escalates patrols, uses ammunition and reloads', () => {
+test('a pistol shot escalates patrols, uses ammunition and reloads', () => {
   const w = world()
   w.key('KeyF')
   w.run(170)
@@ -575,4 +578,116 @@ test('entry from a side view eases behind the wheel and avoids a one-frame yaw c
   }
   assert.equal(w.vehicle, w.aurex)
   assert.equal(w.orbit, 0)
+})
+test('sub-centimetre cover blocks a muzzle behind it and a second ray from a moving officer', () => {
+  const w = world()
+  w.key('KeyF')
+  w.run(170)
+  const { x, y, s } = w.c
+  w.orbit = 0
+  w.land.grid.add(x, s + 0.15, 1, 0.007)
+  const { hit } = playerShot(w)
+  assert.equal(hit.kind, 'stone')
+  assert.ok(hit.s < s + 0.15)
+  assert.equal(trace(w, { x, s: s + 50, y: y + 1.6 }, { x, s, y: y + 1 }, null, false).kind, 'stone')
+  assert.equal(boxEntry({ x: 0, y: 1, s: 0 }, 0, 0, 20, { x: 0, s: 10 }, 1, 3, 0, 2, Math.PI / 2), 0.45)
+})
+
+test('an officer cannot arrest through a door or with a moving target', () => {
+  const w = world()
+  w.key('KeyF')
+  w.run(170)
+  const l = w.wanted
+  l.report(1)
+  const o = l.officers[0]
+  Object.assign(o, {
+    ...w.c,
+    active: true,
+    state: 'approach',
+    s: w.c.s + 1.37,
+    visible: true,
+    side: 1,
+    pace: 0,
+    distance: 0,
+  })
+  w.c.speed = 1.1
+  advanceOfficer(w, o, 1 / 30)
+  assert.ok(!l.contact)
+  w.c.speed = 0
+  advanceOfficer(w, o, 1 / 30)
+  assert.ok(l.contact)
+  l.contact = false
+  w.land.grid.add(o.x, o.s - 0.5, 1, 0.1)
+  advanceOfficer(w, o, 1 / 30)
+  assert.ok(!l.contact)
+})
+
+test('eight individual police hits cause one defeat and a delayed checkpoint restore', () => {
+  const w = world(),
+    l = w.wanted
+  const from = { x: 1, s: 12555 }
+  w.key('KeyF')
+  w.run(170)
+  for (let i = 1; i <= 7; i++) {
+    l.damage(from)
+    assert.equal(l.hp, 100 - 13 * i)
+    assert.ok(!l.defeat)
+  }
+  l.damage(from)
+  const recovery = l.defeat
+  assert.equal(l.hp, 0)
+  w.run(130)
+  l.damage(from)
+  assert.equal(l.defeat, recovery)
+  assert.equal(l.hp, 0)
+  w.run(231)
+  assert.equal(l.hp, 100)
+  assert.equal(w.mode, 'DRIVING')
+  assert.equal(l.level, 0)
+})
+
+test('patrol dispatch rejects visible or overlapping starts and stops tracking an unseen driver', () => {
+  const w = world(),
+    law = w.wanted
+  const v = { x: w.c.x, s: w.c.s + 61 }
+  assert.equal(law.canSpawn(v), false)
+  v.s = w.c.s - 54
+  assert.equal(law.canSpawn(v), true)
+  const parked = { ...v, model: 'sedan' }
+  w.cars.push(parked)
+  assert.equal(law.canSpawn(v), false)
+  law.report(2)
+  const last = law.last.x
+  w.c.x += 10
+  law.lost = 3
+  law.tick(1 / 120)
+  assert.ok(law.search)
+  assert.equal(law.last.x, last)
+  assert.equal(law.arrest, 0)
+})
+
+test('wake impulses wrap in a fixed pool and clear between checkpoints', () => {
+  const wake = new Wake({ value: 0 })
+  for (let i = 0; i <= wake.capacity; i++) wake.add(i, 12723, 1, 0.9)
+  assert.equal(wake.data.getX(0), wake.capacity)
+  assert.equal(wake.data.count, wake.capacity)
+  wake.reset()
+  assert.ok(!wake.data.array.some(Boolean))
+  assert.equal(wake.active.value, 0)
+  wake.dispose()
+})
+
+test('pre-refinement profiles retain their balance, new purchases and wardrobe after reload', () => {
+  const data = world().save.data
+  data.money = 872
+  data.outfit = 1
+  delete data.supplies
+  delete data.trousers
+  const next = decode(JSON.stringify(data))
+  assert.equal(next.money, 872)
+  assert.equal(next.outfit, 1)
+  assert.deepEqual(next.supplies, {})
+  next.supplies.Water = 2
+  next.trousers = 3
+  assert.deepEqual(decode(JSON.stringify(next)), next)
 })

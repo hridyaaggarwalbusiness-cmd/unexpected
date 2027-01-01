@@ -229,6 +229,8 @@ async function init() {
       else setTimeout(resolve, 64)
     })
   async function warmCity() {
+    const wake = world.kit.water.wake
+    gl.compile(wake.scene, wake.camera)
     for (const target of [null, blur.target]) {
       await idle()
       if (stopped || (target && !blur.supported)) return

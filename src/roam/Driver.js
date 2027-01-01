@@ -102,12 +102,72 @@ export class Driver {
         this.seated.push(m)
         m.visible = false
       } else this.details.push(m)
+      if (m.name.startsWith('seated_')) m.material = m.material.clone()
+      if (!m.name.startsWith('seated_')) {
+        m.material.onBeforeCompile = (shader) => {
+          shader.uniforms.clearance = this.visibility
+          shader.fragmentShader =
+            'uniform float clearance;\n' +
+            shader.fragmentShader.replace(
+              '#include <alphatest_fragment>',
+              `#include <alphatest_fragment>
+             if(clearance<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))>clearance) discard;`,
+            )
+        }
+      }
       if (m.morphTargetInfluences) this.faces.push(m)
-      if (m.name.includes('male_casual')) this.jacket = m.material
+      if (m.name.includes('male_casual')) {
+        if (!m.name.startsWith('seated_')) this.jacket = m.material
+        if (m.material.normalMap) m.material.normalScale.setScalar(1.18)
+        const geo = m.geometry
+        geo.computeBoundingBox()
+        const box = geo.boundingBox,
+          pos = geo.attributes.position
+        const mask = new Float32Array(pos.count)
+        for (let i = 0; i < pos.count; i++) {
+          const f = (pos.getY(i) - box.min.y) / (box.max.y - box.min.y)
+          mask[i] = 1 - smoothstep(f, 0.53, 0.595)
+        }
+        geo.setAttribute('trouser', new T.BufferAttribute(mask, 1))
+        m.material.roughness = 0.79
+        const original = m.material.onBeforeCompile
+        m.material.onBeforeCompile = (shader, renderer) => {
+          original.call(m.material, shader, renderer)
+          shader.uniforms.trousers = this.trousers
+          shader.uniforms.coat = this.coat
+          shader.vertexShader =
+            'attribute float trouser;varying float pants;\n' +
+            shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npants=trouser;')
+          shader.fragmentShader =
+            'uniform vec3 trousers,coat;varying float pants;\n' +
+            shader.fragmentShader.replace(
+              '#include <map_fragment>',
+              '#include <map_fragment>\ndiffuseColor.rgb*=mix(coat,trousers,pants);',
+            )
+        }
+      }
       if (m.name.includes('shoes')) this.shoes = m.material
+      // Retain the source face's blink morphs and colour variation. The skin
+      // texture also drives fine relief and the specular response at close range.
+      if (m.name === 'body') {
+        m.material.roughness = 0.69
+        m.material.bumpMap = m.material.map
+        m.material.bumpScale = 0.0013
+        const base = m.material.onBeforeCompile
+        m.material.onBeforeCompile = (shader, r) => {
+          base(shader, r)
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor-=.19*smoothstep(.19,.63,diffuseColor.r);
+            totalEmissiveRadiance+=vec3(.064,.016,.009)*diffuseColor.rgb;`,
+          )
+        }
+      }
       if (m.name.includes('hair')) {
         m.material.alphaTest = 0.3
-        m.material.roughness = 0.63
+        m.material.roughness = 0.51
+        m.material.alphaToCoverage = true
       }
     })
     this.legs = [new Leg(this.b, 'Left', 1), new Leg(this.b, 'Right', -1)]
@@ -139,6 +199,9 @@ export class Driver {
           })
     }
   }
+  trousers = { value: new T.Color() }
+  coat = { value: new T.Color() }
+  visibility = { value: 1 }
   details = []
   seated = []
   air = 0
@@ -159,10 +222,10 @@ export class Driver {
       -(w.boat?.roll || 0) * (w.boat?.type === 'jet-ski' ? 1.48 : 1.05),
       'YXZ',
     )
-    const data = w.save.data
-    this.jacket.color
-      .set([0xffffff, 0x72acff, 0xffae56][data.outfit])
-      .multiplyScalar(1 - 0.46 * clamp(m.wet / 8, 0, 1))
+    const data = w.panel?.fitting || w.save.data
+    this.coat.value.set([0xffffff, 0x72acff, 0xffae56, 0x83c3a2, 0xe75469][data.outfit])
+    this.trousers.value.set([0xffffff, 0x617ec4, 0xe0b593, 0x97b59b, 0xac5969][data.trousers || 0])
+    this.jacket.color.set(0xffffff).multiplyScalar(1 - 0.46 * clamp(m.wet / 8, 0, 1))
     this.shoes.color.set(data['Leather trainers'] ? 0x673925 : 0xffffff)
     this.shades.visible = !!data['Aviator shades']
     for (const mesh of this.details) mesh.visible = !inCar
@@ -228,9 +291,16 @@ export class Driver {
       -0.058 * passing + 0.12 * this.look,
       0.008 * sin(t * 1.49),
     )
-    b.Neck.rotation.set(-0.08 * jog * walk - 0.19 * swim, this.look * 0.19, 0)
+    const aimPitch = this.aim * ((w.tilt ?? 0.16) - 0.16)
+    b.Spine2.rotation.x += 0.34 * aimPitch
+    b.Spine2.rotation.y += 0.17 * this.aim
+    b.Neck.rotation.set(
+      -0.08 * jog * walk - 0.19 * swim + 0.21 * aimPitch,
+      this.look * 0.19 - 0.15 * this.aim,
+      0,
+    )
     b.Head.rotation.set(
-      -0.045 * walk - 0.26 * swim + 0.017 * breathe,
+      -0.045 * walk - 0.26 * swim + 0.017 * breathe + 0.37 * aimPitch,
       this.look * 0.59 + 0.04 * sin(0.79 * t),
       -0.46 * this.lean,
     )
@@ -246,6 +316,8 @@ export class Driver {
       this.shadow.rotation.set(-PI / 2 - Math.atan(nz * 4), heading(pos.s), -Math.atan(nx * 4), 'YZX')
       this.shadow.scale.set(0.86 * size, 1.03 * size, 1)
     }
+    const pivot = Math.min(1, Math.abs(m.turn || 0) * 0.25) * (1 - walk) * step
+    this.pivotPhase = ((this.pivotPhase || 0) + dt * Math.abs(m.turn || 0) * 2.8) % (2 * PI)
     const travel = delta(
       (Math.abs(c.vx) + Math.abs(c.vs) > 0.035 ? Math.atan2(c.vx, c.vs) : (m.direction ?? pos.yaw)) - pos.yaw,
     )
@@ -289,6 +361,8 @@ export class Driver {
       )
       const toeOff = sin(PI * Math.sqrt(f)) * walk
       let y = 0.088 + leg.y + lift + 0.075 * toeOff
+      y += 0.067 * pivot * Math.max(0, k * sin(this.pivotPhase))
+      z += 0.081 * pivot * k * cos(this.pivotPhase) * Math.sign(m.turn || 0)
       if (open) {
         // Bring the inside knee over the sill before drawing in the trailing leg.
         const inside = transition.side === k
@@ -334,6 +408,7 @@ export class Driver {
     const aim = k < 0 ? this.equip : 0,
       raise = aim * (0.48 + 0.52 * this.aim)
     const a0 = w.transition
+    const collect = w.collectUntil > w.time ? 0.84 + 0.32 * sin(12 * w.time + k) : 0
     const door = a0?.v && a0.side === k ? Math.sin((PI * a0.elapsed) / a0.duration) : 0
     const steer = seat * (w.c.wheelAngle || 0) * k
     const wave = w.time * 4 + k * PI * 0.5
@@ -343,6 +418,7 @@ export class Driver {
       0.055 * sin(w.time * 1.91 + k) +
       seat * 0.79 +
       steer * 0.25 +
+      collect +
       door * 0.68 +
       raise * 1.39 +
       air * (0.34 - 0.7 * descent - k * (0.62 - 0.51 * descent)) +

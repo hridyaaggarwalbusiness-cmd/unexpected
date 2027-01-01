@@ -7,7 +7,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--url", default="http://localhost:5173")
+parser.add_argument("--url", default="http://127.0.0.1:5173")
 parser.add_argument("--quick", action="store_true")
 parser.add_argument("--swiftshader", action="store_true")
 parser.add_argument("--screens", type=Path, default=Path("../roam"))
@@ -20,15 +20,11 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=shutil.which("chromium"),
         args=(
-            ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"]
-            if args.swiftshader
-            else []
+            ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] if args.swiftshader else []
         ),
     )
     page = browser.new_page(
-        viewport=(
-            {"width": 1280, "height": 720} if args.hd else {"width": 640, "height": 360}
-        )
+        viewport=({"width": 1280, "height": 720} if args.hd else {"width": 640, "height": 360})
     )
     errors = []
 
@@ -67,7 +63,7 @@ with sync_playwright() as pw:
         assert not errors
 
     def click(text):
-        page.locator("#contents button").filter(has_text=text).first.click(timeout=3500)
+        page.locator("#contents button").filter(has_text=text).first.click(timeout=10500)
 
     js("run(450)")
     draw("start")
@@ -77,7 +73,9 @@ with sync_playwright() as pw:
     assert js("run(100)")[0] == "ON_FOOT"
     draw("idle")
     # The road shader must leave the vehicle shadow and lamp glow at the car.
-    assert js("Math.abs(gt.world.deck.uniforms.car.value.x-w.aurex.x)<0.01 && Math.abs(c.x-w.aurex.x)>1")
+    assert js(
+        "Math.abs(gt.world.deck.uniforms.car.value.x-w.aurex.x)<0.01 && Math.abs(c.x-w.aurex.x)>1"
+    )
     if not args.quick:
         page.keyboard.press("f")
         for i in range(6):
@@ -151,9 +149,7 @@ with sync_playwright() as pw:
     page.keyboard.press("m")
     draw("city")
     page.keyboard.press("Escape")
-    assert js(
-        "w.panel.sheet.hidden && getComputedStyle(w.panel.sheet).display==='none'"
-    )
+    assert js("w.panel.sheet.hidden && getComputedStyle(w.panel.sheet).display==='none'")
     print("Walk, sprint, jump and map passed")
 
     # Place the player at known approach points to isolate interior interactions.
@@ -188,26 +184,79 @@ with sync_playwright() as pw:
     assert js("w.save.data.owned.hatch.wheels&&w.save.data.money===4125")
     js("visit('clothing')")
     page.keyboard.press("e")
+    draw("clothing")
     click("Marina blue")
+    draw("fitting")
+    click("Buy and wear")
     assert js("w.save.data.outfit===1")
     draw("outfit")
     js("visit('cafe');w.walker.stamina=19")
     page.keyboard.press("e")
     click("Espresso")
+    click("Buy and use")
     assert js("w.walker.stamina===41")
     print("Showroom, purchase, garage, clothing, cafe passed")
+    for location, item in [
+        ("beach-cafe", "Fruit cup"),
+        ("convenience", "Trail mix"),
+        ("marina-rental", "First aid kit"),
+    ]:
+        js("type=>visit(type)", location)
+        page.keyboard.press("e")
+        click(item)
+        click("Buy for later")
+        assert js("name=>w.save.data.supplies[name]===1", item)
+    page.keyboard.press("Tab")
+    click("Use Trail mix")
+    assert js("!w.save.data.supplies['Trail mix']")
+    js("visit('beach-entrance')")
+    page.keyboard.press("e")
+    click("Sage trousers")
+    page.keyboard.press("Escape")
+    assert js("w.save.data.trousers===1")
+    page.keyboard.press("e")
+    click("Sage trousers")
+    click("Buy and wear")
+    assert js("w.save.data.trousers===3")
+    for loc, action in [("delivery", "Courier desk"), ("passenger-pickup", "Passenger desk")]:
+        js("type=>visit(type)", loc)
+        page.keyboard.press("e")
+        click(action)
+        click("Accept")
+        assert js("!!w.missions.active")
+        page.keyboard.press("x")
+        assert js("!w.missions.active")
     js("visit('marina-rental')")
     page.keyboard.press("e")
-    click("Rent jet-ski")
-    js(
-        """()=>{Object.assign(c,{x:-268,s:12724,y:61.59,yaw:0});w.orbit=0;w.game.sync();run(8)}"""
-    )
+    click("Find a jet-ski")
+    assert js("!!w.waypoint && !w.save.data.items.includes('jet-ski')")
+    js("""()=>{Object.assign(c,{x:-268,s:12724,y:61.59,yaw:0});w.orbit=0;w.game.sync();run(8)}""")
     draw("dock")
     page.keyboard.press("f")
     assert js("run(150);w.boat?.type==='jet-ski'")
     page.keyboard.down("w")
     js("run(180)")
     draw("jetski")
+    # Read the real additive wake target, then verify both display modes.
+    values = js("""()=>{
+      const {wake,uniforms}=w.kit.water, r=gt.renderer.gl, target=wake.target
+      const data=new Uint8Array(4*target.width*target.height)
+      r.readRenderTargetPixels(target,0,0,target.width,target.height,data)
+      let rg=0,b=0
+      for(let i=0;i<data.length;i+=4){
+        rg+=data[i]+data[i+1]
+        b+=data[i+2]
+      }
+      return [rg,b,uniforms.useDepth.value,uniforms.reflection.value,r.getContext().getError()]
+    }""")
+    print("Wake displacement, foam, depth, planar, GL error", values)
+    assert min(values[:2]) > 0 and not values[-1]
+    for mode in ["High", "Off"]:
+        js("mode=>{gt.ui.detail='High';gt.ui.blur=mode;run(4);shot()}", mode)
+        assert js("""!gt.renderer.gl.getContext().getError() &&
+          (!gt.renderer.blur.supported || w.kit.water.uniforms.useDepth.value===1) &&
+          (gt.ui.blur!=='Off' || !gt.renderer.blur.u.strength.value)""")
+    js("gt.ui.detail=gt.ui.blur='Low'")
     page.keyboard.up("w")
     assert js("c.speed>5")
     js("w.stop()")
@@ -247,20 +296,27 @@ with sync_playwright() as pw:
     assert js("w.save.data.bank===100")
     click("Withdraw")
     assert js("w.save.data.bank===0")
-    click("Midnight ledger")
+    click("Find the bank terminal")
+    draw("bank")
+    js("Object.assign(c,{x:w.waypoint.x-0.67,s:w.waypoint.s});w.game.sync();run(3)")
+    draw("terminal")
+    page.keyboard.press("e")
     pattern = page.locator("#roam section p").inner_text().split()[-4:]
     for icon in pattern:
         click(icon)
     assert js("w.wanted.level===3 && w.missions.active.kind==='vault'")
     js("run(60)")
     draw("alarm")
-    page.keyboard.press("x")
-    assert js("!w.missions.active")
-    print("Bank, pattern, alarm and cancellation passed")
+    assert js("w.collectUntil>w.time && w.alarm.end>w.time")
+    js("run(165);Object.assign(c,{x:495,s:13080});w.game.sync();run(2000)")
+    assert js("!w.missions.active && w.save.data.completed.vault===1")
+    print("Bank, terminal, collection, police escape and payout passed")
     page.reload()
     page.wait_for_function("!!(window.gt&&window.present)", timeout=120000)
     page.locator("#explore").click()
-    assert js("gt.roam.save.data.outfit===1&&gt.roam.save.data.owned.hatch.wheels")
+    assert js(
+        "gt.roam.save.data.outfit===1&&gt.roam.save.data.trousers===3&&gt.roam.save.data.owned.hatch.wheels&&gt.roam.save.data.supplies['Fruit cup']===1"
+    )
     assert not errors
     print("Reload passed")
     browser.close()

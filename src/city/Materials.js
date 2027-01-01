@@ -65,6 +65,8 @@ export function masonry(map, light, low = false) {
         `
     #include <color_fragment>
     float grit=texture2D(cement,tile*.38).r;
+    float wear=texture2D(cement,site.xz*.021+site.y*.051).r;
+    diffuseColor.rgb*=mix(.88,1.11,wear);
     vec2 grout=abs(fract(tile*vec2(1.42,1.17))-.5);
     float slab=1.-smoothstep(.002,.013+fwidth(tile.x)*.25,min(grout.x,grout.y));
     float nearTile=1.-smoothstep(12.,34.,distance(cameraPosition,site));

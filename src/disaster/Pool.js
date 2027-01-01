@@ -14,6 +14,7 @@ export class Pool extends T.InstancedMesh {
     this.count = 0
   }
   put(color) {
+    if (this.count >= this.instanceMatrix.count) return
     const o = this.temp
     o.updateMatrix()
     this.setMatrixAt(this.count, o.matrix)

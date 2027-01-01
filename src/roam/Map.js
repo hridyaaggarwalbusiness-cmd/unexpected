@@ -77,6 +77,7 @@ export function chart(panel, bella) {
   }
   const markers = []
   function pin(p, name, color) {
+    if (p.s > 8000 !== bella) return
     const x = X(p.x),
       y = Y(p.s)
     g.beginPath()
@@ -93,7 +94,7 @@ export function chart(panel, bella) {
     markers.push({ p, x, y, at, length: g.measureText(name).width })
   }
   for (const l of w.kit.locations)
-    pin(l.entrance, l.type.replaceAll('-', ' '), w.save.data.found.includes(l.id) ? '#67ead5' : '#f2f6fb')
+    pin(l.entrance, l.label || 'Lookout', w.save.data.found.includes(l.id) ? '#67ead5' : '#f2f6fb')
   for (const r of ramps) pin(r, 'jump', '#ffb882')
   if (w.missions.target)
     pin(w.missions.target, w.missions.active ? jobs[w.missions.active.kind][0] : '◆', '#ffc157')

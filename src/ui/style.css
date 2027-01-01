@@ -1086,3 +1086,42 @@ body.menu #roam {
   #bindings { gap: 2px .6em }
   #bindings kbd { padding: 2px 6px }
 }
+#damage, #defeat {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+#damage {
+  inset: 50% auto auto 50%;
+  width: 142vmax;
+  height: 142vmax;
+  margin: -71vmax;
+  background: conic-gradient(from -53deg, transparent, #c41b24a6 53deg, transparent 106deg);
+  mask-image: radial-gradient(closest-side, transparent 15vh, black 54vh);
+}
+#defeat {
+  background: #0c131b;
+  backdrop-filter: saturate(.2);
+}
+#reticle::after {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+}
+
+body.help #overlay {
+  overflow-y: auto;
+  pointer-events: auto;
+  justify-content: safe center;
+  padding-block: 12px;
+}
+@media (max-height: 550px) {
+  body.help #overlay { gap: 1.6vh }
+  body.help #bindings { font-size: 12px }
+}

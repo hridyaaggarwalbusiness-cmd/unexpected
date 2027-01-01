@@ -14,6 +14,8 @@ export const fresh = () => ({
   found: [],
   items: [],
   outfit: 0,
+  trousers: 0,
+  supplies: {},
   story: false,
   started: false,
   safe: null,
@@ -53,7 +55,9 @@ export function decode(raw) {
       )
         return fresh()
     if (
-      ![0, 1, 2].includes(a.outfit) ||
+      ![0, 1, 2, 3, 4].includes(a.outfit) ||
+      ![0, 1, 2, 3, 4].includes(a.trousers ?? 0) ||
+      (a.supplies !== undefined && (!record(a.supplies) || !Object.values(a.supplies).every(amount))) ||
       ![a.rep, a.completed].every((o) => record(o) && Object.values(o).every(Number.isSafeInteger))
     )
       return fresh()

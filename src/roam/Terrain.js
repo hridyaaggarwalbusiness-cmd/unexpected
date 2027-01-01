@@ -101,6 +101,8 @@ export const surfaces = {
   ramp: [1, 1, 0],
 }
 export function pier(x, s) {
+  if (s < 5000)
+    return x > -52.5 && x < -16 && [3577, 3712, 3820, 3960, 4052].some((z) => Math.abs(s - z) < 1.45)
   if (x > -225 || x < -276.6) return false
   return s > 12721 && s < 12878 && Math.abs(s - 12723 - 51 * Math.round((s - 12723) / 51)) < 1.65
 }
@@ -121,7 +123,7 @@ export class Terrain {
     const base = this.road.elevation(s)
     let y = base - 0.075,
       kind = x > 395 ? 'gravel' : s > 13294 ? 'rock' : x > 330 && s > 13090 ? 'mud' : 'grass'
-    if (s > 4860 && s < BORDER && Math.abs(x) < 11) ((kind = 'asphalt'), (y = base))
+    if (s > 4860 && s < BORDER && Math.abs(x) < 11) (kind = 'asphalt'), (y = base)
     else {
       for (const e of this.edges) {
         if (x < e.a.x - 13 || x > e.b.x + 13 || s < e.a.s - 13 || s > e.b.s + 13) continue
@@ -150,16 +152,19 @@ export class Terrain {
           y = x >= -224.7 ? base + 0.18 : seabed(this.road, x, s)
           kind = x >= -224.7 ? 'pavement' : 'sand'
         } else if (pier(x, s)) {
-          y = M.lerp(61.59, base + 0.15, clamp((x + 240) / 13, 0, 1))
+          y =
+            s < 5000
+              ? M.lerp(61.57, base + 0.15, clamp((x + 26) / 10, 0, 1))
+              : M.lerp(61.59, base + 0.15, clamp((x + 240) / 13, 0, 1))
           kind = 'pavement'
         } else if (x < -9) {
-          if (s >= 12690 && s < 12900 && x <= -221 && x >= -226) ((y = base + 0.1), (kind = 'pavement'))
-          else if (seabed(this.road, x, s) === 54) ((y = 54), (kind = 'water'))
+          if (s >= 12690 && s < 12900 && x <= -221 && x >= -226) (y = base + 0.1), (kind = 'pavement')
+          else if (seabed(this.road, x, s) === 54) (y = 54), (kind = 'water')
           if (s > 13293) y = M.lerp(base - 0.43, 57, clamp((-x - 8) / 166, 0, 1))
           if (x >= -20.5 && [13464, 13736].some((h) => Math.abs(s - h) < 7.5))
-            ((y = base + 0.15), (kind = 'pavement'))
+            (y = base + 0.15), (kind = 'pavement')
         }
-        if (Math.abs(x - 32) < 19.5 && Math.abs(s - 12792) < 29.5) ((y = base + 0.15), (kind = 'pavement'))
+        if (Math.abs(x - 32) < 19.5 && Math.abs(s - 12792) < 29.5) (y = base + 0.15), (kind = 'pavement')
         if (Math.abs(s - 12792) < 3.14 && x > 35.18 && x < 37.01)
           y = base + 0.32 + 0.11 * clamp(Math.floor((x - 35.18) / 0.41), 0, 3)
         for (const l of this.shops) {

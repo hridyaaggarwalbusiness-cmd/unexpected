@@ -65,6 +65,8 @@ export class Patrol {
     this.gull = layer('sine', 1290)
     this.pass = layer('noise', 580)
     this.horn = layer('triangle', 390)
+    this.alarm = layer('sawtooth', 1080)
+    this.room = layer('noise', 141)
     this.static = layer('noise', 2210)
     this.ptt = layer('sine', 1640)
     const delay = ctx.createDelay(0.5),
@@ -94,7 +96,11 @@ export class Patrol {
       steel = layer('sawtooth', 107),
       spring = layer('sine', 88),
       boom = layer('sine', 48),
+      crack = layer('noise', 2800),
+      report = layer('noise', 217),
       scrape = layer('noise', 2020)
+    crack.node.connect(delay)
+    report.node.connect(delay)
     for (const v of [steel, scrape, crunch, boom]) v.node.connect(delay)
     p.sound = (type, force, x, s) => {
       const c = p.d.game.car
@@ -102,7 +108,12 @@ export class Patrol {
       const gain = force / (1 + distance / 68)
       const pulse = (v, level, decay, hz) => {
         const now = ctx.currentTime
-        v.pan.setTargetAtTime(clamp((x - c.x) / Math.max(7, distance), -1, 1), now, 0.012)
+        const yaw = p.roam?.orbit ?? c.yaw
+        v.pan.setTargetAtTime(
+          clamp(((x - c.x) * Math.cos(yaw) - (s - c.s) * Math.sin(yaw)) / Math.max(5, distance), -1, 1),
+          now,
+          0.012,
+        )
         v.freq.setTargetAtTime(hz * Math.sqrt(p.d.scale), now, 0.013)
         engine.pulse(v.amp, gain * level, decay / Math.max(0.5, p.d.scale))
       }
@@ -117,9 +128,10 @@ export class Patrol {
         pulse(spring, 0.47, 0.32, 396)
         pulse(steel, 0.34, 0.31, 481)
       }
-      if (type === 'pulse') {
-        pulse(spring, 0.38, 0.31, 636)
-        pulse(crunch, 0.77, 0.15, 1210)
+      if (type === 'shot') {
+        pulse(crack, 0.94, 0.084, 3230)
+        pulse(report, 1.35, 0.31, 261)
+        pulse(boom, 0.32, 0.175, 83)
       }
       if (type === 'fire') {
         pulse(boom, 0.55, 1.7, 52)
@@ -169,7 +181,17 @@ export class Patrol {
     set(this.ptt, click ? 0.105 : 0, 0, age < 1 ? 1580 : 1080)
     set(this.static, click ? 0.28 : speaking ? 0.038 : 0)
     engine.mix.setTargetAtTime((speaking ? 0.38 : 1) * (1 - p.events.crash * 0.43), t, 0.096)
-    this.wet.setTargetAtTime(0.43 * p.tunnel, t, 0.17)
+    const room = !!p.roam?.inside
+    const alarm = p.roam?.alarm
+    set(this.room, room ? 0.043 : 0)
+    set(
+      this.alarm,
+      alarm && alarm.end > p.roam.time ? 0.037 / (1 + Math.hypot(c.x - alarm.x, c.s - alarm.s) / 15) : 0,
+      0,
+      840 + 240 * Math.sin(p.time * 8),
+    )
+    this.wet.setTargetAtTime(room ? 0.26 : 0.43 * p.tunnel, t, 0.17)
+    for (let i = 0; i < 2; i++) if (!p.fleet.cars[i].active) set(this.sirens[i], 0)
     let nearest = Infinity,
       pan = 0,
       closing = 0,
@@ -210,7 +232,7 @@ export class Patrol {
     const coastPan = Math.sign(coastX - c.x) * Math.cos(c.yaw) * 0.74
     set(
       this.breeze,
-      (0.096 + 0.042 * Math.sin(p.time * 0.73)) * (1 - p.tunnel),
+      (room ? 0.15 : 1) * (0.096 + 0.042 * Math.sin(p.time * 0.73)) * (1 - p.tunnel),
       Math.sin(p.time * 0.33) * 0.49,
       246 + 55 * Math.sin(0.51 * p.time),
     )
@@ -238,7 +260,8 @@ export class Patrol {
     })
     set(
       this.wave,
-      ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel)) / (1 + Math.abs(c.x - coastX) / 58),
+      ((room ? 0.13 : 1) * ((0.153 + 0.052 * Math.sin(p.time * 1.31)) * (1 - p.tunnel))) /
+        (1 + Math.abs(c.x - coastX) / 58),
       coastPan,
     )
     const call = p.time % 11.3

@@ -294,7 +294,7 @@ export class Deck {
     // Exclude the large off-axis hull and particles from the road pass.
     cam.layers.mask = 1
     if (this.coastal) cam.layers.enable(3)
-    const ratio = Math.min(economy ? 0.26 : 0.4, 820 / size.x)
+    const ratio = Math.min(economy ? 0.26 : this.coastal ? 0.5 : 0.4, (this.coastal ? 1080 : 820) / size.x)
     this.reflection.setSize(Math.ceil(size.x * ratio), Math.ceil(size.y * ratio))
     this.mesh.visible = false
     if (!this.primed) {

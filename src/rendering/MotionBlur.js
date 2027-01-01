@@ -126,7 +126,9 @@ export class MotionBlur {
   prepareTarget(renderer, low = this.lowDetail(renderer)) {
     const { size, economy } = renderer,
       target = this.target
-    const samples = this.mode === 'High' ? 2 : 0
+    // The coastal transmission pass reads the opaque scene before drawing
+    // water. Only a single-sample depth attachment can be copied mid-pass.
+    const samples = this.mode === 'High' && !this.coastal ? 2 : 0
     if (target.samples !== samples) {
       target.dispose()
       target.samples = samples
@@ -158,8 +160,7 @@ export class MotionBlur {
     const low = this.lowDetail(renderer)
     this.active =
       this.supported &&
-      this.mode !== 'Off' &&
-      (speed > 11 || this.coastal) &&
+      (this.coastal || (this.mode !== 'Off' && speed > 11)) &&
       d.game.phase === 'driving' &&
       !d.sinking
     this.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -184,7 +185,7 @@ export class MotionBlur {
       u.taps.value = d.scale < 0.65 ? 3 : low ? 5 : this.mode === 'High' ? 9 : 7
       u.cap.value = Math.min(36, size.y * 0.033)
       u.strength.value =
-        this.last >= 0 && dt > 0 && dt < 0.115
+        this.mode !== 'Off' && this.last >= 0 && dt > 0 && dt < 0.115
           ? T.MathUtils.smoothstep(speed, 11, 86) * (d.flight ? 0.18 : 1)
           : 0
       u.shutter.value = ((d.scale ?? 1) * 0.0095) / Math.max(0.001, dt)

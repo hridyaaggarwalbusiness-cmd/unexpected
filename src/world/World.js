@@ -42,6 +42,7 @@ export async function createWorld(renderer, road, d) {
   const city = new Group()
   const district = scenery(city, road, kit)
   const ocean = kit.water.uniforms
+  water.material.uniforms.wind = ocean.wind
   ocean.mirror.value = deck.reflection.texture
   ocean.projector = deck.uniforms.reflection
   const people = crowd(city, road, kit, d.pursuit)
@@ -79,8 +80,11 @@ export async function createWorld(renderer, road, d) {
         (car.s > 12520 && car.s < 13310 && car.x < -192) || (car.s > 3504 && car.s < 4620 && car.x < -5)
       deck.coastal = coastal
       renderer.blur.coastal = coastal
-      ocean.reflection.value = coastal ? 1 : 0
+      kit.water.near = coastal && !renderer.constrained
+      ocean.reflection.value = coastal && !renderer.constrained ? 1 : 0
+      // Advance the shared wave clock before drawing impulses created this frame.
       district(car, renderer.low, d.clock, renderer.camera, d.rear || !!p.events.camera.shot)
+      if (coastal) kit.water.wake.update(renderer.gl, car, d.clock, renderer.low)
       traffic(car, renderer.camera)
       people(car, renderer.low)
       water.visible = car.s < 3900

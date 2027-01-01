@@ -10,56 +10,58 @@ export function pedestrianContacts(w, c, previous) {
   const dx = c.x - previous.x,
     ds = c.s - previous.s
   const speed = Math.hypot(c.vx, c.vs)
-  for (const a of w.kit.population.pedestrians.values()) {
-    if (a.hidden || a.floor || a.fall) continue
-    const x = c.x - a.x,
-      s = c.s - a.s
-    if (Math.abs(x) > 5 || Math.abs(s) > 5) {
-      a.touching = false
-      continue
+  for (const list of [w.kit.population.pedestrians.values(), w.wanted?.officers || []])
+    for (const a of list) {
+      if (a.car && (!a.active || a.down)) continue
+      if (a.hidden || (a.floor && !a.visitor) || a.fall) continue
+      const x = c.x - a.x,
+        s = c.s - a.s
+      if (Math.abs(x) > 5 || Math.abs(s) > 5) {
+        a.touching = false
+        continue
+      }
+      const u = M.clamp((x * dx + s * ds) / (dx * dx + ds * ds + 1e-9), 0, 1)
+      const side = (x - dx * u) * cs - (s - ds * u) * sn
+      const along = (x - dx * u) * sn + (s - ds * u) * cs
+      if (Math.abs(side) > r + 0.23 || Math.abs(along) > l + 0.23) {
+        if (Math.abs(side) > r + 0.5 || Math.abs(along) > l + 0.5) a.touching = false
+        continue
+      }
+      if (
+        a.touching ||
+        speed < 0.7 ||
+        w.time < a.immune ||
+        c.vx * x + c.vs * s > 0 ||
+        c.y - w.land.getRoadHeight(a.x, -a.s) > 1.75
+      )
+        continue
+      const hard = speed >= 5,
+        severe = speed >= 12
+      const transfer = Math.min(5.6, speed * 0.76)
+      const slip = -(Math.sign(side) || 1) * Math.min(2.2, transfer * 0.55)
+      const scale = 1 - (75 * transfer) / (1540 * speed)
+      a.fall = {
+        age: 0,
+        vx: (c.vx * transfer) / speed + slip * cs,
+        vs: (c.vs * transfer) / speed - slip * sn,
+        yaw: Math.atan2(-c.vx, -c.vs),
+        hard,
+        end: severe ? 4.4 : hard ? 2.2 : 0.82,
+        joints: severe
+          ? limits.map(([bone, lo, hi]) => ({ bone, lo, hi, angle: 0, v: (a.rng() - 0.5) * 16 }))
+          : null,
+      }
+      a.touching = true
+      a.stimulus = null
+      c.speed *= scale
+      c.vx *= scale
+      c.vs *= scale
+      if (hard && !(w.reportAfter > w.time)) {
+        w.wanted.report(severe ? 2 : 1)
+        w.reportAfter = w.time + 1.5
+      }
+      w.noise = w.time + 0.83
     }
-    const u = M.clamp((x * dx + s * ds) / (dx * dx + ds * ds + 1e-9), 0, 1)
-    const side = (x - dx * u) * cs - (s - ds * u) * sn
-    const along = (x - dx * u) * sn + (s - ds * u) * cs
-    if (Math.abs(side) > r + 0.23 || Math.abs(along) > l + 0.23) {
-      if (Math.abs(side) > r + 0.5 || Math.abs(along) > l + 0.5) a.touching = false
-      continue
-    }
-    if (
-      a.touching ||
-      speed < 0.7 ||
-      w.time < a.immune ||
-      c.vx * x + c.vs * s > 0 ||
-      c.y - w.land.getRoadHeight(a.x, -a.s) > 1.75
-    )
-      continue
-    const hard = speed >= 5,
-      severe = speed >= 12
-    const transfer = Math.min(5.6, speed * 0.76)
-    const slip = -(Math.sign(side) || 1) * Math.min(2.2, transfer * 0.55)
-    const scale = 1 - (75 * transfer) / (1540 * speed)
-    a.fall = {
-      age: 0,
-      vx: (c.vx * transfer) / speed + slip * cs,
-      vs: (c.vs * transfer) / speed - slip * sn,
-      yaw: Math.atan2(-c.vx, -c.vs),
-      hard,
-      end: severe ? 4.4 : hard ? 2.2 : 0.82,
-      joints: severe
-        ? limits.map(([bone, lo, hi]) => ({ bone, lo, hi, angle: 0, v: (a.rng() - 0.5) * 16 }))
-        : null,
-    }
-    a.touching = true
-    a.stimulus = null
-    c.speed *= scale
-    c.vx *= scale
-    c.vs *= scale
-    if (hard && !(w.reportAfter > w.time)) {
-      w.wanted.report(severe ? 2 : 1)
-      w.reportAfter = w.time + 1.5
-    }
-    w.noise = w.time + 0.83
-  }
 }
 
 // Joint indices of the crowd skeleton. A short, damped angular simulation

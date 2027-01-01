@@ -72,6 +72,34 @@ export class Navigator {
       g.stroke()
       g.globalAlpha = 1
     }
+    if (p.roam) {
+      g.font = 'bold 24px Barlow'
+      g.textAlign = 'center'
+      for (const l of p.roam.kit.locations) {
+        const a = l.entrance
+        if (Math.abs(a.x - c.x) > 230 || Math.abs(a.s - c.s) > 260) continue
+        place(pos, a.x, 0, a.s)
+        g.save()
+        g.translate(pos.x, pos.z)
+        g.rotate(c.yaw - heading(c.s))
+        g.fillStyle = '#102637'
+        g.beginPath()
+        g.arc(0, 0, 18, 0, Math.PI * 2)
+        g.fill()
+        g.lineWidth = 3
+        g.strokeStyle = '#7de4d5'
+        g.stroke()
+        g.fillStyle = '#edfff8'
+        g.fillText(l.icon || '•', 0, 8)
+        g.restore()
+      }
+      for (const o of p.roam.wanted.officers)
+        if (o.active && !o.down) {
+          place(pos, o.x, 0, o.s)
+          g.fillStyle = '#ff525d'
+          g.fillRect(pos.x - 5, pos.z - 5, 10, 10)
+        }
+    }
     if (p.fade > 0) {
       for (const v of p.fleet.cars) {
         if (!v.active || !v.police) continue

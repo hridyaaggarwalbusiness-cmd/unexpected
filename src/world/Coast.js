@@ -250,11 +250,13 @@ export function makeCoast(scene, pano, lateSky) {
         sun: { value: sun },
         t: { value: 0 },
         boat: { value: new T.Vector4() },
+        wind: { value: null },
+        horizonMap: { value: pano },
         impacts: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
       },
       vertexShader: `varying vec3 p;
       void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `uniform vec3 sun; uniform float t; uniform vec4 impacts[6],boat; varying vec3 p;
+      fragmentShader: `uniform sampler2D wind,horizonMap;uniform vec3 sun; uniform float t; uniform vec4 impacts[6],boat; varying vec3 p;
     float rand(vec2 q){
       vec3 t3=fract(vec3(q.xyx)*.1031);
       t3+=dot(t3,t3.yzx+33.33);
@@ -300,9 +302,22 @@ export function makeCoast(scene, pano, lateSky) {
       float pier=min(min(abs(p.z+430.),abs(p.z+1050.)),min(abs(p.z+1960.),abs(p.z+2770.)));
       float footing=length(max(abs(vec2(p.x,pier))-vec2(16.,8.),vec2(0.)));
       foam+=.66*exp(-abs(footing-1.3+wave*2.3)*.83);
-      float f=pow(max(dot(normalize(d.xz),normalize(sun.xz)),0.),42.);
-      vec3 c=mix(vec3(.012,.061,.095),vec3(.35,.37,.427),exp(d.y*8.));
-      c+=vec3(1.,.44,.12)*f*pow(max(0.,1.+wave*.55),3.)+wave*.022;
+      // Wide swell and fine glints at bridge scale. Keep the impact fronts
+      // and ship wake in the same world positions throughout the cut.
+      vec2 slope=texture2D(wind,p.xz*.008+vec2(-.009,.004)*t).rg-.5;
+      slope+=.63*(texture2D(wind,p.zx*.036+.013*t).gr-.5);
+      slope+=.35*vec2(cos(dot(p.xz,vec2(.133,.048))-1.26*t),cos(dot(p.xz,vec2(.071,-.18))-1.51*t));
+      vec3 n=normalize(vec3(.17*slope.x,1.,.15*slope.y+.036*wave));
+      vec3 r=reflect(d,n);
+      float fresnel=.024+.93*pow(1.-clamp(dot(-d,n),0.,1.),5.);
+      float h=clamp(r.y,0.,1.);
+      vec2 uv=vec2(fract(.5996+(atan(r.x,-r.z)-atan(sun.x,-sun.z))/6.2831853),
+                  .5+asin(h)/3.141593-.029*smoothstep(0.,.12,h));
+      vec3 env=texture2D(horizonMap,uv).rgb;
+      vec3 sky=mix(vec3(.14,.24,.37),vec3(.8,.36,.19),exp(-6.*h))*(.58+.56*env);
+      vec3 c=mix(vec3(.012,.065,.104)*(1.+wave*.29),sky,fresnel);
+      float f=max(0.,dot(r,sun));
+      c+=vec3(1.,.49,.2)*(.19*pow(f,26.)+.66*pow(f,165.)+4.5*pow(f,870.));
       c*=1.-.63*smoothstep(-5.,6.,bp.x)*(1.-smoothstep(275.,308.,bp.x))*(1.-smoothstep(0.,12.,bow));
       c=mix(c,vec3(1.31,1.5,1.57),clamp(foam*(.68+wave*.53),0.,1.));
       gl_FragColor=vec4(mix(c,vec3(.92,.52,.32),smoothstep(600.,2200.,length(cameraPosition-p))),1.);

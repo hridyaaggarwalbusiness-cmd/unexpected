@@ -62,6 +62,8 @@ export class Roam extends EventTarget {
     this.active = true
     this.kit.water?.reset()
     p.roam = this
+    this.alarm = null
+    this.collectUntil = 0
     this.nextAI = 0
     this.kit.population.time = 0
     this.kit.population.pedestrians.clear()
@@ -94,7 +96,6 @@ export class Roam extends EventTarget {
     this.vehicle = this.aurex
     this.c.terrain = this.drive
     const data = this.save.data
-    this.rentals = new Set()
     this.recent = new Map()
     this.aurex.mods = data.owned.aurex
     this.nextSave = this.time + 4
@@ -168,6 +169,10 @@ export class Roam extends EventTarget {
           v = (b.x - x) * sin + (b.s - s) * cos
         if ((u / (1.45 * scale + r)) ** 2 + (v / (4.63 * scale + r)) ** 2 < 1) return true
       }
+    if (!vehicle && !self?.car) {
+      for (const o of this.wanted?.officers || [])
+        if (o.active && !o.down && !o.fall && (o.x - x) ** 2 + (o.s - s) ** 2 < (r + 0.24) ** 2) return true
+    }
     for (const a of this.kit.population.pedestrians.values())
       if (
         a !== self &&
@@ -178,11 +183,6 @@ export class Roam extends EventTarget {
       )
         return true
     return false
-  }
-  permit(type) {
-    return (
-      this.rentals.has(type) || this.save.data.items.includes(type) || this.missions.active?.kind === 'rescue'
-    )
   }
   parking(p, ignore) {
     for (const d of [0, 6, -6, 12, -12, 18, -18, 24, -24]) {
@@ -310,6 +310,11 @@ export class Roam extends EventTarget {
     )
   }
   key(code) {
+    if (this.wanted?.defeat) return code !== 'Escape'
+    if (code === 'KeyZ' && this.wanted?.level) {
+      this.equipped = this.aim = false
+      return true
+    }
     if (code === 'KeyX' && this.missions.active) {
       if (this.panel?.open) this.panel.close()
       this.missions.finish(false, 'Cancelled')
@@ -320,7 +325,8 @@ export class Roam extends EventTarget {
       return true
     }
     if (code === 'Escape' || code === 'F3') return false
-    if (this.transition) return true
+    if (this.collectUntil > this.time || this.transition) return true
+    if (this.wanted?.level && ['Tab', 'KeyE', 'KeyG'].includes(code)) return true
     if (code === 'KeyB' && this.stuck) this.recover()
     if (code === 'KeyM') this.panel.map()
     if (code === 'Tab') this.panel.inventory()
@@ -329,7 +335,8 @@ export class Roam extends EventTarget {
       this.equipped = !this.equipped
       this.aim = false
     }
-    if (code === 'KeyR' && this.equipped && this.wanted.ammo < 8) this.wanted.reload = 1.38
+    if (code === 'KeyR' && this.equipped && !this.wanted.reload && this.wanted.ammo < 8)
+      this.wanted.reload = 1.38
     if (code === 'KeyG' && this.missions.retry) this.missions.start(this.missions.retry)
     if (code === 'KeyF') useAccess(this)
     if (code === 'Space' && this.mode === 'ON_FOOT' && this.walker.grounded) {
@@ -349,6 +356,10 @@ export class Roam extends EventTarget {
     d.time += dt
     d.cinema.real += dt
     p.time += dt
+    if (this.wanted?.defeat) {
+      this.wanted.tick(dt)
+      return
+    }
     p.evaded += dt
     if (p.state !== 'SECOND_CITY_FREE_ROAM') {
       p.events.crash = 0
@@ -366,7 +377,10 @@ export class Roam extends EventTarget {
         this.orbit = a.orbit + delta(yaw - a.orbit) * M.smoothstep(a.elapsed / a.duration, 0, 1)
       }
       if (a.elapsed >= a.duration) finishAccess(this, a)
-    } else if (['boarding', 'leaving'].includes(this.missions?.active?.stage)) {
+    } else if (
+      this.collectUntil > this.time ||
+      ['boarding', 'leaving'].includes(this.missions?.active?.stage)
+    ) {
       this.stop()
     } else if (this.vehicle) {
       this.drive.prepare(c, dt)
@@ -392,6 +406,9 @@ export class Roam extends EventTarget {
       this.nextSave = this.time + 5
       this.remember()
     }
-    if (this.waypoint && distance(c, this.waypoint) < 3) this.waypoint = null
+    if (this.waypoint && distance(c, this.waypoint) < 3) {
+      const terminal = this.land.shops.some((shop) => shop.terminal === this.waypoint)
+      if (!terminal || distance(c, this.waypoint) < 1.78) this.waypoint = null
+    }
   }
 }

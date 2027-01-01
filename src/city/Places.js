@@ -17,6 +17,19 @@ const plots = [
   [0, BORDER + 560, -1, 'passenger-pickup', 'HOTEL MIRAMARE'],
   [496, BORDER + 560, 1, 'delivery', 'PORTO CARGO'],
 ]
+const labels = {
+  cafe: ['Café', 'C'],
+  clothing: ['Clothing', 'T'],
+  convenience: ['Market', '+'],
+  dealership: ['Car dealer', 'D'],
+  garage: ['Garage', 'G'],
+  bank: ['Bank', '$'],
+  'marina-rental': ['Marina', 'M'],
+  'beach-entrance': ['Beach wear', 'T'],
+  'beach-cafe': ['Beach café', 'C'],
+  delivery: ['Deliveries', 'P'],
+  'passenger-pickup': ['Taxi jobs', 'A'],
+}
 export function reservation(e, side) {
   if (!e.ds) return
   const row = plots.find(([x, s, k]) => e.a.x === x && e.a.s === s && side === k)
@@ -34,6 +47,9 @@ export function storefront(road, lot, point, width, depth, side) {
   const id = (s < BORDER ? 'azure' : 'bella') + '-' + lot.type
   return {
     ...lot,
+    label: labels[lot.type]?.[0] || lot.title,
+    icon: labels[lot.type]?.[1],
+    terminal: lot.type === 'bank' ? anchor(11.25) : null,
     id,
     position: anchor(7).position,
     entrance,

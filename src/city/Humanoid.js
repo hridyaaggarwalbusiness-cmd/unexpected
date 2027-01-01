@@ -33,11 +33,12 @@ export const adults = [
 const cloth = [0x794442, 0x2d565a, 0x727d8f, 0xb6a38b, 0x34445b, 0xd79361]
 const dark = 0x201f20,
   white = 0xece7db
-export function body(index = 0, detail = true) {
+export function body(index = 0, detail = true, uniform = false) {
   const id = index % 6,
     female = id % 2
-  const [skin, hair, shirt, pants, width] = adults[id]
-  const top = index < 6 ? shirt : cloth[(id + Math.floor(index / 6)) % 6]
+  const [skin, hair, shirt, trousers, width] = adults[id]
+  const pants = uniform ? 0x111e33 : trousers
+  const top = uniform ? 0x233d5c : index < 6 ? shirt : cloth[(id + Math.floor(index / 6)) % 6]
   const shoe = id % 3 === 1 ? white : 0x292523
   const position = [],
     color = [],
@@ -438,6 +439,17 @@ export function body(index = 0, detail = true) {
       if (k < 0) oval(j + 4, dark, k * 0.266, 0.904, 0.016, 0.038, 0.015, 0.041)
     }
   }
+  if (uniform) {
+    oval(4, 0x13243e, 0, 1.73, 0, 0.112, 0.074, 0.123)
+    oval(4, 0x0c1528, 0, 1.712, 0.109, 0.098, 0.009, 0.094)
+    oval(4, 0xe2bc69, 0, 1.748, 0.117, 0.021, 0.021, 0.008)
+    oval(2, 0xe6bc64, 0.088, 1.357, 0.14, 0.024, 0.031, 0.009)
+    loft(0, 0x171923, 0, 0, [
+      [0.933, 0.201, 0.139],
+      [0.996, 0.195, 0.141],
+    ])
+    oval(0, 0x181c25, 0.186, 0.918, 0, 0.052, 0.091, 0.069)
+  }
   const geo = new T.BufferGeometry()
   for (const [key, arr, n] of [
     ['position', position, 3],
@@ -534,6 +546,12 @@ export function pose(
       b[j + 3].rotation.x = state === 'request' ? -2.6 : state === 'load' ? -0.72 : -1.06
       b[j + 4].rotation.x = state === 'photo' ? -1.76 : -0.63
       b[j + 3].rotation.z = k * (0.23 + 0.2 * Math.sin(time * 4))
+    }
+    if (state === 'phone' && k < 0) {
+      b[j + 3].rotation.x = -0.42
+      b[j + 4].rotation.x = -2.39
+      b[j + 3].rotation.z = 0.12
+      b[4].rotation.x = 0.18
     }
     if (state === 'shop') b[4].rotation.y = 0.64
     b[j + 5].rotation.z = k * 0.071 * sway

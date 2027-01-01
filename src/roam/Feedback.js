@@ -10,19 +10,43 @@ export class Feedback {
   constructor(w) {
     this.w = w
     const root = w.view.group
+    this.cases = new Pool(
+      root,
+      new T.CylinderGeometry(0.009, 0.009, 0.035, 7),
+      new T.MeshStandardMaterial({ metalness: 0.68, roughness: 0.29 }),
+      24,
+    )
     this.bits = new Pool(root, new T.IcosahedronGeometry(0.5), new T.MeshLambertMaterial(), 220)
-    this.marks = new Pool(
-      root,
-      new T.PlaneGeometry(),
-      new T.MeshBasicMaterial({ transparent: true, opacity: 0.46, depthWrite: false }),
-      210,
-    )
-    this.rings = new Pool(
-      root,
-      new T.RingGeometry(0.46, 0.5, 30),
-      new T.MeshBasicMaterial({ transparent: true, opacity: 0.54, depthWrite: false, side: T.DoubleSide }),
-      64,
-    )
+    const tread = new T.PlaneGeometry()
+    this.fade = new T.InstancedBufferAttribute(new Float32Array(210), 1)
+    tread.setAttribute('fade', this.fade)
+    const imprint = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      vertexShader: `
+        attribute float fade;
+        varying vec2 t;
+        varying float strength;
+        void main(){
+          strength=fade;
+          t=uv-.5;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `
+        varying vec2 t;
+        varying float strength;
+        void main(){
+          float edge=abs(t.x)+.045*sin(50.*t.y+4.*t.x);
+          float mask=(1.-smoothstep(.26,.48,edge))*(1.-smoothstep(.23,.5,abs(t.y)));
+          float groove=smoothstep(.2,.92,cos(t.y*46.+abs(t.x)*11.));
+          gl_FragColor=vec4(.072,.046,.025,strength*mask*(.48-.17*groove));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })
+    this.marks = new Pool(root, tread, imprint, 210)
     this.props = new Pool(root, new T.BoxGeometry(), new T.MeshStandardMaterial({ roughness: 0.69 }), 64)
     this.glazing = new Pool(
       root,
@@ -140,7 +164,7 @@ export class Feedback {
       v = Math.abs(c.speed),
       dt = clamp(t - this.last, 0, 0.12)
     this.last = t
-    const { bits, marks, rings, props, cones, beacon } = this
+    const { bits, marks, props, cones, beacon } = this
     const target = w.missions.target
     beacon.visible = !!target && distance(c, target) > 2 && distance(c, target) < 160
     if (beacon.visible) {
@@ -152,7 +176,7 @@ export class Feedback {
       )
       beacon.rotation.y = heading(c.s) - w.orbit
     }
-    bits.count = marks.count = rings.count = props.count = cones.count = 0
+    this.cases.count = bits.count = marks.count = props.count = cones.count = 0
     this.frontage(c, t)
     for (const o of this.items) {
       if (t > o.until || distance(o, c) > 115) continue
@@ -230,13 +254,18 @@ export class Feedback {
               e.vs -= k * power * 2 * Math.sin(c.yaw) + back * Math.cos(c.yaw)
               e.vy *= clamp(power + 0.25, 0.35, 1.3)
             }
-            if (boat && v > 2) this.emit('wake', pt, 0, 1.82, 0xacdede, c.yaw + k * 0.42, k)
           }
       } else if (w.vehicle && c.contacts && dirt[ground.kind]) {
         for (const k of [-1, 1]) {
           const pt = offset(c, k * 0.8, -1.4),
             y = w.land.getRoadHeight(pt.x, -pt.s)
-          this.emit('track', pt, y + 0.045, 5, 0x494330, c.yaw, v)
+          const length = clamp(v * Math.max(0.088, dt * 1.54), 0.38, 3.6)
+          const back = offset({ ...pt, yaw: c.yaw }, 0, -length * 0.5)
+          const front = offset({ ...pt, yaw: c.yaw }, 0, length * 0.5)
+          const mark = this.emit('track', pt, y + 0.025, 4.5, 0x494330, c.yaw, length)
+          mark.grade = Math.atan(
+            (w.land.getRoadHeight(front.x, -front.s) - w.land.getRoadHeight(back.x, -back.s)) / length,
+          )
           if (v > 3) this.emit('debris', pt, y, 0.42, dirt[ground.kind])
         }
       } else if (w.mode === 'ON_FOOT' && w.walker.wet && w.walker.grounded)
@@ -247,30 +276,34 @@ export class Feedback {
       const u = t - e.born,
         f = 1 - u / (e.end - e.born),
         yaw = heading(e.s) - e.yaw
-      if (e.kind === 'debris') {
+      if (e.kind === 'case') {
+        place(
+          p,
+          e.x + u * 2.13 * Math.cos(e.yaw),
+          e.y + u * (1.32 - 4.9 * u),
+          e.s - u * 2.13 * Math.sin(e.yaw),
+        )
+        this.cases.box(p.x, p.y, p.z, 1, 1, 1, e.color, u * 14, u * 25)
+      } else if (e.kind === 'debris') {
         place(p, e.x + u * e.vx, e.y + u * (e.vy - 4.9 * u), e.s + u * e.vs)
         bits.box(p.x, p.y, p.z, 0.09 * f, 0.15 * f, 0.087 * f, e.color, u * 5)
-      } else if (e.kind === 'ripple' || e.kind === 'wake') {
-        const pt = e.kind === 'wake' ? offset(e, e.speed * u * 2.8, 0) : e
-        place(p, pt.x, waterHeight(pt.x, pt.s, t) + 0.062, pt.s)
-        const r = 1 + Math.abs(e.speed) * u
-        if (e.kind === 'wake') marks.box(p.x, p.y, p.z, 0.45 * f, 1.72, 1, e.color, -Math.PI / 2, yaw)
-        else rings.box(p.x, p.y, p.z, r, r, 1, e.color, -Math.PI / 2, yaw)
       } else {
+        this.fade.setX(marks.count, Math.min(1, f * 1.55))
         place(p, e.x, e.y, e.s)
         marks.box(
           p.x,
           p.y,
           p.z,
-          (e.speed ? 0.23 : 0.13) * Math.sqrt(f),
-          e.speed ? Math.min(e.speed * 0.056, 1.9) : 0.29,
+          e.speed ? 0.33 : 0.13,
+          e.speed || 0.29,
           1,
           e.color,
-          -Math.PI / 2,
+          -Math.PI / 2 + (e.speed ? e.grade : 0),
           yaw,
         )
       }
     }
-    for (const pool of [bits, marks, rings, props, cones]) pool.flush()
+    if (marks.count) this.fade.needsUpdate = true
+    for (const pool of [this.cases, bits, marks, props, cones]) pool.flush()
   }
 }

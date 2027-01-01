@@ -150,6 +150,26 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     roughness: 0.87,
     side: T.DoubleSide,
   })
+  sand.onBeforeCompile = (shader) => {
+    shader.uniforms.tideTime = clock
+    shader.vertexShader =
+      'attribute vec2 chart; varying vec3 strand;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nstrand=vec3(chart,position.y);',
+      )
+    shader.fragmentShader =
+      'varying vec3 strand;uniform float tideTime;\n' +
+      shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+      float edge=strand.z-61.08+.052*sin(strand.y*1.31+strand.x*.78)
+        +.069*sin(.18*strand.y+.72*tideTime)+.044*cos(strand.x*2.77+strand.y*.63);
+      float wet=1.-smoothstep(-.13,.18,edge);
+      roughnessFactor=mix(.89,.145,wet);
+      diffuseColor.rgb*=mix(1.,.68,wet);`,
+      )
+  }
   const p = new T.Vector3()
   function grid(nx, nz, at, material) {
     const pos = [],
@@ -197,70 +217,23 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
     sand,
   )
   const water = ocean(kit, clock)
-  // Near-field tiles share edge vertices. The outer strips use progressively
-  // longer cells and the distant coast uses the streamed ribbon.
-  const tiles = []
-  // Keep the boundary vertices on the full-resolution lattice to avoid cracks.
-  // A single shared index buffer per level covers all the tiles in both ports.
-  const indices = []
-  const levels = []
-  for (const step of [1, 2, 4]) {
-    const offset = indices.length
-    for (let i = 0; i < 80; i += step)
-      for (let j = 0; j < 144; j += step) {
-        const a = i * 145 + j,
-          b = a + 145 * step
-        if (i === 0 && step > 1) {
-          for (let k = 0; k < step; k++) indices.push(a + k, a + k + 1, b + step)
-          indices.push(a, b + step, b)
-        } else if (i + step === 80 && step > 1) {
-          indices.push(a, a + step, b + step)
-          for (let k = 0; k < step; k++) indices.push(a, b + k + 1, b + k)
-        } else indices.push(a, a + step, b + step, a, b + step, b)
-      }
-    levels.push([offset, indices.length - offset])
-  }
-  const indexBuffer = new T.Uint16BufferAttribute(indices, 1)
-  for (const [left, right, from, to] of [
-    [-219, -530, 12518, 13318],
-    [-10, -384, 3504, 4624],
-  ]) {
-    const nx = 144,
-      nz = 80
-    for (let start = from; start < to; start += 80) {
-      const bed = new Float32Array((nx + 1) * (nz + 1))
-      const positions = new Float32Array(bed.length * 3),
-        chart = new Float32Array(bed.length * 2)
-      for (let i = 0, k = 0; i <= nz; i++)
-        for (let j = 0; j <= nx; j++, k++) {
-          const x = left - j + (right - left + 144) * (j / nx) ** 4,
-            s = start + i
-          const beach = s >= 12900 && s <= 13293
-          bed[k] = beach ? beachHeight(road, x, s) - Math.max(0, -x - 277) * 0.18 : 54
-          place(p, x, seaLevel, s)
-          p.toArray(positions, k * 3)
-          chart[k * 2] = x
-          chart[k * 2 + 1] = s
-        }
-      const tile = new T.Mesh(new T.BufferGeometry(), water)
-      tile.geometry.setAttribute('position', new T.BufferAttribute(positions, 3))
-      tile.geometry.setAttribute('chart', new T.BufferAttribute(chart, 2))
-      tile.layers.set(1)
-      group.add(tile)
-      tile.geometry.setIndex(indexBuffer)
-      tile.geometry.setAttribute('bottom', new T.BufferAttribute(bed, 1))
-      tile.renderOrder = -1
-      tiles.push({ tile, start, left })
-    }
-  }
-  const capture = kit.water.capture
-  let captured = null
-  for (const { tile } of tiles)
-    tile.onBeforeRender = (renderer, scene, camera) => {
-      if (captured === camera) return
-      captured = camera
-      capture(renderer, scene, camera)
-    }
+  water.uniforms.roadBase.value = road.elevation(3504) + 0.145
+  // The two harbours share one surface. Vertex positions are offsets in
+  // chart space. Limiting the chart in the shader collapses outer cells.
+  const patches = [96, 164].map((n) => {
+    const geo = new T.PlaneGeometry(2, 2, n, n)
+    const a = geo.attributes.position
+    const stretch = (v) => v * (31 + 610 * v ** 6)
+    for (let i = 0; i < a.count; i++) a.setXY(i, stretch(a.getX(i)), stretch(a.getY(i)))
+    const mesh = new T.Mesh(geo, water)
+    mesh.frustumCulled = false
+    mesh.layers.set(1)
+    mesh.renderOrder = -1
+    mesh.visible = false
+    mesh.onBeforeRender = kit.water.capture
+    group.add(mesh)
+    return mesh
+  })
   const boats = [],
     mat = new T.MeshStandardMaterial({
       vertexColors: true,
@@ -350,18 +323,31 @@ export function marina(group, road, kit, clock, { put, batch, structure, detail,
         x: -35,
         s: s + 7.1 * k,
         type: k > 0 ? 'yacht' : 'speedboat',
-        boarding: transform(-35, s + k, 61.57),
+        boarding: transform(-35, s + k * 1.22, 61.57),
       })
     }
   }
   kit.boats = boats
-  return (c) => {
+  return (c, low, camera) => {
     strand.visible = c.s > BORDER + 246 && c.x < 103
-    captured = null
-    for (const { tile, start, left } of tiles) {
-      const dist = Math.hypot(Math.max(0, c.x - left), Math.max(0, Math.abs(c.s - start - 40) - 40))
-      tile.visible = dist < 270
-      if (tile.visible) tile.geometry.setDrawRange(...levels[dist < 53 ? 0 : dist < 137 ? 1 : 2])
+    const bella = c.s > 5000
+    const near = bella ? c.s > 12248 && c.s < 13588 && c.x < 51 : c.s > 3234 && c.s < 4894 && c.x < 260
+    patches[0].visible = near && !!low
+    patches[1].visible = near && !low
+    if (near) {
+      place(p, c.x, seaLevel, c.s)
+      if (camera) p.sub(camera.position)
+      else p.setScalar(0)
+      const x = Math.round(c.x - 0.809017 * p.x + 0.587785 * p.z)
+      const s = Math.round(c.s + 0.587785 * p.x + 0.809017 * p.z)
+      water.uniforms.origin.value.set(x, s)
+      water.uniforms.low.value = +!!low
+      // Linear harbour frame, including the edge cells at the headland.
+      const base = bella ? 12900 : 3810
+      place(p, x, seaLevel, base)
+      p.x -= (s - base) * 0.5877852523
+      p.z -= (s - base) * 0.8090169944
+      patches[low ? 0 : 1].position.copy(p)
     }
     const hulls = water.uniforms.hulls.value
     for (const h of hulls) h.set(0, 0, 0, 0)

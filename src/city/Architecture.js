@@ -26,6 +26,7 @@ const selections = {
   Industrial: ['depot', 'loft', 'depot'],
 }
 export function architecture({
+  fit,
   arch,
   windowBay,
   road,
@@ -110,40 +111,21 @@ export function architecture({
       at(detail, 8.2, 0.73, 3.2, 1.08, 0.76, teak, 101, 0, -w * 0.29)
       at(metal, 8.2, 1.28, 3.21, 0.06, 0.78, iron, 88, 0, -w * 0.29)
       at(glow, 6.7, 3.16, w * 0.73, 0.047, 0.13, 0xffeac7, 105)
-      at(detail, depth + 3.54, 1.54, w - 0.9, 2.4, 0.56, teak, 100)
-      for (let row = 0; row < 3; row++) {
-        at(detail, depth + 3.19, 0.78 + row * 0.61, w - 0.91, 0.049, 0.55, stone, 90)
-        for (let j = 0; j < 10; j++)
-          at(
-            detail,
-            depth + 3.05,
-            1 + row * 0.61,
-            0.29,
-            0.39,
-            0.25,
-            pick([cloth, iron, plaster, teak]),
-            66,
-            0,
-            (j - 4.5) * 0.83,
-          )
-      }
+      // Keep the parcel generator's seeded sequence stable when replacing the old display.
+      for (let i = 0; i < 30; i++) rng()
+      fit(at, kit.locations.at(-1), { metal, glass, glow, detail })
       const solids = kit.locations.at(-1).interior.solids
       solids.push([-span + 0.38, depth - 0.94, span - 0.38, depth - 0.21])
       // Fit-out shares the local collision frame. Keep the centre aisle open.
       at(detail, 8.01, 1.53, 0.51, 0.36, 0.061, iron, 79, 0, -w * 0.29)
       at(metal, 8.07, 1.41, 0.079, 0.27, 0.082, iron, 79, 0, -w * 0.29)
-      if (lot.type === 'clothing' || lot.type === 'convenience') {
+      if (['clothing', 'beach-entrance', 'convenience'].includes(lot.type)) {
         for (const u of [2.2, 5.3]) {
           solids.push([u - 0.56, 2.63, u + 0.56, 6.52])
           at(detail, 8.58, 0.31, 1.12, 0.23, 3.85, teak, 98, 0, u)
           for (const z of [6.8, 10.31]) at(metal, z, 1.14, 0.061, 1.67, 0.061, iron, 93, 0, u)
-          if (lot.type === 'clothing') {
+          if (lot.type !== 'convenience') {
             at(metal, 8.57, 1.99, 0.07, 0.061, 3.68, iron, 93, 0, u)
-            for (let j = 0; j < 12; j++) {
-              const fabric = [0xb06e56, 0xe7e1c9, cloth, 0x264757][j % 4]
-              at(detail, 6.97 + j * 0.279, 1.36, 0.54, 1.02, 0.149, fabric, 84, 0, u)
-              at(detail, 6.97 + j * 0.279, 1.69, 0.81, 0.3, 0.149, fabric, 84, 0, u)
-            }
           } else
             for (let row = 0; row < 4; row++) {
               at(detail, 8.58, 0.61 + row * 0.39, 1.08, 0.06, 3.79, stone, 89, 0, u)
